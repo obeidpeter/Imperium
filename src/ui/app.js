@@ -1266,11 +1266,17 @@ modal.addEventListener('keydown',event=>{
   if(!modal.dataset.conversation||event.altKey||event.ctrlKey||event.metaKey)return;const n=Number(event.key);
   if(n>=1&&n<=9){const b=modal.querySelectorAll('[data-cmd="reply"]')[n-1];if(b){event.preventDefault();b.click();}}
 });
-// In a scene the arrows turn its passages, and a held Enter or Space turns only one.
-modal.addEventListener('keydown',event=>{
-  if(!story||event.altKey||event.ctrlKey||event.metaKey)return;
+// In a scene the arrows turn its passages and Enter is Continue wherever the focus rests: a click on the words leaves it
+// on the scene, and Tab has one stop outside the dialog. A held Enter or Space turns only one.
+document.addEventListener('keydown',event=>{
+  if(!story||!modal.open||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey)return;
   if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();const by=event.key==='ArrowRight'?1:-1;if(!event.repeat&&story.index+by<story.lines.length)void turnStory(by);}
-  else if(event.repeat&&['Enter',' '].includes(event.key))event.preventDefault();
+  else if(!['Enter',' '].includes(event.key))return;
+  else if(event.repeat)event.preventDefault();
+  // On a button, Enter is the button's own.
+  else if(event.key==='Enter'&&!event.target?.closest?.('button,a,summary')){
+    event.preventDefault();modal.querySelector('[data-cmd="scene-next"]')?.focus({preventScroll:true});void turnStory(1);
+  }
 });
 modal.addEventListener('close',()=>{
   // A reply can close this dialog and another camp desk can reopen it before

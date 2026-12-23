@@ -144,11 +144,16 @@ test('the arrows turn the passages, a held key turns one, and Esc ends the scene
   const app=await bootApp(t,{name:'story-keys',save:Game.newGame('Titus'),settings:turns});
   assert.equal(app.modal().open,false,'The title page tells nothing');
   await app.click('continue');assert.ok(scene(app));
-  const lines=sceneLines(CHAPTERS[0],'intro',app.saved()),press=(key,extra={})=>{const event=Object.defineProperties(new Event('keydown',{bubbles:true,cancelable:true}),
-    Object.fromEntries(Object.entries({key,repeat:false,...extra}).map(([name,value])=>[name,{value}])));app.modal().dispatchEvent(event);return event;};
+  const lines=sceneLines(CHAPTERS[0],'intro',app.saved()),press=(key,extra={},from=app.modal())=>{const event=Object.defineProperties(new Event('keydown',{bubbles:true,cancelable:true}),
+    Object.fromEntries(Object.entries({key,repeat:false,...extra}).map(([name,value])=>[name,{value}])));from.dispatchEvent(event);return event;};
   assert.equal(press('ArrowRight').defaultPrevented,true);assert.equal(words(app),lines[1].text);
   press('ArrowRight',{repeat:true});assert.equal(words(app),lines[1].text);assert.equal(press('Enter',{repeat:true}).defaultPrevented,true,'A held Enter does not press Continue again');
-  assert.equal(press('Enter').defaultPrevented,false);
+  assert.equal(press('Enter',{},app.find('[data-cmd="scene-skip"]')).defaultPrevented,false,'On a button, Enter is the button’s own');assert.equal(words(app),lines[1].text);
+  // The focus need not rest on a button: a click on the words leaves it on the scene, and Tab has one stop outside the dialog.
+  assert.equal(press('Enter').defaultPrevented,true);assert.equal(words(app),lines[2].text,'From the scene itself, Enter is Continue');
+  assert.equal(app.doc.activeElement.dataset.cmd,'scene-next','and the focus is back on the button');
+  press('ArrowLeft',{},app.doc.body);assert.equal(words(app),lines[1].text,'The arrows turn the passages from outside the dialog too');
+  press('Enter',{},app.doc.body);assert.equal(words(app),lines[2].text);press('ArrowLeft');
   press('ArrowLeft');press('ArrowLeft');assert.equal(words(app),lines[0].text);assert.equal(app.find('[data-cmd="scene-back"]').disabled,true);
   assert.equal(app.doc.activeElement.dataset.cmd,'scene-next','The focus does not rest on a button that is off');
   for(let i=0;i<lines.length+2;i++)press('ArrowRight');
