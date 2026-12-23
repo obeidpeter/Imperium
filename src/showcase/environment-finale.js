@@ -78,8 +78,8 @@ export function finaleLayout(e,tileSize=2.5,{quality='balanced'}={}){
   const files=perf?6:8,ranks=perf?4:5,blocks=[];
   // The commander's legions behind the western edge, facing the gate.
   for(const [i,z] of [-13.5,-4.5,4.5,13.5].entries())blocks.push({side:'commander',x:-hx-12-(i%2)*1.5,z,yaw:Math.PI/2,files,ranks});
-  // The claimant's cohorts before the walls, either side of the gate road.
-  for(const z of [gate.z-15,gate.z+15])blocks.push({side:'claimant',x:hx+4.4,z,yaw:-Math.PI/2,files:perf?5:6,ranks:perf?3:4});
+  // The claimant's cohorts drawn forward before the walls, clear of wall_gate (gateHalf=12.2) and Aurelian's curtain.
+  for(const z of [gate.z-15,gate.z+15])blocks.push({side:'claimant',x:hx+3.6,z,yaw:-Math.PI/2,files:perf?5:6,ranks:perf?3:4});
   // Each block's ground, to the shoulders of its outer men: the walls' works keep off it.
   for(const b of blocks){
     const across=(b.files-1)/2*FILE_GAP+.3,deep=(b.ranks-1)/2*RANK_GAP+.3,turned=Math.abs(Math.sin(b.yaw))>.5,hx=turned?deep:across,hz=turned?across:deep;

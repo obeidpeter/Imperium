@@ -1,6 +1,7 @@
 import {SOUND_FILES,VOICE_LINES,foleyFor,soundscapeFor,audioDirection} from './soundscape-data.js';
 import {ENVIRONMENT_SOUND_KINDS,ENVIRONMENT_BUFFER_LIMIT,environmentSoundSamples,environmentSoundFrequency} from './environment-sound.js';
 import {adaptiveScoreSamples} from './adaptive-score.js';
+import {regionalMotifSamples} from './regional-audio.js';
 
 const level=(value,fallback=.5)=>Number.isFinite(Number(value))?Math.min(1,Math.max(0,Number(value))):fallback;
 const MAX_DECODED_BYTES=24*1024*1024,MAX_EFFECTS=8;
@@ -18,7 +19,7 @@ export function createSoundscape({AudioContext:Context=globalThis.AudioContext??
   let settings={audio:false,audioVolume:.5,music:false,ambience:false,voices:false,soundtrackVolume:.45},scene={music:null,ambience:null},sceneKey=null,direction=audioDirection(null);
   const cache=new Map(),pending=new Map(),loops=new Map(),retiring=new Map(),effects=new Set(),live=new Set(),requests=new Set(),failures=new Map();
   const environmental=new Map();let enclosed=false,cueSequence=0;
-  let adaptive=null,scoreBuffer=null,scoreBytes=0,liveBattle=false;
+  let adaptive=null,scoreBuffer=null,scoreBytes=0,scoreKey='',liveBattle=false,currentChapter=1,currentKind='field';
   const active=()=>!disposed&&!page?.hidden&&unlocked&&context?.state==='running';
   const enabled=()=>[settings.audio,settings.music,settings.ambience,settings.voices].some(Boolean);
   function gain(node,value,seconds=.3){const p=node.gain,t=context.currentTime;p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);p.linearRampToValueAtTime(value,t+seconds);}
@@ -85,9 +86,13 @@ export function createSoundscape({AudioContext:Context=globalThis.AudioContext??
   function syncAdaptive(){
     const wanted=active()&&settings.music&&liveBattle&&['engaged','urgent'].includes(direction.mood);
     if(!wanted){if(adaptive){stopNode(adaptive);adaptive=null;}return;}
-    if(!scoreBuffer){
-      const recipe=adaptiveScoreSamples('urgent'),size=recipe.samples.byteLength;evict(size);if(bytes+size>MAX_DECODED_BYTES||!context.createBuffer)return;
-      scoreBuffer=context.createBuffer(1,recipe.samples.length,recipe.sampleRate);scoreBuffer.getChannelData(0).set(recipe.samples);scoreBytes=size;
+    const nextKey=`${currentChapter}:${currentKind}:${direction.mood}`;
+    if(!scoreBuffer||scoreKey!==nextKey){
+      const recipe=regionalMotifSamples(currentChapter,direction.mood,{kind:currentKind})??adaptiveScoreSamples(direction.mood);
+      if(!recipe)return;
+      const size=recipe.samples.byteLength;evict(size);if(bytes+size>MAX_DECODED_BYTES||!context.createBuffer)return;
+      if(adaptive){stopNode(adaptive);adaptive=null;}
+      scoreBuffer=context.createBuffer(1,recipe.samples.length,recipe.sampleRate);scoreBuffer.getChannelData(0).set(recipe.samples);scoreBytes=size;scoreKey=nextKey;
     }
     if(!adaptive)adaptive=make(scoreBuffer,{id:'adaptive-pulse',volume:0,loop:true,frequency:1400});
     if(adaptive){const volume=settings.soundtrackVolume*(direction.mood==='urgent'?.12:.055)*(voice?.25:1);
@@ -110,7 +115,9 @@ export function createSoundscape({AudioContext:Context=globalThis.AudioContext??
     }catch{return false;}
   }
   function update(state,screen,world=null){
-    if(disposed)return;liveBattle=world?.kind==='field'&&state?.phase==='encounter';direction=audioDirection(state,screen,world);
+    if(disposed)return;liveBattle=world?.kind==='field'&&state?.phase==='encounter';
+    currentChapter=state?.chapter??world?.chapter??1;currentKind=world?.kind??(state?.encounter?.kind==='contest'?'chamber':'field');
+    direction=audioDirection(state,screen,world);
     const next=soundscapeFor(state,screen),key=[screen??'game',state?.chapter,state?.phase,state?.encounterIndex,state?.encounter?.id].join('|');
     if(direction.ambienceOverride)next.ambience=direction.ambienceOverride;
     if(key!==sceneKey){stopVoice();sceneKey=key;}if(next.music!==scene.music||next.ambience!==scene.ambience){generation++;scene=next;}sync();

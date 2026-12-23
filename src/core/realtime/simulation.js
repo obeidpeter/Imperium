@@ -22,6 +22,7 @@ import {bandRound,bandTick} from './bands.js';
 import {squadSight} from './squad-sight.js';
 import {STRUCTURES} from '../../data/structures.js';
 import {containerProblem,isContainer,revealContainers,takeFrom,takeProblem} from './containers.js';
+import {commandPauseIntel,computeFormationLine,executePathTechnique,executeSwapWeapon,pathTechniqueFor,pruneSmokeClouds,tickChampionTelegraphs,validatePathTechnique,validateSwapWeapon} from './path-combat.js';
 
 // The real-time simulation (§3): a plain, JSON-serialisable world stepped at
 // a fixed 20 Hz. Every input is a Command { tick, actorId, kind, payload }
@@ -98,6 +99,8 @@ export function commandProblem(world,command){
     case 'attack':return actor.carrying?'CARRYING':validate(world,actor.id,'strike',{actorId:p.targetId,forced:!!p.forced});
     case 'ability':return ABILITIES[p.abilityId]&&!ABILITIES[p.abilityId].enemyOnly
       ?validate(world,actor.id,p.abilityId,{actorId:p.targetId,x:p.x,z:p.z,forced:!!p.forced}):'NO_TARGET';
+    case 'pathTechnique':return validatePathTechnique(world,actor.id,p);
+    case 'swapWeapon':return validateSwapWeapon(world,actor.id);
     case 'interact':{const o=objectById(world,p.objectId);if(!o)return 'NO_TARGET';
       // A chest or cache (containers.js): found, and on a battlefield its lock answering to a key or to force; weapon sheathed.
       if(isContainer(o))return containerProblem(world,actor,o,{force:!!p.force})??(actor.carrying?'CARRYING':actor.drawn?'NEEDS_SHEATHED':null);
@@ -188,13 +191,15 @@ function applyCommand(world,command){
       const ability=ABILITIES[p.abilityId];
       if(p.abilityId==='strike'){applyCommand(world,{...command,kind:'attack',payload:{targetId:p.targetId,forced:p.forced}});return;}
       if(p.abilityId==='brace'){
-        cancelAction(world,actor);actor.stamina-=ability.cost.stamina;actor.braceUntil=world.tick+ticksOf(ability.duration_s);
+        cancelAction(world,actor);actor.stamina-=ability.cost.stamina;actor.braceStartedAt=world.tick;actor.braceUntil=world.tick+ticksOf(ability.duration_s);
         actor.order=null;actor.lock=null;actor.path=[];actor.gait=null;emit(world,{kind:'brace',actorId:actor.id});used(world,actor,'brace');break;
       }
       if(p.abilityId==='carry'&&actor.carrying){cancelAction(world,actor);actor.order=null;actor.path=[];setDown(world,actor);break;}
       actor.order={kind:'ability',abilityId:p.abilityId,targetId:p.targetId??null,x:p.x??null,z:p.z??null};actor.path=[];actor.gait=null;endBrace(actor);
       actor.repathAt=world.tick;if(actor.action?.kind==='swing'||actor.action?.kind==='work')cancelAction(world,actor);break;
     }
+    case 'pathTechnique':executePathTechnique(world,actor.id,p);break;
+    case 'swapWeapon':executeSwapWeapon(world,actor.id);break;
     case 'interact':cancelAction(world,actor);endBrace(actor);actor.lock=null;actor.order={kind:'interact',targetId:p.objectId,...(p.force?{force:true}:{})};actor.path=[];actor.repathAt=world.tick;break;
     case 'talk':case 'loot':
       cancelAction(world,actor);endBrace(actor);actor.lock=null;actor.order={kind:command.kind,targetId:p.targetId,allowFallen:command.kind==='loot'};
@@ -282,6 +287,11 @@ function logLine(world,e){
     case 'stagger':return `${to} staggers.`;
     case 'notice':return actorById(world,e.actorId)?.practice?null:`${by} has seen ${to}.`;
     case 'brace':return `${by} braces behind his shield.`;
+    case 'riposte-ready':return `${by} turns the blow aside: counter-riposte ready.`;
+    case 'path-technique':return `${by} uses ${pathTechniqueFor(actorById(world,e.actorId)).name}${e.latin?` (“${e.latin}!”)`:''}.`;
+    case 'weapon-swap':return `${by} draws ${ITEMS[e.weapon]?.name?.toLowerCase()??e.weapon}.`;
+    case 'champion-telegraph':return `${by} winds up ${e.name}: brace or step clear!`;
+    case 'telegraph-dodged':return `${by}’s ${e.name} misses wide; he overextends.`;
     case 'throw':return `${by} ${MISSILES[e.missile]?.shot?'shoots':'throws'} ${a} ${what}.`;
     case 'heal':return `${by} binds ${e.targetId===e.actorId?'his own wounds':`${to}’s wounds`}: +${e.amount}${e.raised?'; he is on his feet':''}.`;
     case 'lift':return `${by} lifts ${to}.`;
@@ -379,6 +389,7 @@ export function step(world){
     });
     if(!calm){squadsOf(world).forEach((s,i)=>{if(decidesThisTick(world,i+1))decideSquad(world,s);});if(world.squads)moveSquads(world);}
     moveActors(world);const hero=actorById(world,world.heroId);if(hero?.moving)used(world,hero,'move');
+    if(!calm){pruneSmokeClouds(world);tickChampionTelegraphs(world);}
     act(world);arrivals(world);flyProjectiles(world);resolveBlows(world);if(world.squads&&!calm)exchangeSquads(world,{wound:exchangeWound});
     settleLocks(world);regenerate(world);perceive(world);if(world.squads&&!calm)squadSight(world);if(world.band&&!calm)bandTick(world);
     // Caches never found in the fight stay hidden after it (game.js openFieldContainer).
@@ -408,4 +419,4 @@ export function routePreview(world,actorId,point){
   const marching=route.length>MOVEMENT.runThreshold&&!actor.walkMode&&!actor.carrying&&walksOnly(world,actor);
   return {...route,gait:wantsRun&&!blockedRun?'run':'walk',...(route.reasonCode?{}:blockedRun?{reasonCode:'ENGAGED_CANNOT_RUN'}:marching?{reasonCode:'MARCH_PENALTY'}:{})};
 }
-export {weaponOf,engaged,reachOf,missionProgress,liftable,staggered};
+export {weaponOf,engaged,reachOf,missionProgress,liftable,staggered,commandPauseIntel,computeFormationLine,pathTechniqueFor};

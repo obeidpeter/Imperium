@@ -10,7 +10,16 @@ export function battleSoundPlan(kind,{side='player',intensity=1,surface,material
   const aliases={step:'footstep',move:'footstep',block:'shield',brace:'shield',ward:'guard',rally:'inspire',order:'inspire',formation:'cornu',munitiones:'fieldwork',seal:'agreement',metal:'clash',strike:'clash',throw:'javelin',arrow:'bow',hurt:'impact'};
   const key=aliases[kind]??kind,amount=level(intensity),texture=side==='enemy'?31:side==='ally'?17:5;
   let layers=[];
-  if(key.startsWith('order-')){
+  if(key==='order-testudo'){
+    layers=[noise(.1,.22,260),ring(.26,.09,[[196,1],[294,.65],[588,.25]],.01),ring(.28,.085,[[196,1],[294,.55]],.22)];
+  }
+  else if(key==='order-cuneus'){
+    layers=[196,245,329].map((frequency,i)=>ring(.2,.09,[[frequency,1],[frequency*2,.48],[frequency*3,.2]],i*.15));
+  }
+  else if(key==='order-charge'){
+    layers=[ring(.36,.105,[[220,1],[330,.72],[440,.42]],0),ring(.32,.11,[[294,1],[440,.7],[588,.35]],.18),noise(.24,.12,420,'lowpass',.1)];
+  }
+  else if(key.startsWith('order-')){
     const notes=key==='order-hold'?[196,196]:key==='order-withdraw'?[294,245,196]:key==='order-rally'?[196,294,392]:[196,245,294];
     layers=notes.map((frequency,i)=>ring(.22,.085,[[frequency,1],[frequency*2,.45],[frequency*3,.17]],i*.19));
   }
@@ -38,6 +47,13 @@ export function battleSoundPlan(kind,{side='player',intensity=1,surface,material
     :[noise(.12,.28,200),noise(.085,.09,950,'bandpass',.004),noise(.13,.045,2200,'lowpass',.015)];
   else if(key==='swing')layers=[{...noise(weapon==='spear'?.15:weapon==='knife'?.07:.11,.065,weapon==='spatha'?730:weapon==='knife'?1450:950,'bandpass',0,.65),attack:.018,endFrequency:weapon==='spear'?1900:2800}];
   else if(key==='cloth')layers=[{...noise(.19,.04,1300,'bandpass'),attack:.025,endFrequency:2300}];
+  else if(key==='champion-horn')layers=[ring(.58,.12,[[130.8,1],[196,.74],[261.6,.48],[392,.2]],0),{...noise(.42,.06,480,'bandpass',.02,1.2),attack:.06,endFrequency:760}];
+  else if(key==='pilum-stick')layers=[noise(.09,.24,240),ring(.18,.08,[[218,1],[612,.45],[1140,.18]],.006),noise(.06,.07,1850,'highpass',.01)];
+  else if(key==='siege-launch')layers=[noise(.16,.28,160),ring(.26,.09,[[118,1],[264,.55]],.01),{...noise(.22,.12,920,'bandpass',.03,.9),endFrequency:2400}];
+  else if(key==='riposte')layers=[ring(.3,.115,[[1760,1],[2637,.6],[3520,.3]],0),noise(.05,.09,2400,'highpass',.004)];
+  else if(key==='senate-murmur')layers=[{...noise(.65,.075,680,'bandpass',0,.9),attack:.12,endFrequency:980},{...noise(.55,.045,1420,'bandpass',.08,1.1),attack:.1,endFrequency:1120}];
+  else if(key==='senate-acclaim')layers=[ring(.48,.075,[[220,1],[330,.65],[440,.4]],0),{...noise(.52,.09,1150,'bandpass',.04,.8),attack:.08,endFrequency:1850}];
+  else if(key==='story-chord')layers=[ring(.68,.07,[[146.8,1],[220,.72],[293.7,.45],[440,.22]],0),ring(.55,.045,[[196,1],[294,.5]],.18)];
   // A caller may request a single quiet gust. There is no self-starting loop.
   else if(key==='wind')layers=[{...noise(1.2,.027,620,'lowpass'),attack:.28,endFrequency:950}];
   const colour=1+(((Math.abs(Number(variant)||0)%5)-2)*.022);

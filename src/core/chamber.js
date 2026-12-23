@@ -85,6 +85,7 @@ function special(state,c){
   if(c?.kind==='policy')return G.tablePolicy(state,c.id,c.terms??'original');
   if(c?.kind==='agreement')return G.negotiateAgreement(state,c.targetId,c.terms);
   if(c?.kind==='precedent')return G.invokePrecedent(state,c.id);
+  if(c?.kind==='exhibit')return presentExhibit(state,c.id);
   return null;
 }
 // Yield the floor (Y): the hour ends now; a speech not yet given is lost.
@@ -282,4 +283,47 @@ export function coalitionView(state){
   const pick=test=>members.filter(test).map(u=>({id:u.id,name:u.name,bloc:u.bloc,letter:BLOC_LETTER[u.bloc]??null,stance:u.stance}));
   return {committed:pick(u=>u.stance>=3),wavering:pick(u=>u.stance>=1&&u.stance<3),against:pick(u=>u.stance<1),promisesLeft:Math.max(0,2-(e.promises?.length??0)),
     votes:G.voteCount(state),whip:G.coalitionWhipForecast(state)};
+}
+
+// Rhetorical exhibits drawn from the soldier's earned decorations, training path, and completed camp records.
+// One exhibit per Contest may be invoked using the hero's speech to sway delegates of its matching bloc.
+const EXHIBIT_DEFS=Object.freeze([
+  {id:'exhibit_corona',match:s=>(s.soldier?.decorations??[]).some(d=>String(typeof d==='string'?d:d?.id).includes('corona')),
+    label:'Display Civic or Wall Crown',bloc:'Veterans',summary:'Invoke a battlefield crown earned saving Roman citizens (+1 stance to up to 2 Veterans delegates).'},
+  {id:'exhibit_hasta',match:s=>(s.soldier?.decorations??[]).some(d=>/hasta|phalera|torq/i.test(String(typeof d==='string'?d:d?.id))),
+    label:'Cite Service Decorations',bloc:'Landholders',summary:'Present bronze service awards as surety of frontier stewardship (+1 stance to up to 2 Landholders delegates).'},
+  {id:'exhibit_librarius',match:s=>s.soldier?.path==='librarius',
+    label:'Read Audited Roll',bloc:'Civic',summary:'Cite your clerk’s audited tallies before the rostra (+1 stance to up to 2 Civic delegates).'},
+  {id:'exhibit_veterans',match:s=>(s.company??[]).filter(v=>(v.commendations??0)>0).length>=2,
+    label:'Call Commended Witnesses',bloc:'Veterans',summary:'Summon commended veterans from your company roll (+1 stance to up to 2 wavering delegates).'}
+]);
+
+export function careerExhibits(state){
+  const e=contest(state);if(!e)return [];
+  const hero=e.units.find(u=>u.id==='hero'),used=e.exhibitsUsed??[];
+  const canSpeak=active(state)&&!!hero&&alive(hero)&&!hero.acted&&used.length===0;
+  return EXHIBIT_DEFS.filter(d=>d.match(state)).map(d=>({
+    id:d.id,label:d.label,bloc:d.bloc,summary:d.summary,used:used.includes(d.id),
+    available:canSpeak,reason:used.length?'One career exhibit has already been presented in this Contest.':hero?.acted?'Your soldier has spoken this hour.':!hero||!alive(hero)?'Your soldier has withdrawn.':null
+  }));
+}
+
+export function presentExhibit(state,exhibitId){
+  const e=contest(state);if(!e||!active(state))return result(false,'The session is over.');
+  const hero=e.units.find(u=>u.id==='hero');
+  if(!hero||!alive(hero))return result(false,'Your soldier has withdrawn.');
+  if(hero.acted)return result(false,'Your soldier has spoken this hour.');
+  e.exhibitsUsed=e.exhibitsUsed??[];
+  if(e.exhibitsUsed.length)return result(false,'One career exhibit has already been presented in this Contest.');
+  const ex=careerExhibits(state).find(x=>x.id===exhibitId);
+  if(!ex)return result(false,'That career exhibit is not available.');
+  const voters=e.units.filter(u=>u.role==='voter');
+  const targets=voters.filter(u=>u.bloc===ex.bloc&&u.stance<4).sort((a,b)=>Math.abs(a.stance)-Math.abs(b.stance)).slice(0,2);
+  if(!targets.length)targets.push(...voters.filter(u=>u.stance<4).sort((a,b)=>Math.abs(a.stance)-Math.abs(b.stance)).slice(0,2));
+  const changes=[];
+  for(const v of targets){const from=v.stance;v.stance=Math.min(4,v.stance+1);changes.push({id:v.id,name:v.name,from,to:v.stance});}
+  hero.acted=true;e.exhibitsUsed.push(ex.id);
+  const summary=changes.length?`${ex.label}: ${changes.map(c=>`${c.name} ${signed(c.from)} → ${signed(c.to)}`).join(', ')}.`:`${ex.label}: the chamber notes your record.`;
+  e.log=[...(e.log??[]),summary];
+  return {...result(true,summary),forecast:{stanceChanges:changes,resolveChanges:[]},changes};
 }

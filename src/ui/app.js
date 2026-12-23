@@ -59,6 +59,10 @@ import {previewBadge,previewBadges} from '../showcase/stage-readout.js';
 import {runPerformanceCheck,createCheckBand} from './performance-check.js';
 import {helpSearchResults} from './guide-help-view.js';
 import {GUIDE_HELP} from '../data/guide-help.js';
+import {createSkirmishWorld} from '../core/realtime/skirmish.js';
+import {DEFAULT_SKIRMISH_CONFIG,skirmishBanner,skirmishSetupView} from './skirmish-view.js';
+import {campfireCheckIn} from '../data/campfire-scenes.js';
+import {speakLine} from './regional-audio.js';
 
 const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 // The inventory's drag and drop and keyboard carry (release 13, inventory-input.js). A drop is the same soldier
@@ -85,7 +89,7 @@ const inventoryInput=bindInventory(modal,{
 const trackedErrandKey=SETTINGS_KEY+'.tracked-errand';
 const errandTracker=createErrandTracker({load:()=>JSON.parse(localStorage.getItem(trackedErrandKey)||'null'),
   save:value=>value?localStorage.setItem(trackedErrandKey,JSON.stringify(value)):localStorage.removeItem(trackedErrandKey)});
-let state=null,screen='title',selected='hero',action=null,target=null,focusTile=null,formation='shield-wall',orderAction='advance',orderDestination=null,
+let state=null,screen='title',skirmish=null,skirmishConfig={...DEFAULT_SKIRMISH_CONFIG},selected='hero',action=null,target=null,focusTile=null,formation='shield-wall',orderAction='advance',orderDestination=null,
   offline=false,saving=false,lastSaved='',toastTimer,floatingNote=null,saveProblem='',saveConflict=false,pendingImport=null,shareFile=null,feedback='',offlineProgress='',
   pendingMotion=null,pendingReplay=null,pendingRecovery=null,pendingNew=null,pendingNewMode=null;
 const sessionControls=createSessionControls(document);
@@ -254,7 +258,7 @@ function render(){
   cleanupSiteMedia();
   stopMotion();
   replay.stop();
-  const viewKey=`${screen}:${state?.chapter}:${state?.phase}:${state?.encounter?.id||state?.encounterIndex}`;
+  const viewKey=`${screen}:${screen==='skirmish'?skirmish?.id:''}:${state?.chapter}:${state?.phase}:${state?.encounter?.id||state?.encounterIndex}`;
   const newView=viewKey!==renderedLocation,openPanels=newView?[]:[...app.querySelectorAll('details[id][open]')].map(node=>node.id);
   // A new screen (marching out, a loaded chronicle) closes the camp list or the chamber's records (release 12).
   if(newView){pendingScroll=true;renderedLocation=viewKey;pageOverlay='';}
@@ -276,7 +280,7 @@ function render(){
   if(newView)app.replaceChildren();
   // Remove temporary save locks before reconciling rule-driven disabled states.
   sessionControls.release();
-  updatePage(app,screen==='title'?titleView():state?.phase==='encounter'?battle():state?.phase==='promotion'?promotion():state?.phase==='epilogue'?ending()
+  updatePage(app,screen==='skirmish'&&skirmish?skirmishView():screen==='title'?titleView():state?.phase==='encounter'?battle():state?.phase==='promotion'?promotion():state?.phase==='epilogue'?ending()
     :campMode()?realtimeCamp():camp());
   const frame=app.querySelector('main.realtime-frame,main.realtime-camp');if(frame){if(pageOverlay)frame.dataset.overlay=pageOverlay;else delete frame.dataset.overlay;}
   refreshTrackedErrand();
@@ -331,7 +335,18 @@ function offerStory(){
 }
 function openStory({replay=false}={}){
   story={...currentStory(state,storyMode()),state,replay,index:0};
+  if(settings.audio)(field?.runtime?.stage?.sound??battleStage.stage?.sound)?.cue?.('story-chord',{intensity:.7});
   showModal(story.heading.title,storyScene(story),{pause:true,scene:true});mountCeremony();mountPainting();
+}
+function openCampfire(){
+  const fire=campfireCheckIn(state);if(!fire){toast('No campfire gathering is due right now.');return;}
+  story={key:fire.id,chapter:state.chapter,heading:{kind:'decision',title:fire.title,note:fire.subtitle},lines:fire.lines,state,replay:true,index:0};
+  if(settings.audio)(field?.runtime?.stage?.sound??battleStage.stage?.sound)?.cue?.('story-chord',{intensity:.7});
+  showModal(story.heading.title,storyScene(story),{pause:true,scene:true});mountCeremony();mountPainting();
+}
+function skirmishView(){
+  return `${header({immersive:true})}<main id="main" class="encounter-frame realtime-frame world-first" data-outcome="${esc(skirmish.world.status)}" data-key="rt-main:${esc(skirmish.id)}">`+
+    `${skirmishBanner({config:skirmishConfig,world:skirmish.world})}<div id="rt-host" class="rt-host" data-key="rt-host:${esc(skirmish.id)}"></div></main>`;
 }
 // The next passage or the one before, in place; Continue on the last one ends the scene.
 async function turnStory(by){
@@ -396,6 +411,7 @@ function campMode(){return !!state&&screen!=='title'&&state.phase==='camp'&&!sta
 function chamberMode(){return !!state&&screen!=='title'&&state.phase==='encounter'&&state.encounter?.kind==='contest'&&chamberFor(settings,state.chapter);}
 // What the page's field shows now: a real-time fight, a walkable camp, a chamber, or nothing.
 function fieldTarget(){
+  if(screen==='skirmish'&&skirmish)return {kind:'field',key:`skirmish:${skirmish.id}`,skirmish:true};
   if(screen==='title'||!state)return null;
   if(Game.isRealtime(state))return {kind:'field',key:`fight:${state.encounter.id}`};
   if(chamberMode())return {kind:'chamber',key:`chamber:${state.encounter.id}`};
@@ -427,18 +443,21 @@ function mountField(target){
     }else if(field.runtime&&target.kind==='camp')refreshCampMarks();
     mountFieldStage();return;
   }
-  host.insertAdjacentHTML('beforeend',fieldMarkup({state,keymap,kind:target.kind}));
+  const markupState=target.skirmish?{chapter:skirmish.encounter.chapter,encounter:skirmish.encounter}:state;
+  host.insertAdjacentHTML('beforeend',fieldMarkup({state:markupState,keymap,kind:target.kind}));
   const element=host.querySelector('.rt-field'),ticket={};watchWorldArea(element);
   // A field built again for another view (rebuildField) takes over the world its predecessor held.
   const kept=keptField?.kind===target.kind&&keptField.key===target.key?keptField:null;keptField=null;
-  field={ticket,kind:target.kind,key:target.key,chapter:state.chapter,encounterId:state.encounter?.id??null,source:fieldSource(),element,runtime:null};
+  field={ticket,kind:target.kind,key:target.key,chapter:target.skirmish?skirmish.encounter.chapter:state.chapter,encounterId:target.skirmish?skirmish.encounter.id:state.encounter?.id??null,source:target.skirmish?skirmish.world:fieldSource(),element,runtime:null};
   Promise.all([import('../showcase/realtime-field.js'),import('../core/realtime/chamber-world.js')]).then(([{createRealtimeField,fieldDom},{createChamberWorld}])=>{
     if(field?.ticket!==ticket||!element.isConnected)return;
     // A hearing's chamber has its presiding magistrate at the tribunal.
     const camp=target.kind==='camp',chamber=target.kind==='chamber';field.makeWorld=s=>createChamberWorld(s,{magistrate:Chamber.isHearing(s)});
-    const world=kept?.world??(camp?Game.createCampWorld(state):chamber?field.makeWorld(state):walkingNow()?Game.createAftermathWorld(state):Game.realtimeWorld(state));
-    field.runtime=createRealtimeField({dom:fieldDom(element),world,base:camp?campBase(world):chamber?state.encounter:fightBase(),options:settings,keymap,appearance:()=>state.soldier?.appearance,
-      holdDelay:()=>settings.holdDelay??450,callbacks:camp?campCallbacks():chamber?chamberCallbacks():fieldCallbacks(),kind:target.kind});
+    const world=kept?.world??(target.skirmish?skirmish.world:camp?Game.createCampWorld(state):chamber?field.makeWorld(state):walkingNow()?Game.createAftermathWorld(state):Game.realtimeWorld(state));
+    const base=target.skirmish?skirmish.encounter:camp?campBase(world):chamber?state.encounter:fightBase();
+    const cbs=target.skirmish?{onMenu:menuOrClose,onPanel:name=>openPanel(name),onEnd:w=>{skirmish.world=w;render();}}:camp?campCallbacks():chamber?chamberCallbacks():fieldCallbacks();
+    field.runtime=createRealtimeField({dom:fieldDom(element),world,base,options:settings,keymap,appearance:()=>state?.soldier?.appearance,
+      holdDelay:()=>settings.holdDelay??450,callbacks:cbs,kind:target.kind});
     syncSessionControls();handOverNote(field.runtime);
     if(kept?.paused)field.runtime.keepPaused();
     // A panel may open while the runtime module is still loading. Inherit its
@@ -487,6 +506,7 @@ function startCampaignEncounter(){
 // Practice plays an encounter as the chronicle would: in real time where its chapter does.
 function practiceOptions(source,id,options={}){
   const chapter=Game.archiveEncounters(source).find(e=>e.id===id)?.chapter;
+  if(options.controls)return options;
   return controlsFor(settings,chapter)==='realtime'?{...options,controls:'realtime'}:options;
 }
 // ——— Camp: conversations, places and the people with something new to say. ———
@@ -672,7 +692,7 @@ function mountFieldStage(){
     return;
   }
   if(field.flat){field.flat.dispose();field.flat=null;}
-  const own=battleStage.mount(canvas,{encounter:runtime.stageView(),chapter:state.chapter,rank:state.rank,commendations:{},live:true,input:false,
+  const own=battleStage.mount(canvas,{encounter:runtime.stageView(),chapter:field.chapter??state?.chapter??1,rank:state?.rank??'Tribune',commendations:{},live:true,input:false,
     quality:graphics.mode,figureStyle:settings.figureStyle,actionCamera:settings.actionCamera!==false,battleRemains:settings.battleRemains!==false,
     adaptiveResolution:settings.adaptiveResolution,motionSpeed:1,holdDelay:settings.holdDelay,reducedMotion:settings.reducedMotion,audio:settings.audio,
     audioVolume:settings.audioVolume,paused:modal.open&&modal.dataset.stagePause!=='false',
@@ -1481,9 +1501,37 @@ case 'quit':desktop?.quit?.();break;
 case 'menu':showNavigation();break;
 case 'menu-section':showNavigation(id);break;
 case 'story-scene':openStory({replay:true});break;
+case 'campfire-scene':openCampfire();break;
+case 'scene-speak':{
+  const line=story?.lines?.[story.index];
+  if(!line||!speakLine(line.text,{enabled:true}))toast('Browser speech synthesis is unavailable on this device.');
+  break;
+}
 case 'scene-next':await turnStory(1);break;
 case 'scene-back':await turnStory(-1);break;
 case 'scene-skip':await endStory();break;
+case 'skirmish-setup':showModal('Frontier skirmish',skirmishSetupView(skirmishConfig),{menu:true});break;
+case 'launch-skirmish':{
+  skirmishConfig={
+    theatre:modal.querySelector('input[name="skirmish-theatre"]:checked')?.value??skirmishConfig.theatre,
+    mode:modal.querySelector('#skirmish-mode')?.value??skirmishConfig.mode,
+    faction:modal.querySelector('#skirmish-faction')?.value??skirmishConfig.faction,
+    path:modal.querySelector('#skirmish-path')?.value??skirmishConfig.path,
+    doctrine:modal.querySelector('#skirmish-doctrine')?.value??skirmishConfig.doctrine,
+    difficulty:modal.querySelector('#skirmish-difficulty')?.value??skirmishConfig.difficulty,
+    weather:modal.querySelector('#skirmish-weather')?.value??skirmishConfig.weather,
+    timeOfDay:modal.querySelector('#skirmish-time')?.value??skirmishConfig.timeOfDay
+  };
+  const built=createSkirmishWorld(skirmishConfig);
+  skirmish={id:`${built.encounter.id}:${Date.now()}`,...built};
+  modal.close();screen='skirmish';render();toast(`Deployed to ${built.world.title}. Primary save untouched.`);break;
+}
+case 'skirmish-retry':{
+  const built=createSkirmishWorld({...skirmishConfig,seed:((Date.now()&0xfffffff)^275251)>>>0});
+  skirmish={id:`${built.encounter.id}:${Date.now()}`,...built};
+  render();break;
+}
+case 'exit-skirmish':disposeField();skirmish=null;screen=state?'game':'title';render();break;
 case 'choose':await change(()=>Game.choose(state,id));break;
 case 'oath':await change(()=>Game.swearOath(state));break;
 case 'prepare':await change(()=>Game.prepare(state,id));break;
@@ -1674,7 +1722,8 @@ case 'invoke-fieldwork':await change(()=>Game.invokeFieldwork(state,id),
 case 'apply-archive-mutators':{
   if(!state.archiveReplay)break;
   const opts={difficulty:document.querySelector('#archive-difficulty')?.value,weather:document.querySelector('#archive-weather')?.value,
-    timeOfDay:document.querySelector('#archive-time')?.value,route:document.querySelector('#archive-route')?.value},
+    timeOfDay:document.querySelector('#archive-time')?.value,route:document.querySelector('#archive-route')?.value,
+    doctrine:document.querySelector('#archive-doctrine')?.value,controls:document.querySelector('#archive-controls')?.value},
     source=archivePrimaryState||state,res=Game.createArchiveReplay(source,state.archiveReplay.encounterId,practiceOptions(source,state.archiveReplay.encounterId,opts));
   if(res.ok){state=res.state;selected='hero';action=null;target=null;orderDestination=null;focusTile=null;render();toast(res.message);}else toast(res.message);
   break;

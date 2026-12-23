@@ -177,8 +177,11 @@ function heroSpec(state,unit,k){
 }
 // The soldier as the rules see him in any world (a battle or a camp): his attributes, worn kit, courses and techniques.
 export function soldierSpec(state,{at,face=[1,0],extraPila=0}={}){
-  const s=soldierOf(state),belt=wornIds(s).map(id=>ITEMS[id]?.belt).find(Boolean)??{};
-  return {id:'hero',name:state.name,side:'player',role:'soldier',path:s.path,attributes:soldierAttributes(s),kit:wornIds(s),effects:courseEffects(s.courses),
+  const s=soldierOf(state),worn=wornIds(s),belt=worn.map(id=>ITEMS[id]?.belt).find(Boolean)??{};
+  const wornWeapon=worn.find(id=>ITEMS[id]?.weapon)??null;
+  const reserveWeapon=(s.pack??[]).find(id=>ITEMS[id]?.weapon&&id!==wornWeapon)??null;
+  return {id:'hero',name:state.name,side:'player',role:'soldier',path:s.path,trainingPath:s.path,attributes:soldierAttributes(s),kit:worn,effects:courseEffects(s.courses),
+    ...(reserveWeapon?{reserveWeapon}:{}),
     abilities:knownAbilities(state),ammo:{...Object.fromEntries(Object.entries(belt).map(([kind,n])=>[kind,Math.max(0,n+(kind==='pilum'?extraPila:0))]))},bandages:BANDAGES_PER_ENCOUNTER,
     at,face,standingPreset:'soldier',drawn:false};
 }

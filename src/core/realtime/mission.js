@@ -205,6 +205,21 @@ export function missionTick(world){
     if(m.mode==='settlement'){const envoy=escortsOf(world).find(e=>e.parley);
       if(envoy&&standing(envoy)&&nearGoal(world,envoy)&&nearGoal(world,actorById(world,world.heroId),2)&&world.used.includes('rally')){m.meeting=(m.meeting??0)+1;emit(world,{kind:'meeting',rounds:m.meeting});}}
     m.waves.forEach((w,i)=>{if(!w.arrived&&round>=w.round)arrive(world,w,i);});
+    // Interactive Chapter XII finale escalation: when rival cohorts fall below 55% total strength on Standard/Veteran,
+    // the claimant commits a Praetorian counterattack vanguard from the eastern gate.
+    if(world.chapter===12&&world.telegraphsEnabled===true&&m.mode==='clear'&&!m.escalated&&world.difficulty!=='story'&&world.squads?.length){
+      const foes=world.squads.filter(q=>q.side==='enemy');
+      const cur=foes.reduce((n,q)=>n+Math.max(0,q.strength),0),max=foes.reduce((n,q)=>n+q.maxStrength,0);
+      if(max>0&&cur>0&&cur/max<=.55){
+        m.escalated=true;
+        for(const q of foes)if(fielded(world,q)&&!q.broken)q.morale=Math.min(100,q.morale+15);
+        if(m.squadTemplates?.guard){
+          const gateX=Math.max(4,world.map.width*2.5-6),gateZ=world.map.height*1.25;
+          spawnSquad(world,{...m.squadTemplates.guard,id:'reinforce-praetorian',unitId:'reinforce-praetorian',name:'Claimant’s Praetorian Reserve',at:[gateX,gateZ],anchor:[gateX,gateZ]});
+        }
+        emit(world,{kind:'finale-escalation',message:'The claimant commits his Praetorian reserve from the Aurelian Gate!'});
+      }
+    }
     if(['hold','supply'].includes(m.mode)&&m.pressure&&m.occupiedTicks>=R/2){m.defence-=m.pressure;emit(world,{kind:'pressure',amount:m.pressure,defence:m.defence});}
     m.occupiedTicks=0;
     // Release 7's missions: the siege works and the far bank's archers (field-missions.js).

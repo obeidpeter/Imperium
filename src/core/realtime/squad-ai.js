@@ -236,7 +236,7 @@ const MOBILE=['cavalry','heavy','raider'];
 // The round a plan made now is for: the first at the start, the next at a round's end.
 const roundAhead=world=>Math.floor((world.tick+1)/R)+1;
 export function planDoctrine(world){
-  const def=COMMAND_CHAPTERS.find(c=>c.id===world.chapter),enemies=squadsOf(world).filter(s=>s.side==='enemy'&&fielded(world,s)).sort((a,b)=>a.id.localeCompare(b.id));
+  const def=COMMAND_CHAPTERS.find(c=>c.id===world.chapter)??(world.doctrineOverride||world.skirmish?COMMAND_CHAPTERS[0]:null),enemies=squadsOf(world).filter(s=>s.side==='enemy'&&fielded(world,s)).sort((a,b)=>a.id.localeCompare(b.id));
   if(!def||!enemies.length){world.doctrine=null;return;}
   const hero=actorById(world,world.heroId),friends=squadsOf(world).filter(s=>ours(s)&&fielded(world,s)&&!unseen(world,s));
   const escorts=(world.mission?.escorts??[]).map(id=>actorById(world,id)).filter(e=>e&&standingActor(e));
@@ -244,7 +244,9 @@ export function planDoctrine(world){
   const situation=observeBattleSituation(world,enemies,friends,escorts,hero),identity=tacticalIdentity(world.chapter);
   // The plan: drawn again once it has been kept its rounds (it may be drawn again); a reserve plan only at the start.
   const previous=world.doctrine?.plan??null,kinds=ENEMY_PLANS.kinds;let plan=previous;
-  if(!previous||next-previous.since>=(kinds[previous.id]?.hold??ENEMY_PLANS.hold)){
+  if(world.doctrineOverride&&kinds[world.doctrineOverride]){
+    plan={id:world.doctrineOverride,since:previous?.since??next,reason:kinds[world.doctrineOverride].summary??`War-Room doctrine: ${world.doctrineOverride}`};
+  }else if(!previous||next-previous.since>=(kinds[previous.id]?.hold??ENEMY_PLANS.hold)){
     const favour=ENEMY_FACTIONS[enemies[0].faction]?.plans??{};
     const pool=(ENEMY_PLANS.weights[def.doctrine]??ENEMY_PLANS.weights.approach).filter(([id])=>!previous||!kinds[id].opening).map(([id,w])=>[id,w*(favour[id]??1)]);
     const candidates=scoreEnemyPlans(world,pool,situation),best=Math.max(...candidates.map(p=>p.score));

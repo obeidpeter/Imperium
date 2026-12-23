@@ -2,6 +2,39 @@
 
 ## Unreleased — 0.40: real time with pause, Phases 0–4
 
+### Tactical combat depth, regional audio, living chambers & camps, Frontier Skirmish, Gamepad support & finale upgrades
+
+Seven major gameplay, presentation, and accessibility systems layered cleanly onto 0.40 real-time with pause (`WORLD_VERSION = 7` preserved; zero save breaks):
+
+1. **Tactical Pause "Command Mode", Active Combat Depth & Path Identity** (`src/core/realtime/path-combat.js`, `src/showcase/tactical-pause-overlay.js`):
+   - **Timed Guard & Counter-Riposte:** bracing within 1.2 s of blocking a frontal melee blow opens a 2.0 s Counter-Riposte (+6 Attack, +2 flat damage on the next melee strike).
+   - **Path-Defining Active Techniques:** *Legionary* **Press the line** (*Insignia inferte* — knockback, stagger, and ally brace), *Explorator* **Signal smoke** (*Fumus exploratoris* — 4.5 m sight-blocking smoke screen), and *Librarius* **Tactical read** (*Ratio aciei* — reveals enemy doctrine, marks visible foes for +4 Attack, and restores 1 Command pip).
+   - **Quick Weapon Swap:** swap between worn weapon and carried reserve weapon mid-battle without opening inventory.
+   - **Champion Heavy-Attack Telegraphs:** authored heavy attacks warn 1.2 s ahead with visible 3D warning arcs; sidestepping overextends and staggers the champion.
+   - **Command Pause Mode & Drag-to-Orient Formation Lines:** pausing highlights queued routes, enemy doctrine, and active threats; right-dragging with selected squads spreads them evenly along a custom line.
+2. **Regional Soundscapes, Dramatic Story-Scene Audio & Latin Command Cues** (`src/ui/regional-audio.js`, `src/showcase/battle-sound.js`, `src/ui/soundscape.js`):
+   - Deterministic, locally synthesized regional harmonic/percussion stems for **Danube Frontier**, **Eastern Siege & Palmyra**, **Roman Senate & Curia**, and **Imperial Accession**.
+   - Ten new procedural foley cues (`order-testudo`, `order-cuneus`, `order-charge`, `champion-horn`, `pilum-stick`, `siege-launch`, `riposte`, `senate-murmur`, `senate-acclaim`, `story-chord`).
+   - Authentic Latin command barks over ordered formations (*Signa inferte!*, *Testudo!*, *Cuneum formate!*, *Impetum facite!*), subtle Story Scene entrance chords, and an opt-in **Read aloud** SpeechSynthesis button (off by default).
+3. **Living Political Chambers** (`src/ui/chamber-hemicycle.js`, `src/core/chamber.js`, `src/showcase/chamber-control.js`):
+   - Interactive semicircular SVG **Curia Coalition Hemicycle** grouped by bloc with clickable seats and live Whip Forecast at-risk cues.
+   - Expressive floating delegate reactions and chamber murmur/acclaim audio cues on speeches.
+   - **Career Exhibits** allowing players to present earned battlefield crowns, service decorations, commended witnesses, or Librarius audit rolls once per Contest.
+4. **Truly Living Camps & Reactive Companion Bonds** (`src/showcase/camp-activity.js`, `src/showcase/scenery-models.js`, `src/data/campfire-scenes.js`):
+   - Presentation-only ambient camp sentry/porter patrols (`sampleCampPatrol`, pausing when the hero approaches) and subtle species-specific idle/grazing motion for G4 horses, mules, oxen, and dogs (`sampleAnimalMotion`, frozen under `reducedMotion`).
+   - **By the Watch-Fire** reactive campfire scenes responding to latest battle losses, recovering veterans, decorations earned, branch alliances, and broken obligations.
+5. **Real-Time Archive War-Room & Integrated Frontier Skirmish Mode** (`src/core/realtime/skirmish.js`, `src/ui/skirmish-view.js`):
+   - Multi-theatre standalone **Frontier Skirmish** launcher accessible from the Title Screen and Menu across 5 historical theatres, 4 factions, 3 modes (*Champion Duel*, *Cohort Clash*, *Frontier Hold Waves*), selectable path loadout, enemy doctrine, weather, hour, and difficulty — completely sandboxed from the campaign chronicle.
+   - **Archive War-Room Mutators** expanded with live **Enemy Doctrine** (`adaptive`, `flank-left`, `pincer`, `fix`, `feint`) and **Controls** (`realtime`, `turns`) overrides.
+6. **Native Gamepad & Steam Deck Support** (`src/ui/gamepad.js`, `src/ui/gamepad-radial.js`):
+   - Standard XInput / Steam Deck controller polling with Left-Stick analog walk/run, Right-Stick camera pan, LT/RT slow-time & pause, D-pad party cycling & camera snaps, dynamic `data-input-mode="gamepad"` HUD styling, and **LB Ability / RB Squad Order Radial Wheels**.
+7. **Finale Staging, Escalation, Route Advisor & Opt-In 45° Camera Snap** (`src/showcase/environment-finale.js`, `src/showcase/stage-camera.js`, `src/core/realtime/mission.js`, `src/core/game.js`):
+   - Claimant cohorts positioned prominently beside the Via Flaminia gate approach clear of Aurelian's walls and gate gap.
+   - Interactive Chapter XII **Praetorian Reserve Escalation** counterattack on Standard/Veteran when rival strength drops below 55%.
+   - **Succession Route Advisor** (`finaleRouteAdvisor`) in the Quartermaster tablet detailing exact remaining meters for *Defection*, *Settlement*, and *Surrender*.
+   - Opt-in 45° camera bearing snap (`stage.snapBearing`, `⟲`/`⟳` buttons) resetting cleanly to `FIELD_YAW` on Follow/Overview.
+- **Tests:** `tests/v039-major-upgrades.test.mjs` verifies all 7 systems under Node alongside the existing regression, asset, and build suites.
+
 ### The story is told in scenes (the owner's request, 23 December)
 
 The chapters' openings, the consequences of decisions, the words after a battle, the oath and the closings were written, with portraits and paintings, but stayed behind one folded line in the camp list. New Game showed none of them, and the oath was sworn in one click. Now the game tells them ([four of the scenes](docs/images/story-scenes.jpg)).
