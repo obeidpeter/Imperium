@@ -15,6 +15,7 @@ The chapters' openings, the consequences of decisions, the words after a battle,
 - **After a battle** nobody was lost in, the news is one sentence of the report, where it was the same page fourteen times in a campaign; losses keep a page of their own, with the names.
 - **For contributors:** the scenes are `src/ui/story-scene.js` and `story-scene.css`; `storyDue` in `src/data/story-stages.js` says which stage has something new to tell. Only the reading position is written, through `setStoryProgress`; no rule, reward or random draw changes. The old folded story card and its styles are gone.
 - **Tests:** `tests/story-scenes.test.mjs` checks every stage of the campaign, told once, in order and in both wordings; `npm run smoke:story`, new in CI, plays the opening, the first decision, the oath and its ceremony, a phone at 200% text and the setting in headless Chromium. The other browser checks read past the scenes or turn them off in Settings.
+- **CI:** the browser jobs run on Ubuntu 24.04 by name. `ubuntu-latest` has become 26.04, where the pinned Playwright 1.56.1 cannot install Chromium.
 
 ### Fix: the light that moved over Chapter I's camp (the owner's report, 12 November)
 
