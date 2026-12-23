@@ -15,7 +15,7 @@ const isMac=nav=>/Mac|iPhone|iPad/.test(nav?.platform??nav?.userAgentData?.platf
 
 export function bindRealtimeInput(canvas,handlers,{holdDelay=()=>450,swapButtons=()=>false,timers=globalThis,nav=globalThis.navigator}={}){
   const listeners=[],on=(target,type,fn,options)=>{target.addEventListener(type,fn,options);listeners.push(()=>target.removeEventListener(type,fn,options));};
-  const touches=new Map();let mouse=null,held=null,repeat=null,pinch=null,longPress=null,gesture=false;
+  const touches=new Map();let mouse=null,held=null,repeat=null,pinch=null,longPress=null,gesture=false,rightDrag=null;
   const point=e=>({clientX:e.clientX,clientY:e.clientY,shift:!!e.shiftKey,pointerType:e.pointerType,time:e.timeStamp});
   const stopRepeat=()=>{if(repeat){timers.clearInterval(repeat);repeat=null;}held=null;};
   const button=e=>{
@@ -46,7 +46,11 @@ export function bindRealtimeInput(canvas,handlers,{holdDelay=()=>450,swapButtons
       return;
     }
     const b=button(e);if(b==='middle'){e.preventDefault();mouse={middle:true,x:e.clientX,y:e.clientY};canvas.setPointerCapture?.(e.pointerId);return;}
-    canvas.setPointerCapture?.(e.pointerId);handlers.press?.({...point(e),button:b});
+    canvas.setPointerCapture?.(e.pointerId);
+    if(b==='right'&&handlers.rightDragEnd&&handlers.canRightDrag?.()){
+      rightDrag={start:point(e),end:point(e),moved:false};handlers.rightDragStart?.(rightDrag.start);return;
+    }
+    handlers.press?.({...point(e),button:b});
     if(b==='left'&&handlers.hold){
       stopRepeat();held=point(e);
       repeat=timers.setInterval(()=>{if(held)handlers.hold({...held,button:'left'});},HOLD_REPEAT_MS);
@@ -65,6 +69,12 @@ export function bindRealtimeInput(canvas,handlers,{holdDelay=()=>450,swapButtons
       return;
     }
     if(mouse?.middle){handlers.pan?.(e.clientX-mouse.x,e.clientY-mouse.y);mouse.x=e.clientX;mouse.y=e.clientY;return;}
+    if(rightDrag){
+      const cur=point(e);rightDrag.end=cur;
+      if(Math.hypot(cur.clientX-rightDrag.start.clientX,cur.clientY-rightDrag.start.clientY)>=14)rightDrag.moved=true;
+      if(rightDrag.moved)handlers.rightDragMove?.(rightDrag);
+      return;
+    }
     if(held)held=point(e);
     handlers.hover?.(point(e));
   });
@@ -76,6 +86,12 @@ export function bindRealtimeInput(canvas,handlers,{holdDelay=()=>450,swapButtons
       if(!touches.size)gesture=false;return;
     }
     if(mouse?.middle){mouse=null;return;}
+    if(rightDrag){
+      const d=rightDrag;rightDrag=null;
+      if(d.moved&&e.type==='pointerup')handlers.rightDragEnd?.({start:d.start,end:point(e)});
+      else{handlers.rightDragCancel?.();if(e.type==='pointerup')handlers.press?.({...d.start,button:'right'});}
+      return;
+    }
     if(held&&e.type==='pointerup'){stopRepeat();handlers.release?.(point(e));}else stopRepeat();
   };
   on(canvas,'pointerup',end);on(canvas,'pointercancel',end);

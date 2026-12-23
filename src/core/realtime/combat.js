@@ -4,6 +4,7 @@ import {randomInt,nextRandom} from './rng-streams.js';
 import {coverBetween,smokeBetween} from './sight.js';
 import {behindBreastwork,onTower,rampartAt} from './fortifications.js';
 import {STRUCTURES} from '../../data/structures.js';
+import {RIPOSTE_ATTACK,RIPOSTE_DAMAGE,TACTICAL_READ_ATTACK} from './path-combat.js';
 
 // Character values and blow resolution (§3.5). Every division is floored,
 // constants come from the rules data, and one setup serves both the forecast
@@ -82,6 +83,8 @@ export function blowSetup(world,attacker,defender,{missile=null,from=null,profil
   const arc=arcOf(defender,src),rise=groundHeight(grid,defender.x,defender.z)-groundHeight(grid,src.x,src.z);
   let attack=missile?A.missile:A.attack,defence=D.defence;
   if(arc==='rear'){attack+=COMBAT.rearAttack;mods.push({label:'From behind',kind:'attack',value:COMBAT.rearAttack});}
+  if(!missile&&(attacker.riposteUntil??0)>world.tick){attack+=RIPOSTE_ATTACK;mods.push({label:'Counter-riposte',kind:'attack',value:RIPOSTE_ATTACK});}
+  if(attacker.side!=='enemy'&&(defender.readUntil??0)>world.tick){attack+=TACTICAL_READ_ATTACK;mods.push({label:'Tactical read',kind:'attack',value:TACTICAL_READ_ATTACK});}
   // Forecasts name the structure that gives a modifier (fortifications.js, sight.js).
   if(rise>=COMBAT.heightStep){defence+=COMBAT.heightDefence;
     mods.push({label:onTower(world,defender)?'He holds the tower':rampartAt(world,defender)?'He holds the rampart':'He holds higher ground',kind:'defence',value:COMBAT.heightDefence});}
@@ -110,6 +113,7 @@ export function blowSetup(world,attacker,defender,{missile=null,from=null,profil
     if(defender.shieldStuck)mods.push({label:'Pilum stuck in his shield',kind:'block',value:-.5});
   }else if(shield)mods.push({label:arc==='rear'?'Behind his shield':'Past his shield (flank)',kind:'block',value:0});
   let flat=0;
+  if(!missile&&(attacker.riposteUntil??0)>world.tick){flat+=RIPOSTE_DAMAGE;mods.push({label:'Counter-riposte',kind:'damage',value:RIPOSTE_DAMAGE});}
   if(guard){flat-=COMBAT.braceProtection;mods.push({label:'Braced',kind:'damage',value:-COMBAT.braceProtection});}
   if(weather){flat-=COMBAT.weatherDamage;mods.push({label:'Weather on missiles',kind:'damage',value:-COMBAT.weatherDamage});}
   const squadMod=(label,value)=>{flat+=value;mods.push({label,kind:'damage',value});};

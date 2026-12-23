@@ -32,6 +32,7 @@ import {dialogueNode,reply as dialogueReply,errandList,hasNews} from './dialogue
 import {campFor,CAMP_PLACES} from '../data/camps.js';
 import {createCampWorld,placeAt as campPlaceAt,campPresentationFor} from './realtime/camp-world.js';
 import {createAftermathWorld,syncAftermath,fieldUnsearched,aftermathExitFor} from './realtime/aftermath.js';
+import {planDoctrine} from './realtime/squad-ai.js';
 import {commitOperationResult} from './progression-operations.js';
 import {commitFieldReport,finaleCareerSupport} from './campaign-consequences.js';
 export {campaignDispatches,careerEvidence,finaleCareerSupport} from './campaign-consequences.js';
@@ -312,6 +313,21 @@ export function quartermasterForecast(state){
   ];
   return {supplies,openObligations,openAgreements,obligationCost,agreementCost,totalCommittedCost,dueNowCount,dueNowCost,netBalance,solvent,shortfall,finaleRoutes,unlockedRouteCount:finaleRoutes.filter(r=>r.unlocked).length};
 }
+export function finaleRouteAdvisor(state){
+  const {army=0,political=0,public:confidence=0}=state?.meters??{};
+  const routes=[
+    {id:'defection',label:'Win the legions (Defection)',unlocked:army>=55,
+      deficits:army>=55?[]:[`+${55-army} Army Loyalty`],
+      tip:army>=55?'Ready: swear Rally oaths within reach of rival cohorts before Rome.':'Build Army Loyalty via battlefield victories, frontier decisions, and river convoys in Chapter X.'},
+    {id:'settlement',label:'Negotiate a settlement',unlocked:political>=50,
+      deficits:political>=50?[]:[`+${50-political} Political Backing`],
+      tip:political>=50?'Ready: escort the Senate envoy to the claimant and steady the parley with Rally.':'Build Political Backing via Curia votes, honoured agreements, and town granary relief in Chapter X.'},
+    {id:'surrender',label:'Receive the surrender',unlocked:confidence>=60&&political>=40,
+      deficits:[...(confidence<60?[`+${60-confidence} Public Confidence`]:[]),...(political<40?[`+${40-political} Political Backing`]:[])],
+      tip:confidence>=60&&political>=40?'Ready: secure both approaches before Aurelian’s walls, then advance to the claimant’s standard.':'Build Public Confidence by protecting columns, honouring promises, and avoiding civilian harm or threats.'}
+  ];
+  return {chapter:state?.chapter??1,meters:{army,political,public:confidence},routes,unlockedCount:routes.filter(r=>r.unlocked).length};
+}
 export function legalCommands(state){if(state.phase!=='encounter')return [];return state.encounter.units.flatMap(unit=>getActions(state,unit.id).flatMap(action=>getTargets(state,unit.id,action).map(target=>({unitId:unit.id,action,x:target.x,y:target.y,...(target.unitId?{targetId:target.unitId}:{})}))));}
 export function voteCount(state){return state.encounter?.kind==='contest'?votes(state.encounter):null;}
 export function archiveEncounters(state){
@@ -343,8 +359,10 @@ export function createArchiveReplay(state,encounterId,options={}){
   if(options.difficulty&&['story','standard','veteran'].includes(options.difficulty)){sandbox.campaignRules=2;sandbox.difficulty=options.difficulty;sandbox.companyOrders??={priority:(sandbox.company??[]).map(v=>v.id),package:'none'};}
   if(ch.id===12&&data.type==='confrontation'&&options.route&&['backer','battle','defection','settlement','surrender'].includes(options.route)){if(options.route==='defection')sandbox.meters.army=Math.max(sandbox.meters.army,55);if(options.route==='settlement')sandbox.meters.political=Math.max(sandbox.meters.political,50);if(options.route==='surrender'){sandbox.meters.public=Math.max(sandbox.meters.public,60);sandbox.meters.political=Math.max(sandbox.meters.political,40);}}
   const startOpts=ch.id===12&&data.type==='confrontation'?{...options,route:options.route??entry.recordedRoute??sandbox.route??'backer'}:{...options};
-  sandbox.archiveReplay={encounterId:entry.id,title:entry.title,chapter:entry.chapter,chapterTitle:entry.chapterTitle,recordedTurns:entry.recordedTurns,recordedLosses:entry.recordedLosses,recordedRoute:entry.recordedRoute,difficulty:sandbox.difficulty??'standard',weather:options.weather??null,timeOfDay:options.timeOfDay??null,route:startOpts.route??null,stratagem:sandbox.stratagem??null,preparation:sandbox.preparation??null};
+  const doctrine=options.doctrine&&['flank-left','pincer','fix','feint'].includes(options.doctrine)?options.doctrine:null;
+  sandbox.archiveReplay={encounterId:entry.id,title:entry.title,chapter:entry.chapter,chapterTitle:entry.chapterTitle,recordedTurns:entry.recordedTurns,recordedLosses:entry.recordedLosses,recordedRoute:entry.recordedRoute,difficulty:sandbox.difficulty??'standard',weather:options.weather??null,timeOfDay:options.timeOfDay??null,route:startOpts.route??null,doctrine,controls:options.controls??null,stratagem:sandbox.stratagem??null,preparation:sandbox.preparation??null};
   const started=startEncounter(sandbox,startOpts);if(!started.ok)return started;
+  if(doctrine&&sandbox.encounter?.realtime?.world){sandbox.encounter.realtime.world.doctrineOverride=doctrine;planDoctrine(sandbox.encounter.realtime.world);}
   return {...result(true,`Archive replay opened: ${entry.title} (Chapter ${entry.chapter}). Your primary campaign save remains untouched.`),state:sandbox};
 }
 

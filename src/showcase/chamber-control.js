@@ -6,6 +6,7 @@ import {hourly} from '../ui/view-helpers.js';
 import {delegatePortrait} from '../ui/delegate-portrait.js';
 import {delegateVoice} from '../ui/field-experience.js';
 import {voteConsequence} from '../ui/realtime-assistance.js';
+import {chamberHemicycleMarkup} from '../ui/chamber-hemicycle.js';
 
 // The walk-and-talk Curia on the page (build brief §3.11; guide "Political
 // Contests"): the chamber's part of the real-time field, which hands it the
@@ -62,7 +63,15 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     const walkers=syncChamberWorld(world(),state());hudKey='';coalitionKey='';reachKey='';logKey='';
     if(op.kind==='speak'){
       const c=op.command,speaker=c.unitId??'hero',toward=c.targetId??null;presenter()?.gesture?.(speaker,'speak',{toward});
-      for(const change of (outcome.forecast??lastForecast)?.stanceChanges??[])presenter()?.note?.(change.id,`${signed(change.to-change.from)} → ${signed(change.to)}`,change.to>change.from?'#c7d9a1':'#ecb394');
+      const changes=(outcome.forecast??lastForecast)?.stanceChanges??[];
+      let netDelta=0;
+      for(const change of changes){
+        const delta=change.to-change.from;netDelta+=delta;
+        const callout=delta>=2?'Hear him!':delta>0?'Well argued!':delta<0?'Never!':'Noted';
+        presenter()?.note?.(change.id,`${callout} (${signed(delta)} → ${signed(change.to)})`,delta>0?'#c7d9a1':'#ecb394');
+      }
+      if(changes.length)presenter()?.cue?.(netDelta>0?'senate-acclaim':'senate-murmur',{intensity:.75});
+      else presenter()?.cue?.('speech',{intensity:.65});
       if(!quiet)say(outcome.message,{announce:true});
     }else if(op.kind==='walk'&&!quiet)say(outcome.message);
     lastForecast=null;
@@ -332,6 +341,9 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
       const pr=motion?.precedents;
       if(pr)body+=`<section><h4>Career precedents</h4><p class="rt-talk-note">${pr.used?`Invoked this Contest: ${esc(pr.used)}.`:'One a Contest, with your soldier’s speech.'}</p><ul class="rt-talk-speeches">`+
         pr.motions.map(m=>row(`data-precedent="${esc(m.id)}"`,m.label,m.summary,m.available)).join('')+'</ul></section>';
+      const exhibits=Chamber.careerExhibits(s);
+      if(exhibits.length)body+=`<section><h4>Career exhibits</h4><p class="rt-talk-note">One a Contest, with your soldier’s speech: bring proof of your service before the rostra.</p><ul class="rt-talk-speeches">`+
+        exhibits.map(ex=>row(`data-exhibit="${esc(ex.id)}"`,ex.label,ex.reason??ex.summary,ex.available)).join('')+'</ul></section>';
       body+=documentsHtml(docs,{present:false});
       if(docs.length)body+='<p class="rt-talk-note">The presiding magistrate at the tribunal receives the evidence: talk to him, or drag a document onto the tribunal.</p>';
       if(!body)body='<p>No motion, precedent or document is open to this Contest.</p>';
@@ -349,6 +361,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     for(const b of panel.querySelectorAll('[data-inspect]'))b.onclick=()=>rules.inspect?.(b.dataset.inspect);
     for(const b of panel.querySelectorAll('[data-policy]'))b.onclick=()=>apply({kind:'speak',command:{kind:'policy',id:b.dataset.policy,terms:b.dataset.terms}});
     for(const b of panel.querySelectorAll('[data-precedent]'))b.onclick=()=>apply({kind:'speak',command:{kind:'precedent',id:b.dataset.precedent}});
+    for(const b of panel.querySelectorAll('[data-exhibit]'))b.onclick=()=>apply({kind:'speak',command:{kind:'exhibit',id:b.dataset.exhibit}});
     // While a document is carried the panel fades and lets the pointer through to the tribunal under it.
     for(const li of panel.querySelectorAll('[data-document][draggable="true"]')){
       li.addEventListener('dragstart',e=>{e.dataTransfer.setData(DOCUMENT,li.dataset.document);e.dataTransfer.effectAllowed='copy';requestAnimationFrame(()=>panel.classList.add('carrying'));});
@@ -386,10 +399,15 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     const atRisk=(whip?.atRisk??[]).filter(r=>r.stanceAfter<r.stanceBefore),flips=whip?.oneSpeechFlips??[];
     const projection=live()&&Number.isFinite(whip?.projectedVotesAfterRivals)?`<span class="rt-vote-projection${whip.projectedVotesAfterRivals<v.majority?' is-warning':''}">After the rivals’ reply: <strong>${whip.projectedVotesAfterRivals} of ${v.total}</strong> for, if you change nothing.</span>`:'';
     el.innerHTML=`<p class="rt-vote"><strong>${v.for} of ${v.total}</strong> for · ${v.majority} needed · ${v.for>=v.majority?'majority held for now':`${v.majority-v.for} more`} · ${c.promisesLeft} ${c.promisesLeft===1?'promise':'promises'} left ${projection}</p>`+
+      `${chamberHemicycleMarkup(c,{selectedId:target,atRiskIds:[...risk]})}`+
       `<div class="rt-seats">${group('Committed',c.committed,'committed')}${group('Wavering',c.wavering,'wavering')}${group('Against',c.against,'against')}</div>`+
       `<p class="rt-whip"><span class="${atRisk.length?'is-warning':''}">${atRisk.length?`At risk next hour: ${atRisk.map(r=>`${esc(r.name)} ${signed(r.stanceBefore)} → ${signed(r.stanceAfter)}${r.losesVote?' (loses the vote)':''}`).join(', ')}`:'No supporter at risk next hour'}</span>`+
       `<span>${flips.length?`1-speech flips: ${flips.slice(0,3).map(f=>`${esc(f.name)} by ${esc(Chamber.SPEECH_NAMES[f.action]??f.action)}${f.requiresMove?' (walk)':''}`).join(' · ')}`:'No 1-speech flip in reach'}</span></p>`;
-    for(const b of el.querySelectorAll('[data-person]'))b.onclick=()=>{if(show)skip();if(live())openTalk(b.dataset.person);};
+    for(const b of el.querySelectorAll('[data-person]')){
+      const open=()=>{if(show)skip();if(live())openTalk(b.dataset.person);};
+      b.onclick=open;
+      b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
+    }
   }
 
   // ——— The chamber record (the Contest's own log). ———

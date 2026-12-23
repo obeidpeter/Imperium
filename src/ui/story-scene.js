@@ -3,6 +3,7 @@ import {OATH} from '../data/campaign.js';
 import {storyHeading,speakerCaption} from '../data/story-stages.js';
 import {chapterScene,speakerPortrait} from './art.js';
 import {esc,roman} from './view-helpers.js';
+import {campfireCheckIn} from '../data/campfire-scenes.js';
 
 // The story told in scenes: a chapter's opening, what a decision or a result brought, the oath and a chapter's close,
 // one passage at a time over a painting of the place. The words are the rules' own (core/game.js storyLines, from
@@ -42,7 +43,7 @@ export function storyPassage({chapter,heading,lines,index=0,replay=false}){
   return `<div class="scene-speech" aria-live="polite" aria-atomic="true"><div class="scene-line${picture?' has-picture':''}${who.narrator?' is-narrated':''}${sworn?' is-oath':''}" data-key="passage-${index}">${picture}`+
     `<div class="scene-copy">${who.narrator?'':`<p class="scene-speaker"><strong>${esc(who.name)}</strong>${who.caption?` <span>${esc(who.caption)}</span>`:''}</p>`}`+
     `<p id="scene-words" class="scene-words">${sworn?`“${esc(line.text)}”`:esc(line.text)}</p></div></div></div>`+
-    `<div class="scene-controls"><span class="scene-count"><span>Passage </span>${index+1} of ${lines.length}</span><button data-cmd="scene-back"${index?'':' disabled'}><span aria-hidden="true">←</span> Back</button>`+
+    `<div class="scene-controls"><span class="scene-count"><span>Passage </span>${index+1} of ${lines.length}</span><button type="button" class="scene-speak" data-cmd="scene-speak" title="Read this passage aloud">Read aloud</button><button data-cmd="scene-back"${index?'':' disabled'}><span aria-hidden="true">←</span> Back</button>`+
     `<button class="scene-next" data-cmd="scene-next">${next} <span aria-hidden="true">→</span></button></div>`;
 }
 
@@ -57,9 +58,10 @@ export function storyScene(story){
 
 // The same passages in the camp list, to read again or to see again as a scene, with the records that follow them.
 export function storyTranscript(state,{live=false}={}){
-  const {title,note}=storyHeading(state);
+  const {title,note}=storyHeading(state),fire=campfireCheckIn(state);
   return `<section class="story-transcript" aria-labelledby="story-transcript-title"><p class="eyebrow">${esc(note)}</p><h3 id="story-transcript-title">${esc(title)}</h3>`+
-    `<button data-cmd="story-scene">See it as a scene <span aria-hidden="true">→</span></button>`+
+    `<div class="story-transcript-actions"><button data-cmd="story-scene">See it as a scene <span aria-hidden="true">→</span></button>`+
+    `${fire?`<button data-cmd="campfire-scene">By the watch-fire <span aria-hidden="true">→</span></button>`:''}</div>`+
     Game.storyLines(state,{live}).map(line=>{const who=storySpeaker(line.speaker,state.chapter);
       return `<p>${who.narrator?'':`<span class="story-voice">${esc(who.name)}</span> `}${esc(line.text)}</p>`;}).join('')+'</section>';
 }

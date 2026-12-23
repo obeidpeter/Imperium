@@ -356,6 +356,7 @@ export function createPanels(context){
         state?item('menu-section',soldier?'Soldier & company':'Your character','Equipment, training and companions','soldier'):'',
         state?item('menu-section','Campaign','Mission, progress and commitments','campaign'):'',
         // In a real-time camp (release 12) the camp list takes How to play's place: the bar's Help and More keep it.
+        item('skirmish-setup','Frontier skirmish','Sandbox theatres, formations & champion duels'),
         state?item('saves','Save & load'):'',item('settings','Settings'),worldCamp?item('page-overlay','Camp','People, places, preparations and departure','services'):item('help','How to play'),
         item('menu-section','More','Title screen, history and credits','about'),
         // The desktop app (platform.js): the chronicle is saved before it closes.

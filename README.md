@@ -18,7 +18,8 @@ Since the five phases, the [worlds and gameplay plan](docs/worlds-and-gameplay-p
 - **Modelled worlds.** Ground, sky, light, water and fortifications; the regions' trees and stones on Balanced and High; each chapter's landmarks and camp life; and the story's great buildings, built in Blender, among them the Curia and the Aurelian Walls.
 - **The cast in person.** The named men, the chamber's members, the camp's staff and the horses wear generated bodies, made with Tripo and processed in Blender, and the finale has a moving crowd. The code-built figures and the drawn horse remain the fallback.
 - **Battles.** Six battles are missions of their own, in real time and in turns, two of them against the enemy's siege works. In real time the enemies are harder and less predictable, and your horse has two orders of its own: Charge and Feigned retreat.
-- **The screen.** In real time the world fills the window, with a bar along the bottom, a fixed isometric camera, and a full-screen inventory with item pictures.
+- **The screen.** In real time the world fills the window, with a bar along the bottom, a fixed isometric camera (with opt-in 45° bearing snap buttons), a Command Pause tactical intel overlay, and a full-screen inventory with item pictures.
+- **Tactical depth, Frontier Skirmish & Steam Deck readiness.** Real-time play includes Timed Guard & Counter-Riposte, path-defining active techniques (*Legionary*, *Explorator*, *Librarius*), quick weapon swap, telegraphed champion heavy attacks, drag-to-orient formation lines, regional procedural audio motifs with Latin command cues, an interactive Curia Coalition Hemicycle with Career Exhibits, ambient camp patrols & reactive watch-fire scenes, a multi-theatre **Frontier Skirmish** sandbox, Archive War-Room doctrine mutators, and native Gamepad / Steam Deck controls with radial wheels.
 
 For Steam ([the Steam plan](docs/steam-plan.md) and the [owner's checklist](docs/steam-release.md)):
 

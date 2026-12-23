@@ -84,12 +84,55 @@ const list=await files(dist),hash=createHash('sha256'),records=[];
 const workerTemplate=(await readFile(join(root,'scripts/service-worker.template.js'),'utf8')).replaceAll('\r\n','\n');
 hash.update(workerTemplate);
 const textExt=/\.(?:js|mjs|html|css|json|svg|webmanifest|txt)$/i;
+// Strip full-line // and /* ... */ comments outside strings and template literals from dist/src/*.js so shipped web packs stay well within download budgets.
+function stripSourceComments(src){
+  let out='',i=0,n=src.length,atLineStart=true,quote=null;
+  const tpl=[];
+  while(i<n){
+    const c=src[i],next=src[i+1];
+    if(quote){
+      out+=c;i++;
+      if(c==='\\'&&i<n){out+=src[i++];continue;}
+      if(c===quote)quote=null;
+      if(c==='\n')atLineStart=true;
+      continue;
+    }
+    if(tpl.length&&tpl[tpl.length-1]===0){
+      out+=c;i++;
+      if(c==='\\'&&i<n){out+=src[i++];continue;}
+      if(c==='`' ){tpl.pop();continue;}
+      if(c==='$'&&next==='{'){out+='{';i++;tpl[tpl.length-1]=1;continue;}
+      continue;
+    }
+    if(atLineStart&&(c===' '||c==='\t')){
+      let j=i;while(j<n&&(src[j]===' '||src[j]==='\t'))j++;
+      if(src[j]==='/'&&src[j+1]==='/'){i=j+2;while(i<n&&src[i]!=='\n')i++;if(src[i]==='\n')i++;continue;}
+      if(src[j]==='/'&&src[j+1]==='*'){
+        const end=src.indexOf('*/',j+2);
+        if(end>=0&&!src.slice(j,end+2).includes('@license')){i=end+2;while(i<n&&(src[i]===' '||src[i]==='\t'))i++;if(src[i]==='\n')i++;continue;}
+      }
+      out+=src.slice(i,j);i=j;atLineStart=false;continue;
+    }
+    if(atLineStart&&c==='/'&&next==='/'){i+=2;while(i<n&&src[i]!=='\n')i++;if(src[i]==='\n')i++;continue;}
+    if(atLineStart&&c==='/'&&next==='*'){
+      const end=src.indexOf('*/',i+2);
+      if(end>=0&&!src.slice(i,end+2).includes('@license')){i=end+2;while(i<n&&(src[i]===' '||src[i]==='\t'))i++;if(src[i]==='\n')i++;continue;}
+    }
+    atLineStart=c==='\n';
+    if(c==='\''||c==='"'){quote=c;out+=c;i++;continue;}
+    if(c==='`'){tpl.push(0);out+=c;i++;continue;}
+    if(tpl.length){if(c==='{')tpl[tpl.length-1]++;else if(c==='}')tpl[tpl.length-1]--;}
+    out+=c;i++;
+  }
+  return out;
+}
 for(const path of list){
   const url=urlOf(path);
   let data=await readFile(path);
   if(textExt.test(url)){
     let text=data.toString('utf8').replaceAll('\r\n','\n');
     if(url.startsWith('./vendor/three/')&&url.endsWith('.js'))text=text.replace(/\/\*\*(?!\s*\*\s*@license)[\s\S]*?\*\//g,'').replace(/^[ \t]+/gm,'').replace(/\n{2,}/g,'\n');
+    else if(url.startsWith('./src/')&&url.endsWith('.js'))text=stripSourceComments(text);
     const normalized=Buffer.from(text,'utf8');
     if(!normalized.equals(data)){data=normalized;await writeFile(path,data);}
   }

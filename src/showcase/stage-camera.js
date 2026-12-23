@@ -193,5 +193,14 @@ export const stageCamera={
     this.focusMode=false;
     this.baseTarget.set(pos.x,pos.y+.85,pos.z);this.hoverRing.visible=true;this.hoverRing.position.copy(pos);this.hoverRing.position.y+=.08;
   },
-  zoom(delta){this.followCollision=null;this.orbit.distance=clamp(this.orbit.distance+delta,5.5,Math.max(85,this.orbit.distance,this.overviewDistance()));}
+  zoom(delta){this.followCollision=null;this.orbit.distance=clamp(this.orbit.distance+delta,5.5,Math.max(85,this.orbit.distance,this.overviewDistance()));},
+  // Opt-in 45° camera bearing snap around FIELD_YAW; home() / focusSelected() / snapBearing(0) reset cleanly to FIELD_YAW.
+  snapBearing(step=0){
+    if(this.flat||!this.orbit)return false;
+    this.followCollision=null;
+    if(!step){this.orbit.yaw=FIELD_YAW;this.wake?.();return true;}
+    const next=this.orbit.yaw+Math.sign(step)*(Math.PI/4);
+    this.orbit.yaw=Math.atan2(Math.sin(next),Math.cos(next));
+    this.wake?.();return true;
+  }
 };

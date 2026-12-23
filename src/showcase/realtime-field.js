@@ -22,9 +22,15 @@ import {abilityGroups,bindHudDisclosures,chamberReadoutKey,compactChamberReadout
 import {fieldNotice,missionAbilities,missionAbilityHint,oathNote,opportunityReadout} from '../ui/field-experience.js';
 import {oathForecast} from '../core/realtime/mission.js';
 import {commandSoundCue} from '../ui/adaptive-score.js';
+import {latinCommandCallout} from '../ui/regional-audio.js';
 import {createOrderReview} from '../ui/squad-order-review.js';
 import {FIELD_PITCH,FIELD_YAW} from './camera-bearing.js';
 import {feedbackCanReplace,fieldTaskOptions,noticeRemaining,noticePriority} from '../ui/realtime-assistance.js';
+import {commandPauseIntel,computeFormationLine,pathTechniqueFor} from '../core/realtime/path-combat.js';
+import {commandPauseMarkup} from './tactical-pause-overlay.js';
+import {ITEMS} from '../data/items.js';
+import {createGamepadController} from '../ui/gamepad.js';
+import {radialWheelMarkup} from '../ui/gamepad-radial.js';
 
 // The real-time field on the page (build brief §3.14–§3.16), shared by the
 // campaign's battles, camps and chambers and by the standalone arena. It owns the
@@ -69,6 +75,7 @@ const shownKey=world=>world.actors.filter(a=>!a.hidden||a.side!=='enemy').map(a=
 
 export function createRealtimeField({dom,world:initial,base:initialBase,options={},keymap=DEFAULT_KEYMAP,holdDelay=()=>450,callbacks={},kind='field',appearance=()=>null}){
   let world=initial,base=initialBase,stage=null,presenter=null,input=null,disposed=false;
+  if(kind==='field'&&!world.practice&&world.telegraphsEnabled===undefined)world.telegraphsEnabled=true;
   const clock=createClock({speed:SPEEDS.includes(Number(options.gameSpeed))?Number(options.gameSpeed):1});
   let ability='strike',keyTarget=null,hoverPoint=null,hoverDirty=false,pressMove=false,force=false,armed=null,ranges=false,arrows=new Set();
   let logShown=0,eventMessage=null,lastNow=0,hudKey='',partyKey='',barKey='',pausedFor=null,interrupted=false,ended=world.status!=='active',shown=shownKey(world);
@@ -82,6 +89,45 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   const canvas=dom.canvas;
   const hudRoot=canvas.closest('.rt-field'),unbindDisclosures=bindHudDisclosures(canvas.closest('.realtime-frame')??hudRoot);let coalitionSummaryKey='';
   const me=()=>actorById(world,world.controlled);
+  let lastGamepadMove=0;
+  const gamepad=createGamepadController({
+    onInputModeChange:mode=>{if(globalThis.document?.documentElement)document.documentElement.dataset.inputMode=mode;},
+    onRadial:r=>{
+      if(!dom.radialOverlay)return;
+      if(!r){dom.radialOverlay.hidden=true;dom.radialOverlay.innerHTML='';return;}
+      dom.radialOverlay.innerHTML=radialWheelMarkup(r.items,r.activeIndex,r.kind==='ability'?'Abilities':'Squad orders');
+      dom.radialOverlay.hidden=false;
+    },
+    onCameraAxis:({x,y})=>{stage?.pan?.(-x*16,-y*16);},
+    onMoveAxis:({x,y,walk,stopped})=>{
+      const h=me();if(!h?.alive||chamber||ended)return;
+      if(stopped){queueCommand(world,{actorId:world.controlled,kind:'stop'});return;}
+      const now=performance.now();if(now-lastGamepadMove<110)return;lastGamepadMove=now;
+      stage?.springBack?.();
+      if(h.walkMode!==walk)queueCommand(world,{actorId:world.controlled,kind:'setWalk',payload:{walk}});
+      const yaw=stage?.orbit.yaw??FIELD_YAW,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
+      const dx=rx*x-fx*y,dz=rz*x-fz*y,d=Math.hypot(dx,dz);if(d<1e-4)return;
+      const dist=walk?2.2:10;
+      queueCommand(world,{actorId:world.controlled,kind:'move',payload:{x:h.x+dx/d*dist,z:h.z+dz/d*dist}});
+    },
+    onAction:(actionName,detail)=>{
+      if(actionName==='menu'){callbacks.onMenu?.();return;}
+      if(actionName==='snap_left'){stage?.snapBearing?.(-1);return;}
+      if(actionName==='snap_right'){stage?.snapBearing?.(1);return;}
+      if(actionName==='radial_commit'&&detail?.slot){
+        const slot=detail.slot;
+        if(slot.kind==='pathTechnique')issue({actorId:world.controlled,kind:'pathTechnique',payload:{}});
+        else if(slot.kind==='swapWeapon')issue({actorId:world.controlled,kind:'swapWeapon'});
+        else if(slot.kind==='ability')chooseAbility(slot.abilityId);
+        else if(slot.kind==='order'&&squads){
+          const ids=squads.active?squads.selection:(world.squads??[]).filter(q=>q.side!=='enemy'&&q.strength>0).map(q=>q.id);
+          if(ids.length)issue({actorId:world.heroId,kind:'order',payload:{squadIds:ids,order:{kind:slot.order}}});
+        }
+        return;
+      }
+      act(actionName);
+    }
+  });
   // The camp's way out, marked once the column can march (the page's, setWayOut).
   let wayOut=null,wayOutKey='null';
   const sceneEncounter=()=>stageEncounter(base,world,{appearance:appearance(),wayOut});
@@ -232,6 +278,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   // ——— The loop: the world steps just before each frame that draws it. ———
   function beforeFrame(now){
     const dt=lastNow?now-lastNow:0;lastNow=now;metrics.frames++;if(!world||disposed)return;
+    gamepad.poll(now);
     const ticks=ended?0:advanceClock(clock,dt);interrupted=false;
     for(let i=0;i<ticks;i++){
       const start=performance.now();step(world);metrics.ticks.push(performance.now()-start);if(metrics.ticks.length>2400)metrics.ticks.shift();
@@ -267,7 +314,10 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     const report=(text,options={})=>say(text,{source:'simulation',...options});
     if(signalWorld!==world){signalWorld=world;signalTick=-Infinity;}
     const signal=commandSoundCue(events,world);
-    if(signal&&world.tick-signalTick>=TIME.ticksPerSecond*1.6&&stage?.sound?.cue(signal,{intensity:.8})){signalTick=world.tick;stage.cuesPlayed++;}
+    const latin=latinCommandCallout(events,world);
+    const activeCue=latin?.cue&&['order-testudo','order-cuneus','order-charge'].includes(latin.cue)?latin.cue:signal;
+    if(activeCue&&world.tick-signalTick>=TIME.ticksPerSecond*1.6&&stage?.sound?.cue(activeCue,{intensity:.8})){signalTick=world.tick;stage.cuesPlayed++;}
+    if(latin)presenter?.note?.(latin.squadId??latin.actorId??world.heroId,latin.latin,'#f3d48d');
     const mine=world.controlled,party=new Set([world.heroId,...world.party]);
     let pause=null;
     for(const e of events){
@@ -280,6 +330,12 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       if(e.kind==='hit'&&party.has(e.defenderId)&&e.defenderId!==mine)report(`${nameOf(e.attackerId)} hits ${nameOf(e.defenderId)}: ${e.damage}.`,{warning:true,announce:true});
       if(e.kind==='hit'&&e.attackerId===mine)report(`You hit ${nameOf(e.defenderId)}: ${e.damage}${e.critical?e.ambush?', from ambush':', a critical':''}.`);
       if(e.kind==='block'&&e.attackerId===mine)report(`${nameOf(e.defenderId)} blocks your ${e.missile?'missile':'blow'}.`);
+      if(e.kind==='riposte-ready'&&e.actorId===mine)report('Timed guard! Counter-riposte ready (+6 Attack, +2 damage).',{announce:true,priority:2});
+      if(e.kind==='path-technique'&&e.actorId===mine)report(`${pathTechniqueFor(me()).name}${e.latin?` — “${e.latin}!”`:''}`,{announce:true,priority:2});
+      if(e.kind==='weapon-swap'&&e.actorId===mine)report(`Swapped to ${ITEMS[e.weapon]?.name??e.weapon}.`,{announce:true});
+      if(e.kind==='champion-telegraph')report(`${nameOf(e.actorId)} winds up ${e.name}: brace or step clear!`,{warning:true,announce:true,priority:3,ms:4200});
+      if(e.kind==='telegraph-dodged')report(`${nameOf(e.actorId)}’s ${e.name} swings wide — strike while he staggers!`,{announce:true,priority:2});
+      if(e.kind==='finale-escalation'){report(e.message,{warning:true,announce:true,priority:3,ms:6500});if(stage?.sound?.cue('champion-horn',{side:'enemy',intensity:1}))stage.cuesPlayed++;}
       if(e.kind==='stuck')report('The pilum sticks in his shield: it blocks half as often now.');
       if(e.kind==='fall')report(`${nameOf(e.defenderId)} falls.`,{announce:true});
       if(e.kind==='down')report(`${nameOf(e.defenderId)} is down: bind his wounds or carry him.`,{warning:true,announce:true,priority:3,ms:6500});
@@ -398,6 +454,32 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       if(dom.pausedBand)dom.pausedBand.hidden=!paused;if(listOpen&&metrics.frames%30===0)renderList();return;
     }
     const h=me(),paused=clock.paused&&!stepping(clock),round=roundOf(world),progress=world.tick%TIME.roundTicks/TIME.roundTicks;
+    hudRoot?.toggleAttribute('data-command-pause',paused&&kind==='field');
+    const intel=kind==='field'?commandPauseIntel(world):null;
+    if(dom.commandPauseBanner){
+      const html=commandPauseMarkup(intel,{paused});
+      if(dom.commandPauseBanner.innerHTML!==html)dom.commandPauseBanner.innerHTML=html;
+      dom.commandPauseBanner.hidden=!html;
+    }
+    if(dom.pathTechButton){
+      const show=kind==='field'&&!world.peaceful&&h?.id===world.heroId&&!!intel?.pathTech;
+      dom.pathTechButton.hidden=!show;
+      if(show){
+        const label=intel.pathTech.name;
+        if(dom.pathTechButton.textContent!==label)dom.pathTechButton.textContent=label;
+        dom.pathTechButton.classList.toggle('unavailable',!intel.pathTechReady);
+        dom.pathTechButton.title=intel.pathTechReady?`${intel.pathTech.name} (${intel.pathTech.latin}): ${intel.pathTech.summary}`:(REASONS[intel.pathTechReason]??intel.pathTech.summary);
+      }
+    }
+    if(dom.swapWeaponButton){
+      const show=kind==='field'&&!world.peaceful&&!!h?.reserveWeapon;
+      dom.swapWeaponButton.hidden=!show;
+      if(show){
+        const label=`Swap: ${ITEMS[h.reserveWeapon]?.name??h.reserveWeapon}`;
+        if(dom.swapWeaponButton.textContent!==label)dom.swapWeaponButton.textContent=label;
+        dom.swapWeaponButton.disabled=!intel?.canSwapWeapon;
+      }
+    }
     if(abilitiesOf(h).join(',')!==barKey)buildAbilityBar();
     const bar=abilitiesOf(h),abilityState=bar.map(id=>{const target=ABILITIES[id].target==='self'?{}:keyTarget?{actorId:keyTarget}:null;
       return `${id}:${target?validate(world,world.controlled,id,target)??'ok':ABILITIES[id].cost?.ammo&&!(h?.ammo?.[ABILITIES[id].cost.ammo]>0)?'NO_AMMO':'ok'}`;}).join(',');
@@ -746,6 +828,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   // A chamber opens on the whole floor (F follows the speaker); a field follows the soldier.
   function firstView(){if(kind!=='chamber'){follow();return;}if(!stage)return;stage.selected=world.controlled;stage.home();stage.wake?.();}
   function onKey(e){
+    gamepad.notifyKeyboardOrMouse();
     if(!fieldShortcutAllowed(e,{canvas,root:canvas.closest('.rt-field'),modalOpen:!!document.querySelector('dialog[open],[aria-modal="true"]')}))return;
     // A held arrow walks a soldier on; in a chamber each press is one step to the next place.
     learnKey(e);if(e.repeat&&(!e.key.startsWith('Arrow')||chamber))return;const action=actionFor(e,keymap);if(!action||!world||!stage)return;
@@ -780,6 +863,11 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       el.onpointerenter=e=>{if(e.pointerType!=='touch')eventPointer[key]=true;};el.onpointerleave=()=>{eventPointer[key]=false;};}
     click(dom.pauseButton,togglePause);click(dom.slowButton,()=>act('slow_time'));click(dom.stepButton,()=>act('step_round'));click(dom.advanceButton,advance);
     click(dom.followButton,()=>act('camera_follow'));click(dom.overviewButton,()=>act('camera_overview'));click(dom.cutawayButton,()=>act('see_through'));
+    click(dom.snapLeftButton,()=>{if(stage?.snapBearing?.(-1))say('Camera turned 45° left.');else say('Camera snap is available in 3D view.');});
+    click(dom.snapRightButton,()=>{if(stage?.snapBearing?.(1))say('Camera turned 45° right.');else say('Camera snap is available in 3D view.');});
+    click(dom.pathTechButton,()=>{const tech=pathTechniqueFor(me());const p=tech.target==='ground'&&hoverPoint?pickAt(hoverPoint):{};
+      issue({actorId:world.controlled,kind:'pathTechnique',payload:Number.isFinite(p?.x)?{x:p.x,z:p.z}:{}});});
+    click(dom.swapWeaponButton,()=>{issue({actorId:world.controlled,kind:'swapWeapon'});});
     click(dom.swordsButton,()=>act('combat_toggle'));click(dom.walkButton,()=>act('walk_toggle'));
     click(dom.forceButton,()=>{force=!force;say(force?'Force: the next tap or click attacks whatever is there.':'Force cancelled.');});
     click(dom.rangesButton,()=>act('show_ranges'));
@@ -817,6 +905,16 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     document.addEventListener('visibilitychange',onHidden);addEventListener('pagehide',onHidden);
     // The middle button and two fingers drag the view over the ground; the wheel and a pinch zoom (realtime-input.js).
     input=bindRealtimeInput(canvas,{press,hold,release:()=>{pressMove=false;},hover,inspect:p=>{hover(p);readPointer();},
+      canRightDrag:()=>Boolean(squads?.active&&!deploying(world)&&!chamber),
+      rightDragMove:d=>{const a=pickAt(d.start),b=pickAt(d.end);if(a&&b&&Number.isFinite(a.x)&&Number.isFinite(b.x))presenter?.setFormationDrag?.({start:a,end:b,count:squads.selection.length});},
+      rightDragCancel:()=>presenter?.setFormationDrag?.(null),
+      rightDragEnd:d=>{
+        presenter?.setFormationDrag?.(null);const a=pickAt(d.start),b=pickAt(d.end);
+        if(!a||!b||!Number.isFinite(a.x)||!Number.isFinite(b.x)||!squads?.active)return;
+        const slots=computeFormationLine(a,b,squads.selection.length);
+        squads.selection.forEach((id,i)=>{const slot=slots[i]??slots[0];issue({actorId:world.heroId,kind:'order',payload:{squadIds:[id],order:{kind:'advance',x:slot.x,z:slot.z}}});});
+        say(`Formation line set for ${squads.selection.length} ${squads.selection.length===1?'squad':'squads'}.`,{announce:true});
+      },
       pan:(dx,dy)=>{stage?.pan?.(dx,dy);},zoom:d=>stage?.zoom(d)},{holdDelay,swapButtons:()=>!!options.swapButtons});
   }
 
@@ -856,7 +954,8 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     stageView:sceneEncounter,
     // A different fight in the same place (a retry or a load): the HUD, log and figures start again from it.
     load(next,nextBase=base){
-      world=next;base=nextBase;ended=world.status!=='active';shown=shownKey(world);logShown=0;hudKey='';partyKey='';barKey='';keyTarget=null;armed=null;force=false;noticeUntil=0;noticeAt=0;noticeLevel=0;noticeReading=false;guidance=null;guidanceKey='null';listFilter='';if(dom.actionSearch)dom.actionSearch.value='';if(dom.notice)dom.notice.hidden=true;
+      world=next;base=nextBase;if(kind==='field'&&!world.practice&&world.telegraphsEnabled===undefined)world.telegraphsEnabled=true;
+      ended=world.status!=='active';shown=shownKey(world);logShown=0;hudKey='';partyKey='';barKey='';keyTarget=null;armed=null;force=false;noticeUntil=0;noticeAt=0;noticeLevel=0;noticeReading=false;guidance=null;guidanceKey='null';listFilter='';if(dom.actionSearch)dom.actionSearch.value='';if(dom.notice)dom.notice.hidden=true;
       eventMessage=null;hoverPoint=null;hoverDirty=false;hoverEnemy=null;pressMove=false;edge=null;arrows.clear();ability='strike';targetState='';readoutAt=-Infinity;missionWarningKey='';warnedAt.clear();
       pausedFor=null;resumePending=false;lastNow=0;lessonKey=null;listKey='';listActor=null;threatKey='';intentionsShown=false;marks={};marksKey='{}';wayOut=null;wayOutKey='null';seen.paused=false;seen.slowed=false;
       Object.assign(clock,createClock({speed:clock.speed}));orderReview.close({focus:false});toggleList(false);
@@ -887,7 +986,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     setGuidance(next){const key=JSON.stringify(next??null);if(key===guidanceKey)return;guidanceKey=key;guidance=next??null;updateWayfinders();stage?.wake?.();},
     snapshot:()=>snapshotWorld(world),
     dispose(){
-      unbindDisclosures();orderReview.dispose();
+      unbindDisclosures();orderReview.dispose();gamepad.dispose();
       disposed=true;chamber?.dispose();input?.dispose();presenter?.dispose();stage?.setLive(null);
       document.removeEventListener('keydown',onKey);document.removeEventListener('keyup',onKeyUp);canvas.removeEventListener('blur',onBlur);window.removeEventListener('blur',onWindowBlur);
       canvas.removeEventListener('pointermove',onEdge);canvas.removeEventListener('pointerleave',onLeave);document.body.classList.remove('labels-full');

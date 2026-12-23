@@ -8,9 +8,10 @@ import {actorById} from '../core/realtime/abilities.js';
 import {containerById} from '../data/containers.js';
 import {span} from '../core/realtime/navigation.js';
 import {voterPosture} from './stage-figures.js';
-import {campActivityFor,sampleCampActivity} from './camp-activity.js';
+import {campActivityFor,sampleCampActivity,sampleCampPatrol} from './camp-activity.js';
 import {createWorldAcoustics} from './world-acoustics.js';
 import {campaignSoundscape} from '../ui/soundscape.js';
+import {createTacticalPauseOverlay} from './tactical-pause-overlay.js';
 
 // The real-time world on the 3D stage (BattleStage.setLive): every frame each
 // figure's place and pose come from the simulation, interpolated between its
@@ -242,6 +243,7 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
   function disposeFeet(){if(!feet)return;for(const kind of KINDS){feet[kind].removeFromParent();feet[kind].geometry.dispose();feet[kind].material.dispose();}feet=null;}
   const rendered=()=>{const w=getWorld();return w.tick-1+getAlpha();};
   const acoustics=createWorldAcoustics();
+  const tacticalOverlay=createTacticalPauseOverlay(stage,{world:getWorld});
   const actorOf=(w,id)=>actorById(w,id);
   const squadOf=(w,id)=>w.squads?.find(q=>q.id===id)??null;
   // Marks over a man of a squad go over his squad's standard (the squad's figure carries the label).
@@ -301,7 +303,11 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
     else if(a.civic?.withdrawn){motion='withdrawn';phase=1;}
     else if(gestures.get(a.id)?.until>performance.now()){const g=gestures.get(a.id);motion=g.motion;phase=clamp(1-(g.until-performance.now())/g.span,0,1);focusId=g.toward??focusId;}
     else if(a.civic?.role==='voter'){const posture=voterPosture(a.civic);if(posture){motion=posture.motion;phase=posture.phase;}}
-    if(motion==='idle'){const activity=sampleCampActivity(w,a,{time,reducedMotion});if(activity){motion=activity.motion;phase=activity.phase;}}
+    if(motion==='idle'){
+      const patrol=sampleCampPatrol(w,a,{time,reducedMotion});
+      if(patrol){unit.x=(x+patrol.dx)/TILE-.5;unit.y=(z+patrol.dz)/TILE-.5;motion=patrol.motion;phase=patrol.phase;direction=patrol.yaw;}
+      else{const activity=sampleCampActivity(w,a,{time,reducedMotion});if(activity){motion=activity.motion;phase=activity.phase;}}
+    }
     const reaction=reactions.get(a.id);
     if(reaction&&r-reaction.start>=0&&r-reaction.start<REACTION_TICKS&&['idle','brace'].includes(motion)){
       motion=reaction.kind==='block'?'block':'hit';phase=clamp((r-reaction.start)/REACTION_TICKS,0,1);
@@ -379,10 +385,12 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
     setThreat(area){threat=area?{...area}:null;stage.wake();},
     // A chamber: where the speaker may walk this hour, a pale disc on each place ({x, z} in metres).
     setReach(points){places=points?.length?points.map(p=>({x:p.x,z:p.z})):null;stage.wake();},
+    setFormationDrag(next){tacticalOverlay.setFormationDrag(next);},
     // A gesture for a moment (a speaker's speech), facing whom it is for.
     gesture(id,motion,{ms=1600,toward=null}={}){gestures.set(id,{motion,until:performance.now()+ms,span:ms,toward});stage.wake();},
     // A number over a head for a moment (a member's new stance).
     note(id,text,color='#f1dfa2'){floating.set(id,{text,color,until:performance.now()+FLOAT_MS*1.6});stage.wake();},
+    cue(kind,opts={}){if(stage.sound?.cue(kind,opts))stage.cuesPlayed++;},
     // Each tick's events, as the simulation emitted them.
     onEvents(events){
       const now=performance.now(),w=getWorld();
@@ -390,6 +398,23 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
         if(e.kind==='hit'&&numbers())floating.set(labelOf(w,e.defenderId),{text:`−${e.damage}${e.critical?'!':''}`,color:e.critical?'#ffcf6e':'#ffb39a',until:now+FLOAT_MS});
         if(e.kind==='block'){if(numbers())floating.set(labelOf(w,e.defenderId),{text:'Guard held',color:'#d6e3e8',until:now+FLOAT_MS});reactions.set(e.defenderId,{kind:'block',start:e.tick,from:e.attackerId});}
         if(e.kind==='miss'&&numbers())floating.set(labelOf(w,e.defenderId),{text:'Miss',color:'#cfd2cc',until:now+FLOAT_MS});
+        if(e.kind==='riposte-ready'){
+          floating.set(labelOf(w,e.actorId),{text:'Riposte!',color:'#ffe38f',until:now+FLOAT_MS*1.4});
+          if(stage.sound?.cue('riposte',{intensity:.9}))stage.cuesPlayed++;
+        }
+        if(e.kind==='path-technique'){
+          const tag=e.latin?`${e.latin}!`:'Technique';
+          floating.set(labelOf(w,e.actorId),{text:tag,color:'#9fd3d0',until:now+FLOAT_MS*1.6});
+          if(stage.sound?.cue('inspire',{intensity:.9}))stage.cuesPlayed++;
+        }
+        if(e.kind==='champion-telegraph'){
+          floating.set(labelOf(w,e.actorId),{text:`⚠ ${e.name}`,color:'#ff8f7d',until:now+FLOAT_MS*1.5});
+          if(stage.sound?.cue('champion-horn',{side:'enemy',intensity:1}))stage.cuesPlayed++;
+          if(!stage.reducedMotion&&stage.actionCamera!==false&&!paused()&&!stage.drag&&stage.cameraView!=='overview')closeUp=beginLiveCloseUp(stage,now,closeUp);
+        }
+        if(e.kind==='telegraph-dodged')floating.set(labelOf(w,e.actorId),{text:'Overextended!',color:'#ffe38f',until:now+FLOAT_MS*1.3});
+        if(e.kind==='rally'&&!stage.reducedMotion&&stage.actionCamera!==false&&!paused()&&!stage.drag&&stage.cameraView!=='overview')closeUp=beginLiveCloseUp(stage,now,closeUp);
+        if(e.kind==='stuck'&&stage.sound?.cue('pilum-stick',{intensity:.85}))stage.cuesPlayed++;
         if(['hit','block'].includes(e.kind)){
           const d=actorOf(w,e.defenderId);if(d)sparks.push({x:d.x,z:d.z,shield:e.kind==='block',start:now,from:actorOf(w,e.attackerId)});
           if(e.kind==='hit')reactions.set(e.defenderId,{kind:'hit',start:e.tick,from:e.attackerId});
@@ -604,6 +629,8 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
         mesh.visible=showRanges&&!!hero?.alive;if(!mesh.visible)continue;const p=ground(lerp(hero.px,hero.x,alpha),lerp(hero.pz,hero.z,alpha));
         mesh.position.set(p.x,p.y+.08,p.z);mesh.scale.setScalar(metres);
       }
+      // Tactical Pause & Path Combat overlays (telegraph cones, smoke screens, queued routes, formation drag).
+      tacticalOverlay.update({paused:paused()});
       // A close-up closes in for a moment, then gives the view back.
       closeUp=sampleLiveCloseUp(stage,closeUp,now);
       return {volleys:shots};
@@ -615,6 +642,7 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
         ...orderLines.flatMap(l=>[l.advance,l.attack])])
         if(m){m.removeFromParent();m.geometry.dispose();m.material.dispose();}
       if(reachMesh){reachMesh.removeFromParent();reachMesh.geometry.dispose();reachMesh.material.dispose();reachMesh=null;}
+      tacticalOverlay.dispose();
       disposeFeet();
     },
     stats:()=>({floating:floating.size,sparks:sparks.length,volleys:volleys.length})

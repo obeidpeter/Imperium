@@ -108,12 +108,14 @@ export function fieldMarkup({state,keymap,kind='field'}){
       <button data-role="advanceButton" class="primary rt-advance" type="button">Sound the advance</button>
     </div>
     ${chamber?'<div class="rt-rivals" data-role="rivalsBand" role="status" aria-live="polite" hidden></div>':''}
+    ${!camp&&!chamber?'<div class="rt-command-pause" data-role="commandPauseBanner" role="status" aria-live="polite" hidden></div>':''}
     <div class="rt-workspace">
       <aside class="rt-notice" data-role="notice" role="status" hidden><div><strong data-role="noticeTitle"></strong><p data-role="noticeBody"></p></div><button type="button" data-role="dismissNotice" aria-label="Dismiss battlefield update">×</button></aside>
       <div class="rt-scene" data-action-region="clear">
         <canvas id="rt-board" class="rt-canvas" tabindex="0" data-cursor="walk" role="application" aria-describedby="rt-keys" aria-label="${label}"></canvas>
         <div class="rt-wayfinders"><button type="button" data-role="locateTarget" hidden>Find target</button><button type="button" data-role="locateObjective" hidden>Find objective</button></div>
-        <div class="rt-camera-controls" role="group" aria-label="Camera"><button type="button" data-role="followButton" title="Follow the controlled soldier or speaker">Follow</button><button type="button" data-role="overviewButton" title="See the whole field; press again to follow">Overview</button><button type="button" data-role="cutawayButton" aria-pressed="true" title="Fade walls and roofs blocking your view">Cutaway</button></div>
+        <div class="rt-camera-controls" role="group" aria-label="Camera"><button type="button" data-role="followButton" title="Follow the controlled soldier or speaker">Follow</button><button type="button" data-role="overviewButton" title="See the whole field; press again to follow">Overview</button><button type="button" data-role="cutawayButton" aria-pressed="true" title="Fade walls and roofs blocking your view">Cutaway</button><button type="button" data-role="snapLeftButton" title="Snap camera 45° left">⟲</button><button type="button" data-role="snapRightButton" title="Snap camera 45° right">⟳</button></div>
+        <div class="rt-radial-host" data-role="radialOverlay" hidden></div>
         <p id="rt-keys" class="visually-hidden">${keys}</p>
         <div class="rt-veil" role="status" aria-live="polite"><p>${camp?'Preparing the camp…':chamber?'Preparing the chamber…':'Preparing the battlefield…'}</p></div>
       </div>
@@ -165,6 +167,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
         <div class="rt-ability-bar" data-role="abilityBar" role="${chamber?'toolbar':'group'}" aria-label="${chamber?'Speeches':'Actions'}"></div>
         ${chamber?'':`<div class="rt-ability-bar rt-card" data-role="commandCard" role="toolbar" aria-label="Squad orders" hidden></div>`}
         <div class="rt-tools">
+          ${!camp&&!chamber?'<button data-role="pathTechButton" class="rt-path-tech" type="button" hidden></button><button data-role="swapWeaponButton" class="rt-swap-weapon" type="button" hidden>Swap weapon</button>':''}
           <button data-role="listButton" type="button" aria-pressed="false" aria-controls="rt-command-list" title="Every ${chamber?'speech, walk and conversation':'action'} as a list">All actions</button>
         ${chamber?`<div class="rt-toggles" role="group" aria-label="The motion">
           <button data-role="motionButton" type="button" aria-pressed="false" title="The policy motion, career precedents and the hearing’s documents">Vote agenda</button>

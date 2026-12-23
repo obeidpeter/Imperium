@@ -15,6 +15,7 @@ import {normaliseModelMaterials} from './model-materials.js';
 import {curiaPlacements,hasCuria,updateInteriorCutaway} from './environment-curia.js';
 import {aurelianWallsUrl} from './aurelian-walls.js';
 import {LANDMARK_LAYOUT} from '../ui/world-layouts.js';
+import {sampleAnimalMotion} from './camp-activity.js';
 
 /** Presentation-only generated scenery. Exterior positions follow the actual
  * board bounds, including real-time maps. Interior camp props use authored
@@ -188,7 +189,7 @@ export function createSceneryModels(scene,e,{chapter,quality='balanced',heightAt
   const kept=[...urls,...worldKitUrls(e,quality,chapter)];library.setWorkingSet(kept);
   if(library===masters&&preload?.key===preloadKey(kept))releasePreload();
   let disposed=false;
-  const fallbacks=new Map(),release=state=>{if(state.released||state.preparing)return;state.released=true;state.lease.release({discard:!state.used});};
+  const fallbacks=new Map(),animals=[],release=state=>{if(state.released||state.preparing)return;state.released=true;state.lease.release({discard:!state.used});};
   // Lowest footprint sample puts every foundation into the sloped earth.
   const ground=(model,groundY)=>{
     const box=new T.Box3().setFromObject(model,true),{x,z}=model.position;
@@ -246,6 +247,7 @@ export function createSceneryModels(scene,e,{chapter,quality='balanced',heightAt
   };
   const add=(p,model)=>{
     group.add(model);leases.get(p.url).used=true;
+    if(!p.instances&&(p.host||/horse|mule|ox|dog/i.test(p.id)))animals.push({id:p.id,placement:p,model,baseY:model.position.y,baseYaw:model.rotation.y,baseScaleY:model.scale.y});
     // A placement stands for one code-built piece, or several (the Curia for its hall).
     for(const name of [p.fallbackName,...(p.fallbackNames??[])].filter(Boolean)){const fallback=scene.getObjectByName(name);if(fallback&&!fallbacks.has(fallback)){fallbacks.set(fallback,fallback.visible);fallback.visible=false;}}
     return p.key??p.id;
@@ -271,6 +273,13 @@ export function createSceneryModels(scene,e,{chapter,quality='balanced',heightAt
   return {group,placements,ready,
     // The Curia's walls stand down while the camera is beyond them (environment-curia.js).
     updateCutaway:camera=>updateInteriorCutaway(group,camera),
-    dispose(){if(disposed)return;disposed=true;group.removeFromParent();for(const [fallback,visible]of fallbacks)fallback.visible=visible;fallbacks.clear();for(const state of leases.values())release(state);}
+    // Subtle presentation-only idle/grazing motion for camp and baggage animals (G4).
+    updateAnimals:(time,{reducedMotion=false}={})=>{
+      for(const a of animals){
+        const m=sampleAnimalMotion(a.id,a.placement,{time,reducedMotion});
+        a.model.position.y=a.baseY+m.yOffset;a.model.rotation.x=m.pitch;a.model.rotation.y=a.baseYaw+m.yawOffset;a.model.scale.y=a.baseScaleY*m.scaleY;
+      }
+    },
+    dispose(){if(disposed)return;disposed=true;animals.length=0;group.removeFromParent();for(const [fallback,visible]of fallbacks)fallback.visible=visible;fallbacks.clear();for(const state of leases.values())release(state);}
   };
 }

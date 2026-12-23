@@ -7,6 +7,7 @@ import {struck} from './ai.js';
 import {memberFell,squadOf,membersOf} from './squads.js';
 import {bandMemberFell} from './bands.js';
 import {knowAttacker} from './squad-sight.js';
+import {isTimedGuard,triggerRiposte} from './path-combat.js';
 
 // Systems 5 and 6 (§3.1): missiles land, then every blow released this tick
 // resolves in the order released: hits, blocks, staggers, downs and deaths.
@@ -68,6 +69,7 @@ export function resolveBlows(world){
   for(const blow of world.blows){
     const attacker=actorById(world,blow.attackerId),defender=actorById(world,blow.defenderId);if(!defender?.alive||defender.down)continue;
     const setup=blowSetup(world,attacker,defender,{missile:blow.missile??null,from:blow.from??null,profile:blow.profile??null}),r=rollBlow(world,setup);
+    if(!blow.missile&&(attacker.riposteUntil??0)>world.tick)attacker.riposteUntil=0;
     defender.lastHitTick=world.tick;defender.lastHitBy=attacker.id;defender.calmSince=world.tick;
     if(attacker.hidden){attacker.hidden=false;emit(world,{kind:'revealed',actorId:attacker.id});}
     if(defender.ai)struck(world,defender,attacker,setup.ambush);else if(defender.squadId)knowAttacker(squadOf(world,defender),attacker.squadId??attacker.id);
@@ -77,6 +79,7 @@ export function resolveBlows(world){
     if(r.blocked){
       emit(world,{kind:'block',...base});
       if(blow.missile&&MISSILES[blow.missile].sticks&&!defender.shieldStuck){defender.shieldStuck=true;emit(world,{kind:'stuck',...base});}
+      if(!blow.missile&&isTimedGuard(world,defender))triggerRiposte(world,defender);
       continue;
     }
     // Practice blows sting and never fell anyone; the drill partner yields at 1.

@@ -821,6 +821,7 @@ export class BattleStage{
     }
     // The Curia's walls stand down while the camera is beyond them.
     this.sceneryModels?.updateCutaway?.(this.camera);
+    this.sceneryModels?.updateAnimals?.(this.elapsed,{reducedMotion:this.reducedMotion});
     const cutawayUnits=[selected,this.actors.get(this.inspected)].filter((actor,index,list)=>actor?.group.visible&&list.indexOf(actor)===index);
     // A narrow automatic cut also works in the default overview. Explicit
     // Cutaway widens it; a camera-framed objective gets its own local opening.
