@@ -88,7 +88,11 @@ async function opening(){
   for(const [i,p] of passages.entries())if(expected[i].speaker!=='Narrator'){assert.equal(p.speaker,expected[i].speaker);assert.ok(p.caption,`${p.speaker} is introduced`);assert.ok(p.picture,`${p.speaker} is seen`);}
   assert.ok(passages.some(p=>p.speaker==='Lucan'),'Lucan is met before the decision about him');
   assert.ok(passages.every(p=>p.focus==='scene-next'),'The focus stays on the button');assert.equal(passages.at(-1).next,'To the camp');
-  await next(page,'ArrowLeft');assert.equal((await scene(page)).words,expected.at(-2).text,'Back reads the passage before');await next(page);
+  await next(page,'ArrowLeft');assert.equal((await scene(page)).words,expected.at(-2).text,'Back reads the passage before');
+  // The keys do not need the focus on a button. A click on the words leaves it on the scene: Enter is still Continue.
+  await page.locator('#scene-words').click();await next(page);assert.equal((await scene(page)).focus,'scene-next','Enter from the words turns the passage and returns the focus to the button');
+  // Tab has one stop outside the dialog, where nothing has the focus: the arrows still turn the passages.
+  await next(page,'ArrowLeft');await page.evaluate(()=>document.activeElement.blur());await next(page,'ArrowRight');
   assert.equal((await scene(page)).tick,first.tick,'The camp waits while the story is told');
   await page.keyboard.press('Enter');await told(page);await camp(page);
   await page.waitForFunction(tick=>window.__realtime.world().tick>tick,first.tick);
