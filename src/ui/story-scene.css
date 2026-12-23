@@ -1,0 +1,73 @@
+/* The story told in scenes (story-scene.js): a window of its own over the page, the painting behind the words. The
+   words' panel is anchored at the foot of the window, so its buttons stay where they are from passage to passage. */
+#modal[data-scene="true"]{width:100vw;border-radius:0;max-width:none;height:100dvh;max-height:none;margin:0;border:0;background:#0f1a19;color:#f5ead4;overflow:hidden}
+.story-scene{position:relative;isolation:isolate;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.scene-art{position:absolute;inset:0;z-index:-1;margin:0;overflow:hidden;background:#0f1a19}
+.scene-art>img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 42%;animation:scene-arrival 5s ease-out both}
+.scene-art::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(#0f1a19d9,#0f1a1959 9rem,#0f1a1900 17rem,#0f1a1900 45%,#0f1a19c7 88%)}
+.scene-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:clamp(1rem,2.6vw,2.4rem) clamp(1rem,3.4vw,3.4rem) 1rem;text-shadow:0 1px 3px #0009,0 0 24px #0008}
+.scene-head .eyebrow{margin:0 0 .35rem;color:#e6cf9b;font-size:calc(.8rem * var(--text-scale,1));letter-spacing:.14em}
+#modal .scene-head h2{margin:0;color:#fff6e0;font-size:calc(clamp(1.7rem,3.6vw,3.3rem) * var(--text-scale,1));line-height:1.08}
+.story-scene:not([data-kind="arrival"]) .scene-head h2{font-size:calc(clamp(1.45rem,2.5vw,2.3rem) * var(--text-scale,1))}
+.scene-head h2:focus{outline:none}
+.scene-place{margin:.5rem 0 0;color:#f0dfbd;font:calc(1.05rem * var(--text-scale,1))/1.45 var(--serif)}
+.story-scene button{min-height:46px;padding:.6rem 1.15rem;border:1px solid #d8be8366;border-radius:3px;background:#1b2b29;color:#f5ead4;font-size:calc(.95rem * var(--text-scale,1))}
+.story-scene button:hover:not(:disabled){background:#2b3f3b;border-color:#d8be83}
+.story-scene button:disabled{opacity:.42}
+#modal .story-scene button:focus-visible{outline:3px solid #f0d48f;outline-offset:3px}
+.story-scene .scene-skip{flex:none;background:#0f1a19b8;text-shadow:none}
+.scene-skip kbd{margin-inline-start:.45rem;font-size:calc(.72rem * var(--text-scale,1));opacity:.75}
+@media(hover:none) and (pointer:coarse){.scene-skip kbd{display:none}}
+#modal .scene-passage{align-self:end;justify-self:center;width:min(66rem,100% - 2rem);max-height:calc(100% - 1rem);margin-block-end:clamp(.75rem,3.4vh,2.4rem);padding:0;overflow:auto;overscroll-behavior:contain;
+  border:1px solid #d8be8359;border-radius:4px;background:#13211fee;box-shadow:0 18px 60px #0009}
+.scene-line{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(1rem,2.2vw,2rem);align-items:start;padding:clamp(1.1rem,2.2vw,1.9rem) clamp(1.1rem,2.6vw,2.3rem) .6rem;animation:scene-words .45s ease-out both}
+.scene-line.has-picture{grid-template-columns:clamp(8.5rem,15vw,12.5rem) minmax(0,1fr)}
+.scene-portrait{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border:1px solid #d8be83a6;box-shadow:0 10px 26px #0008}
+.scene-seal{display:block;width:min(100%,9.5rem);height:auto;margin:.2rem auto;border:2px solid #c2a469;border-radius:50%;box-shadow:0 8px 24px #000a}
+#modal .scene-speaker{margin:0 0 .5rem;font-size:calc(.92rem * var(--text-scale,1));line-height:1.45;color:#d9c49a}
+.scene-speaker strong{margin-inline-end:.55rem;font:600 calc(1.3rem * var(--text-scale,1))/1.3 var(--serif);color:#f3d796}
+#modal .scene-words{margin:0;max-width:64ch;font:calc(clamp(1.12rem,1.35vw,1.34rem) * var(--text-scale,1))/1.68 var(--serif);color:#f8efdd;text-wrap:pretty}
+#modal .is-narrated .scene-words{max-width:80ch}
+#modal .is-oath .scene-words{font-size:calc(clamp(1.3rem,1.8vw,1.75rem) * var(--text-scale,1));line-height:1.5;color:#fff3d3}
+.scene-controls{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;padding:.8rem clamp(1.1rem,2.6vw,2.3rem) clamp(.9rem,1.6vw,1.3rem);background:#13211f}
+.scene-count{margin-inline-end:auto;color:#cfc0a0;font-size:calc(.88rem * var(--text-scale,1));font-variant-numeric:tabular-nums}
+.story-scene .scene-next{min-width:9.5rem;background:#f4e6c8;color:#4e2027;border-color:#d8be83;font-weight:650}
+.story-scene .scene-next:hover:not(:disabled){background:#fffaf0}
+.scene-passage>.modal-feedback{margin:1rem 1rem 0;background:#f4ead5;color:#292b26}
+@keyframes scene-words{from{opacity:0;transform:translateY(.35rem)}to{opacity:1;transform:none}}
+/* A phone: the heading runs under Skip, the portrait shrinks beside the name, and the words take the width. At large
+   text the buttons take a row each before a word of theirs would break. */
+@media(max-width:620px){
+  .scene-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 .8rem;padding:.7rem 1rem .5rem}
+  .scene-head>div{display:contents}
+  .scene-head .eyebrow{margin:0}
+  .scene-head .scene-skip{grid-area:1/2}
+  #modal .scene-head h2,.scene-place{grid-column:1/-1}
+  #modal .scene-passage{width:calc(100% - 1rem);margin-block-end:.5rem}
+  .scene-line,.scene-line.has-picture{display:block;padding:1rem 1rem .4rem}
+  .scene-line.has-picture .scene-portrait,.scene-line.has-picture .scene-seal{float:left;width:5.6rem;margin:0 .9rem .5rem 0}
+  .scene-line.has-picture .scene-speaker{min-height:3.6rem}
+  .scene-speaker strong{display:block;margin:0}
+  .scene-line.has-picture .scene-words{clear:none}
+  .scene-controls{padding:.7rem 1rem .8rem}
+  .scene-count>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .story-scene .scene-controls button{flex:1 1 auto}
+}
+/* A short window keeps the heading to one line and gives the words the room. */
+@media(max-height:560px){
+  .scene-place{display:none}
+  .scene-head{padding-block:.6rem .4rem}
+  #modal .scene-head h2,.story-scene:not([data-kind="arrival"]) .scene-head h2{font-size:calc(1.3rem * var(--text-scale,1))}
+  #modal .scene-passage{margin-block-end:.5rem}
+}
+html[data-contrast="high"] #modal .scene-passage,html[data-contrast="high"] .scene-controls{background:#081110;border-color:#f0d48f}
+html[data-contrast="high"] .story-scene button{border-color:#f0d48f}
+html[data-contrast="high"] #modal .scene-words{color:#fff}
+@media(prefers-reduced-motion:reduce){.scene-art>img,.scene-line{animation:none}}
+html[data-reduced="true"] .scene-art>img,html[data-reduced="true"] .scene-line{animation:none}
+html[data-hidden="true"] .scene-art>img{animation-play-state:paused}
+/* The camp list's copy of the same passages. */
+.story-transcript{margin-block:.6rem 1.2rem}
+.story-transcript>button{margin-block:0 1rem}
+.story-transcript>p{max-width:68ch;line-height:1.7}
+.story-voice{font-weight:700;margin-inline-end:.3rem}

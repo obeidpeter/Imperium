@@ -11,7 +11,7 @@ import {isAbsolute,resolve,join,dirname,basename} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {serveRequest} from './serve.mjs';
 import {runRealtimeCampaign} from './realtime-autoplay.mjs';
-import {menuCommand,revealControl,closePanel,settingsCommand} from './ui-smoke-navigation.mjs';
+import {menuCommand,storyScenesOff,revealControl,closePanel,settingsCommand} from './ui-smoke-navigation.mjs';
 import * as Game from '../src/core/game.js';
 import {restoreCode} from '../src/ui/storage.js';
 import {CONFIG} from '../src/config.js';
@@ -113,7 +113,7 @@ try{
   page.on('requestfailed',request=>requestFailures.push({url:request.url(),type:request.resourceType(),error:request.failure()?.errorText??'Unknown request failure'}));
   page.on('response',response=>{if(response.status()>=400)httpFailures.push({url:response.url(),status:response.status()});});
   await page.goto(`${base}?dev`);await menuCommand(page,'settings');
-  await (await revealControl(page,'#controls-model')).selectOption('realtime');await closePanel(page);await menuCommand(page,'settings');
+  await (await revealControl(page,'#controls-model')).selectOption('realtime');await closePanel(page);await menuCommand(page,'settings');await storyScenesOff(page);
   await (await revealControl(page,'#battle-view')).selectOption('3d');await (await revealControl(page,'#graphics-quality')).selectOption('balanced');
   await (await revealControl(page,'#adaptive-resolution')).uncheck();
   await (await revealControl(page,'#modal [data-cmd="restore"]')).click();await page.fill('#restore-code',code);await page.click('[data-cmd="import-code"]');await page.click('[data-cmd="confirm-import"]');

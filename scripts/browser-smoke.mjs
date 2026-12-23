@@ -26,7 +26,7 @@ import {access} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {gunzipSync} from 'node:zlib';
 import {serveRequest} from './serve.mjs';
-import {closePanel,closedBy,menuCommand,revealControl,settingsCommand,settingsPage,verifyCampPanelTransitions,throttleCpu,watchEventLine,watchAreaCards} from './ui-smoke-navigation.mjs';
+import {closePanel,closedBy,menuCommand,passStory,storyScenesOff,revealControl,settingsCommand,settingsPage,verifyCampPanelTransitions,throttleCpu,watchEventLine,watchAreaCards} from './ui-smoke-navigation.mjs';
 import * as Game from '../src/core/game.js';
 import {runProgressionCampaign} from './progression-autoplay.mjs';
 import {runCommandCampaign,protectCoalition} from './command-autoplay.mjs';
@@ -112,8 +112,8 @@ async function view(page,mode){
 }
 async function newGameDrill(page){
   await page.goto(base);await page.click('[data-cmd="new"]');await page.locator('input[name="new-play-mode"][value="turns"]').check();
-  await page.click('[data-cmd="begin"]');await page.waitForSelector('.camp-page');
-  const choose=page.locator('[data-cmd="choose"]');if(await choose.count())await (await revealControl(page,'[data-cmd="choose"]')).click();
+  await page.click('[data-cmd="begin"]');await page.waitForSelector('.camp-page');await passStory(page,/^The Oath$/);
+  const choose=page.locator('[data-cmd="choose"]');if(await choose.count()){await (await revealControl(page,'[data-cmd="choose"]')).click();await passStory(page);}
   await page.click('[data-cmd="start"]');await page.waitForSelector('#battle-board');
 }
 // Sweep the pointer over the board until the readout passes `test`.
@@ -165,7 +165,7 @@ async function drillDesktop(){
 }
 
 async function expandedFieldReadouts(){
-  const page=await open();await page.goto(base);
+  const page=await open();await page.goto(base);await settings(page,()=>storyScenesOff(page));
   await settingsCommand(page,'restore');
   await page.fill('#restore-code',chapterFiveCode());await page.click('[data-cmd="import-code"]');await page.click('[data-cmd="confirm-import"]');
   await page.waitForSelector('.camp-page');await page.click('[data-cmd="start"]');await page.waitForSelector('#battle-board');
@@ -184,7 +184,7 @@ async function fieldApproach(){
   assert.ok(Game.chooseFieldApproach(expected,'breach').ok);assert.ok(Game.startEncounter(expected).ok);
   const expectedScenery=sceneryPlacements(expected.encounter,{chapter:expected.chapter}).length;
   assert.ok(expectedScenery>0,'The legal Chapter V field has authored scenery');
-  const page=await open();await page.goto(base);
+  const page=await open();await page.goto(base);await settings(page,()=>storyScenesOff(page));
   await settingsCommand(page,'restore');
   await page.fill('#restore-code',code);await page.click('[data-cmd="import-code"]');await page.click('[data-cmd="confirm-import"]');
   await page.waitForSelector('.camp-page');
@@ -335,14 +335,13 @@ async function realtimeArena(){
 // commander's table, then the gate. Returns once the drill's field is ready.
 async function campToDrill(page,view='3d'){
   await page.addInitScript(v=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:v}));}catch{}},view);
-  await page.goto(base);await page.click('[data-cmd="new"]');await page.click('[data-cmd="begin"]');await page.waitForSelector('.realtime-camp');
+  await page.goto(base);await page.click('[data-cmd="new"]');await page.click('[data-cmd="begin"]');await page.waitForSelector('.realtime-camp');await passStory(page,/^The Oath$/);
   await page.waitForSelector('.rt-field[data-kind="camp"] .rt-scene[data-ready="true"]');
-  if(await page.evaluate(()=>document.querySelector('#modal')?.open))await page.click('#modal [data-cmd="close-modal"] >> nth=0');
   await (await revealControl(page,'[data-cmd="conversation"][data-id="ch1:varro"]')).click();await page.waitForSelector('#modal[open] [data-cmd="reply"]');
   assert.match(await text(page,'#modal'),/Varro/);
   await verifyCampPanelTransitions(page);
   await (await revealControl(page,'[data-cmd="conversation"][data-id="table"]')).click();await page.waitForSelector('#modal[open] [data-cmd="reply"]');await page.keyboard.press('1');
-  await page.waitForFunction(()=>!document.querySelector('#modal')?.open,null,{timeout:30000});
+  await passStory(page);
   await (await revealControl(page,'[data-cmd="start"]')).click();await page.waitForSelector('.rt-field[data-kind="field"] .rt-scene[data-ready="true"]');
 }
 async function realtimeCampaign(){
@@ -391,7 +390,7 @@ async function realtimeCampaign(){
     const action=await page.locator('.rt-result [data-cmd="commit"]').boundingBox();
     assert.ok(action.y>=0&&action.y+action.height<=viewport.height,'Continue is visible without scrolling');
   }
-  await page.click('[data-cmd="commit"]');await page.waitForSelector('.camp-page');
+  await page.click('[data-cmd="commit"]');await page.waitForSelector('.camp-page');await passStory(page,/drill/i);
   // Back in the walkable camp: its own field, never the battle's.
   assert.equal(await page.evaluate(()=>!!document.querySelector('.rt-field[data-kind="field"]')),false,'The battle field is gone after the result is recorded');
   await page.context().close();
@@ -416,9 +415,8 @@ async function realtimeFlat(){
 async function viewSwitch(){
   const page=await open(),first=problems.length;
   await page.addInitScript(()=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:'3d'}));}catch{}});
-  await page.goto(base);await page.click('[data-cmd="new"]');await page.click('[data-cmd="begin"]');
+  await page.goto(base);await page.click('[data-cmd="new"]');await page.click('[data-cmd="begin"]');await passStory(page);
   await page.waitForSelector('.rt-field[data-kind="camp"] .rt-scene[data-ready="true"]');
-  if(await page.evaluate(()=>document.querySelector('#modal')?.open))await page.click('#modal [data-cmd="close-modal"] >> nth=0');
   const hero=()=>page.evaluate(()=>{const w=window.__realtime.world(),h=w.actors.find(a=>a.id==='hero');return {x:h.x,z:h.z,tick:w.tick,paused:window.__realtime.paused()};});
   async function switchTo(kind,view){
     // The Menu holds the world while the view changes: the soldier is where he stood, and the world is the same one.
@@ -453,7 +451,7 @@ async function viewSwitch(){
   await closePanel(page);
   // On the drill field, which waits for the player: the pause holds through both switches.
   await (await revealControl(page,'[data-cmd="conversation"][data-id="table"]')).click();await page.waitForSelector('#modal[open] [data-cmd="reply"]');await page.keyboard.press('1');
-  await page.waitForFunction(()=>!document.querySelector('#modal')?.open,null,{timeout:30000});
+  await passStory(page);
   await (await revealControl(page,'[data-cmd="start"]')).click();await page.waitForSelector('.rt-field[data-kind="field"] .rt-scene[data-ready="true"]');
   assert.equal((await hero()).paused,true,'The drill waits for the player');
   await switchTo('field','2d');assert.equal((await hero()).paused,true,'2D: the pause the player had holds');
@@ -466,7 +464,7 @@ async function viewSwitch(){
 
 // Phase 2 in the page: a restored camp's battle in real time (the development setting), from Chapter IV with squads.
 async function restoreRealtime(page,code,{view='3d',beforeStart=null}={}){
-  await page.addInitScript(v=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:v}));}catch{}},view);
+  await page.addInitScript(v=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',storyScenes:false,quality:'performance',battleView:v}));}catch{}},view);
   await page.goto(base);await settingsCommand(page,'restore');
   await restoreCamp(page,code);
   if(beforeStart)await beforeStart();
@@ -513,7 +511,7 @@ async function realtimeDeployment(){
 
 // Phase 3 in the page: a restored camp's Contest walked as the Curia.
 async function restoreChamber(page,code,view='3d',{beforeStart=null}={}){
-  await page.addInitScript(v=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:v}));}catch{}},view);
+  await page.addInitScript(v=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',storyScenes:false,quality:'performance',battleView:v}));}catch{}},view);
   await page.goto(base);await settingsCommand(page,'restore');
   await restoreCamp(page,code);
   if(beforeStart)await beforeStart();
@@ -590,7 +588,7 @@ async function campRouteChoice(){
   await page.route('**/src/showcase/realtime-field.js',async route=>{await held;await route.continue();});
   const loading=page.waitForRequest('**/src/showcase/realtime-field.js',{timeout:30000});void loading.catch(()=>{});
   await page.addInitScript(()=>{
-    localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:'2d'}));
+    localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',storyScenes:false,quality:'performance',battleView:'2d'}));
     const request=navigator.locks.request.bind(navigator.locks),delay=window.__campRouteSaveDelay={held:false,release:null};
     navigator.locks.request=(name,...args)=>{
       const callback=args.pop();
@@ -627,7 +625,7 @@ async function campRouteChoice(){
 async function campGateDeparture(){
   for(const [id,kind]of [['ch5-mine','field'],['ch8-parley','chamber']]){
     const page=await open();
-    await page.addInitScript(()=>{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:'2d'}));});
+    await page.addInitScript(()=>{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',storyScenes:false,quality:'performance',battleView:'2d'}));});
     await page.goto(base);await settingsCommand(page,'restore');await restoreCamp(page,battleCampCode(id));
     await (await revealControl(page,'[data-cmd="conversation"][data-id="gate"]')).click();
     await page.waitForSelector('#modal[open] [data-cmd="reply"][data-id="0"]');
@@ -650,7 +648,7 @@ async function campGateDeparture(){
 async function campExitDeparture(){
   const camp=async(code,view)=>{
     const page=await open();
-    await page.addInitScript(v=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:v}));}catch{}},view);
+    await page.addInitScript(v=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',storyScenes:false,quality:'performance',battleView:v}));}catch{}},view);
     await page.goto(base);await settingsCommand(page,'restore');await restoreCamp(page,code);
     await page.waitForSelector('.rt-field[data-kind="camp"] .rt-scene[data-ready="true"]');return page;
   };
@@ -787,7 +785,7 @@ async function fieldAftermath(){
   const code=wonStationCode(),expected=Game.decodeSave(code);
   assert.deepEqual(Game.fieldUnsearched(expected).map(u=>u.id),['enemy0','station-strongbox'],'The archer and the strongbox are left to search');
   const page=await open();
-  await page.addInitScript(()=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:'3d'}));}catch{}});
+  await page.addInitScript(()=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',storyScenes:false,quality:'performance',battleView:'3d'}));}catch{}});
   await page.goto(base);await settingsCommand(page,'restore');
   await page.fill('#restore-code',code);await page.click('[data-cmd="import-code"]');await closedBy(page,()=>page.click('[data-cmd="confirm-import"]'));
   await page.waitForSelector('.rt-result [data-cmd="walk-field"].primary',{timeout:120000}).catch(()=>assert.fail('The won station offers to walk the field, first'));
@@ -1018,7 +1016,7 @@ async function chamberHearing(){
 // the field's own path) and swears the oath with Rally: the band hears it, and the progress line counts pledges.
 async function realtimeFinale(){
   const page=await open();
-  await page.addInitScript(()=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:'2d'}));}catch{}});
+  await page.addInitScript(()=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',storyScenes:false,quality:'performance',battleView:'2d'}));}catch{}});
   await page.goto(base);await settingsCommand(page,'restore');
   await restoreCamp(page,battleCampCode('ch12-confrontation'));
   await (await revealControl(page,'[data-cmd="route"][data-id="defection"]')).click();
@@ -1078,9 +1076,8 @@ async function realtimeFinale(){
 async function settingsAndHelp(){
   const page=await open();
   await page.addInitScript(()=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:'2d'}));}catch{}});
-  await page.goto(base);await page.click('[data-cmd="new"]');await (await revealControl(page,'input[name="campaign-difficulty"][value="story"]')).check();await page.click('[data-cmd="begin"]');
+  await page.goto(base);await page.click('[data-cmd="new"]');await (await revealControl(page,'input[name="campaign-difficulty"][value="story"]')).check();await page.click('[data-cmd="begin"]');await passStory(page);
   await page.waitForSelector('.rt-field[data-kind="camp"] .rt-scene[data-ready="true"]');
-  if(await page.evaluate(()=>document.querySelector('#modal')?.open))await page.click('#modal [data-cmd="close-modal"] >> nth=0');
   await menuButton(page,'settings');await settingsPage(page,'controls');await revealControl(page,'#pause-sighted');
   assert.equal(await page.inputValue('#game-speed'),'0.75','Story starts at 75%');assert.equal(await page.isChecked('#pause-sighted'),true,'and pauses when an enemy comes into view');
   assert.equal(await page.isChecked('#pause-hurt'),false);
@@ -1133,7 +1130,7 @@ function codePayload(code){
 }
 async function realtimePractice(){
   const page=await open();
-  await page.addInitScript(()=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:'2d'}));}catch{}});
+  await page.addInitScript(()=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',storyScenes:false,quality:'performance',battleView:'2d'}));}catch{}});
   await page.goto(base);await settingsCommand(page,'restore');await restoreCamp(page,battleCampCode('ch8-parley'));
   // The camp markup precedes its runtime and first-visit autosave. Capture the
   // chronicle only after that legitimate discovery, with the player paused:
@@ -1195,11 +1192,13 @@ async function legacyChronicle(){
     .catch(()=>assert.fail('The mounted camp immediately reflects the adopted Explorator attributes and issued kit'));
   assert.deepEqual(await page.evaluate(()=>{const hero=window.__realtime.world().actors.find(actor=>actor.id==='hero');return {x:hero.x,z:hero.z};}),entry,
     'Adopting training keeps the soldier at the same camp position');
+  // One dialog at a time: the story of the stage an old chronicle has reached waits for the training panel to close.
+  await closePanel(page);await passStory(page);
   await page.context().close();
   // A battle begun on the 0.38 board.
   const turns=Game.decodeSave(battleCampCode('ch5-mine'));assert.ok(Game.startEncounter(turns,{}).ok);
   const second=await open();
-  await second.addInitScript(()=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',quality:'performance',battleView:'2d'}));}catch{}});
+  await second.addInitScript(()=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',storyScenes:false,quality:'performance',battleView:'2d'}));}catch{}});
   await second.goto(base);await settingsCommand(second,'restore');
   await second.fill('#restore-code',Game.encodeSave(turns));await second.click('[data-cmd="import-code"]');await second.click('[data-cmd="confirm-import"]');
   await second.waitForSelector('.legacy-battle [data-cmd="restart-realtime"]',{timeout:60000}).catch(()=>assert.fail('The 0.38 battle offers a real-time restart'));
@@ -1207,7 +1206,7 @@ async function legacyChronicle(){
   await second.waitForSelector('.rt-field[data-kind="field"] .rt-scene[data-ready="true"]',{timeout:120000}).catch(()=>assert.fail('The battle restarts in real time'));
   assert.equal(await second.evaluate(()=>window.__realtime.world().encounterId),'ch5-mine');
   await second.context().close();
-  console.log('ok - legacy chronicle: a Chapter V camp mounts before adoption, grants Chapters I–IV’s training points and immediately refreshes the chosen training without moving the soldier; a turn-based battle restarts in real time from its checkpoint');
+  console.log('ok - legacy chronicle: a Chapter V camp mounts before adoption, grants Chapters I–IV’s training points and immediately refreshes the chosen training without moving the soldier, then tells the story it has reached; a turn-based battle restarts in real time from its checkpoint');
 }
 
 let failed=false;

@@ -11,7 +11,7 @@ import http from 'node:http';
 import {access,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {menuCommand,revealControl,throttleCpu,watchEventLine} from './ui-smoke-navigation.mjs';
+import {menuCommand,storyScenesOff,revealControl,throttleCpu,watchEventLine} from './ui-smoke-navigation.mjs';
 import * as Game from '../src/core/game.js';
 import {runCommandCampaign} from './command-autoplay.mjs';
 import {step} from '../src/core/realtime/simulation.js';
@@ -58,7 +58,7 @@ async function restore(viewport,id){
   await menuCommand(page,'settings');
   await (await revealControl(page,'#controls-model')).selectOption('realtime');
   await page.locator('#modal [data-cmd="close-modal"]').first().click();
-  await menuCommand(page,'settings');
+  await menuCommand(page,'settings');await storyScenesOff(page);
   await revealControl(page,'#pause-sighted');
   await (await revealControl(page,'#battle-view')).selectOption('2d');
   await (await revealControl(page,'#graphics-quality')).selectOption('performance');

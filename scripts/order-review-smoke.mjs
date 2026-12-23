@@ -7,7 +7,7 @@ import {access,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {closePanel,menuCommand,revealControl,throttleCpu} from './ui-smoke-navigation.mjs';
+import {closePanel,menuCommand,storyScenesOff,revealControl,throttleCpu} from './ui-smoke-navigation.mjs';
 import {playRealtime,runRealtimeCampaign} from './realtime-autoplay.mjs';
 import * as Game from '../src/core/game.js';
 import {step} from '../src/core/realtime/simulation.js';
@@ -40,7 +40,7 @@ async function restore(code,viewport){
   const context=await browser.newContext({viewport}),page=await context.newPage();await throttleCpu(page);page.setDefaultTimeout(30000);
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.goto(`${base}?dev`);await menuCommand(page,'settings');await (await revealControl(page,'#controls-model')).selectOption('realtime');await closePanel(page);
-  await menuCommand(page,'settings');await (await revealControl(page,'#battle-view')).selectOption('2d');await (await revealControl(page,'#graphics-quality')).selectOption('performance');
+  await menuCommand(page,'settings');await storyScenesOff(page);await (await revealControl(page,'#battle-view')).selectOption('2d');await (await revealControl(page,'#graphics-quality')).selectOption('performance');
   for(const id of ['pause-sighted','pause-hurt','pause-squad','pause-objective','pause-order'])await (await revealControl(page,`#${id}`)).uncheck();
   if(viewport.width===390)await (await revealControl(page,'#text-size')).selectOption('2');
   await (await revealControl(page,'#modal [data-cmd="restore"]')).click();await page.fill('#restore-code',code);await page.click('[data-cmd="import-code"]');await page.click('[data-cmd="confirm-import"]');

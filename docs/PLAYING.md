@@ -26,7 +26,7 @@ This study needs WebGL 2. Its shared renderer and textures also download with ea
 
 ## The campaign loop
 
-1. Read the camp passages with **Read on**. The mission panel states the objective and new capabilities to demonstrate.
+1. The story opens in scenes as you reach it: **Continue**, **Back** or **Skip**. The camp keeps the words under **Chapter story & advice**. The mission panel states the objective and new capabilities to demonstrate.
 2. Make the chapter’s consequential decision. Each choice shows meter and supply effects; a promise also shows its recipient, due chapter, and expected cost.
 3. Complete any preparation offered in camp, then enter the next encounter.
 4. Play the battle or Contest. Check the objective and required capabilities; simply defeating enemies is not every mission’s goal.

@@ -4,7 +4,7 @@ The interface presents a cinematic Roman opening and a quieter, readable chronic
 
 ## Shared foundation
 
-The palette and sizing contract is maintained in `src/ui/styles.css`. `src/ui/interface.css` supplies the shared website, navigation, panel, and control treatment; `src/ui/cinematic.css` supplies the established narrative and graphics presentation. These files load in that order: base, cinematic, then interface. Components use shared tokens rather than adding a separate font package or UI framework.
+The palette and sizing contract is maintained in `src/ui/styles.css`. `src/ui/interface.css` supplies the shared website, navigation, panel, and control treatment; `src/ui/cinematic.css` supplies the camp's painting, the promotions and the accession; `src/ui/story-scene.css` the scenes the story is told in. The first three load in that order: base, cinematic, then interface. Components use shared tokens rather than adding a separate font package or UI framework.
 
 | Role | Value | Use |
 | --- | --- | --- |
@@ -47,6 +47,7 @@ Dialogs are part of this same visual system. Their titles identify the task, int
 | Journal | `journal-entry`, `journal-requirements`, `chronicle-list`, `encounter-records` | Current orders first; consequences, company, and historical record below |
 | Settings | `settings-group`, `setting` | Display/accessibility, audio, downloads, saved data, and support |
 | Navigation | `menu-intro`, `menu-links`, `menu-group`, `menu-link` | Plain destinations with brief explanations and current-view semantics |
+| Story scene | `story-scene`, `scene-art`, `scene-passage`, `scene-controls` | The one dialog with the whole window: the story told a passage at a time over its painting. The words' panel is anchored at the foot, so the buttons stay where they are; Skip and Esc always end it, and a scene asks nothing |
 | Reference and recovery | `guide-section`, `guide-steps`, `history-entry`, `recovery-entry` | Comfortable instructions and reviewable checkpoint identity |
 
 The schematic route map sits inside a native `details.route-map` disclosure so the current chapter is visible sooner on a phone. Completed chapters remain a record, not a replay or unlock button. Current chapters use `aria-current="step"`; locked chapters retain their exact plain-language service requirements. The ledger labels Open, Honoured, and Broken independently of color. Due obligations offer the existing settlement commands only when their rules permit settlement in camp.

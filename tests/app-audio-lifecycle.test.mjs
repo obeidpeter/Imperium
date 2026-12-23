@@ -9,7 +9,7 @@ import {audioDirection} from '../src/ui/soundscape-data.js';
 // This catches callback ordering without a browser, audio device or new app API.
 const source=readFileSync(new URL('../src/ui/app.js',import.meta.url),'utf8');
 const start=source.indexOf('  syncSessionControls();',source.indexOf('function render(){'));
-const end=source.indexOf('  const ceremonyHost=',start);
+const end=source.indexOf('  mountCeremony();',start);
 assert.ok(start>0&&end>start,'The actual render lifecycle block is available');
 const reconciliation=source.slice(start,end);
 const state=()=>({chapter:5,phase:'encounter',encounter:{id:'restored-battle',kind:'battle',status:'active',turn:1,turnLimit:10,units:[{id:'hero',side:'player',hp:10,maxHp:10,x:0,y:0}]}});

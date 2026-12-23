@@ -49,7 +49,7 @@ try{
   for(const moment of moments){
     console.log(`Checking ${moment.shot.id}.`);
     const context=await browser.newContext({viewport:{width:1920,height:1080}}),p=await context.newPage();activePage=p;p.setDefaultTimeout(120000);const errors=[];p.on('pageerror',e=>errors.push(String(e)));
-    await p.addInitScript(()=>localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',controlsChosen:true,quality:'performance',qualityChoice:'performance',coach:false,reducedMotion:true})));
+    await p.addInitScript(()=>localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',controlsChosen:true,quality:'performance',qualityChoice:'performance',coach:false,storyScenes:false,reducedMotion:true})));
     await p.goto(base);await settingsCommand(p,'restore');await p.fill('#restore-code',moment.code);await p.click('[data-cmd="import-code"]');await closedBy(p,()=>p.click('[data-cmd="confirm-import"]'));
     const promotion=moment.shot.id==='07-promotion';
     if(promotion)await p.waitForSelector('#promotion-title');

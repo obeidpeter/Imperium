@@ -26,7 +26,8 @@ export function settingsView(context,{page='general',pace='',development=''}={})
       toggle('high-contrast','High contrast','Clearer borders and labels.',s.highContrast)+
       toggle('motion-setting','Reduce motion','Limit camera movement and animation.',s.reducedMotion)+
       toggle('compact-hud','Compact interface','Give more room to the scene.',s.compactHud!==false))+
-      group('Guidance',toggle('guide-setting','Learning tips','Short help for your current task.',s.guide!==false)+
+      group('Guidance',toggle('story-scenes','Story scenes','Tell the story as it happens. It is always in the camp list and the Chronicle.',s.storyScenes!==false)+
+      toggle('guide-setting','Learning tips','Short help for your current task.',s.guide!==false)+
       toggle('coach-setting','Tactical advice','Suggestions for the current position.',s.coach!==false)+
       '<button class="text-link" data-cmd="reset-lessons">Replay optional exercises</button><p class="settings-description">Deployment, squad orders, engineering and political commitments appear when you can use them. Skip any exercise without affecting your chronicle.</p>')+
       '<button class="text-link" data-cmd="help">Learn the basics →</button>',

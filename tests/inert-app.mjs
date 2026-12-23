@@ -9,6 +9,11 @@ import {CONFIG} from '../src/config.js';
 import {deserialize} from '../src/core/game.js';
 import {Document} from './mini-dom.mjs';
 
+// storage.js keeps the first localStorage it meets for the whole test file, so every boot shares this one: it reads and
+// writes the stored values of the latest boot.
+let stored=null;
+const localStorageForAll={getItem:k=>stored.getItem(k),setItem:(k,v)=>stored.setItem(k,v),removeItem:k=>stored.removeItem(k)};
+
 export async function bootApp(t,{name,save=null,settings=null,raw=null}={}){
   const originals=new Map(),set=(key,value)=>{originals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});};
   const doc=new Document(),values=new Map(),frames=[],storage={reject:false,writes:0,keys:[]},pending=new Set();
@@ -21,7 +26,8 @@ export async function bootApp(t,{name,save=null,settings=null,raw=null}={}){
   set('navigator',{connection:{saveData:true},locks:{request:async(_name,fn)=>fn()},clipboard:{writeText:async()=>{}}});
   set('matchMedia',()=>({matches:true,addEventListener(){},removeEventListener(){}}));
   set('requestAnimationFrame',fn=>frames.push(fn));set('cancelAnimationFrame',()=>{});
-  set('localStorage',{getItem:k=>values.get(k)??null,setItem(k,v){if(storage.reject)throw new Error('Storage intentionally unavailable');storage.writes++;storage.keys.push(k);values.set(k,v);},removeItem:k=>values.delete(k)});
+  stored={getItem:k=>values.get(k)??null,setItem(k,v){if(storage.reject)throw new Error('Storage intentionally unavailable');storage.writes++;storage.keys.push(k);values.set(k,v);},removeItem:k=>values.delete(k)};
+  set('localStorage',localStorageForAll);
   set('BroadcastChannel',class{postMessage(){}close(){}});set('CSS',{escape:text=>String(text).replace(/[^\w-]/g,c=>'\\'+c)});
   const nativeTimeout=globalThis.setTimeout,timeouts=[];set('setTimeout',(fn,delay,...args)=>{timeouts.push(delay);return delay===6500?0:nativeTimeout(fn,delay,...args);});
   if(settings)values.set('sacramentum.settings',JSON.stringify(settings));
@@ -51,6 +57,8 @@ export async function bootApp(t,{name,save=null,settings=null,raw=null}={}){
     // Runs the frames the app asked for (its deferred page work: focus, the board's bindings).
     frame(){const run=frames.splice(0);for(const fn of run)fn(performance.now());return run.length;},
     settle,
+    // Ends the story scene that is open, if one is, as Skip does.
+    async skipStory(){if(doc.querySelector('#modal').open&&doc.querySelector('#modal').dataset.scene==='true')await this.click('scene-skip');},
     // The tab goes to the background and comes back.
     async hide(){doc.hidden=true;doc.dispatchEvent(new Event('visibilitychange'));for(let i=0;i<6;i++)await new Promise(resolve=>nativeTimeout(resolve,0));doc.hidden=false;},
     raw:()=>values.get(CONFIG.saveKey),

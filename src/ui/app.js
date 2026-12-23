@@ -2,6 +2,7 @@ import {chapterHas3D,createBattleStageController} from './battle-stage-controlle
 import {createCeremonyController} from './ceremony-controller.js';
 import {esc,roman,offlineNotice} from './view-helpers.js';
 import {createCampaignViews,allocationDraftPreview} from './campaign-views.js';
+import {currentStory,storyPassage,storyScene} from './story-scene.js';
 import {createPanels} from './panels.js';
 import {createRenderScheduler,createRenderHold,prepareShareCard} from './render-controller.js';
 import {updatePage,rememberPage} from './page-update.js';
@@ -39,6 +40,7 @@ import {INVENTORY_PANELS,SHOPS,otherFor,dropCommand} from './inventory-views.js'
 import {bindInventory} from './inventory-input.js';
 import * as Game from '../core/game.js';
 import {CHAPTERS} from '../data/campaign.js';
+import {storyDue} from '../data/story-stages.js';
 import {CONFIG} from '../config.js';
 import {drawBattle,pickBattlePoint,drawReignCard,reignLaurels} from './renderer.js';
 import {clearBattleCache} from './battle-art.js';
@@ -297,16 +299,14 @@ function render(){
   // A restore can replace the encounter while its previous field still exists.
   // Use the reconciled runtime so old health/results cannot colour the new mix.
   soundscape.update(state,screen,field?.runtime?.world);
-  const ceremonyHost=document.querySelector('[data-ceremony]'),ceremony3D=Boolean(ceremonyHost&&settings.battleView!=='2d'&&!failed3D);
-  if(ceremony3D)ceremony.mount(ceremonyHost,
-    {kind:ceremonyHost.dataset.ceremony,name:state?.name,appearance:state?.soldier?.appearance,quality:graphics.mode,reducedMotion:settings.reducedMotion,figureStyle:settings.figureStyle});else ceremony.release();
-  mountPainting();
+  mountCeremony();mountPainting();
   void mountIdentityPreview();
   for(const id of openPanels){const panel=document.getElementById(id);if(panel)panel.open=true;}
   if(screen==='title')cleanupSiteMedia=setupSiteMedia(app);
   prepareChapterArt();
   renderScheduler.schedule({activeId});
   askSoldier();
+  offerStory();
 }
 // The recruit's training and appearance as chosen in the open panel (New Game, or a chronicle's one-time choice).
 function recruitChoice(){
@@ -320,8 +320,43 @@ function askSoldier(){
   if(soldierAsked||!state||state.soldier||screen==='title'||state.phase!=='camp'||state.archiveReplay||settings.controlsModel!=='realtime'||modal.open)return;
   soldierAsked=true;queueMicrotask(()=>{if(!modal.open&&!state.soldier)showSoldierPanel('adopt');});
 }
+// ——— The story, told in scenes over the page (story-scene.js): a chapter's opening, what a decision or a result
+// brought, the oath and a chapter's close. Each stage is offered once, when nothing else is open; Settings can leave
+// the story to the camp list. A scene that ends, read or skipped, notes its passages as told in the chronicle. ———
+let story=null,storyOffered=null;
+const storyMode=()=>({live:controlsFor(settings,state.chapter)==='realtime'});
+function offerStory(){
+  const key=screen==='title'||settings.storyScenes===false?null:storyDue(state);if(!key||key===storyOffered)return;
+  queueMicrotask(()=>{if(modal.open||screen==='title'||key===storyOffered||storyDue(state)!==key)return;storyOffered=key;openStory();});
+}
+function openStory({replay=false}={}){
+  story={...currentStory(state,storyMode()),state,replay,index:0};
+  showModal(story.heading.title,storyScene(story),{pause:true,scene:true});mountCeremony();mountPainting();
+}
+// The next passage or the one before, in place; Continue on the last one ends the scene.
+async function turnStory(by){
+  if(!story)return;const index=story.index+by;if(index<0)return;
+  if(index>=story.lines.length){await endStory();return;}
+  story.index=index;updatePage(modal.querySelector('.scene-passage'),storyPassage(story));modal.querySelector('.scene-passage').scrollTop=0;
+  // Back rests on the first passage: the focus must not rest on it.
+  if(!index)modal.querySelector('[data-cmd="scene-next"]').focus({preventScroll:true});
+}
+async function endStory(){
+  const told=story;if(!told)return;
+  story=null;if(modal.open)modal.close();mountCeremony();mountPainting();
+  if(told.replay)return;
+  // A save under way finishes first; by then another chronicle may be open, or the march begun.
+  for(let waited=0;sessionGate.busy&&waited<8000;waited+=50)await new Promise(resolve=>setTimeout(resolve,50));
+  if(state===told.state&&storyDue(state)===told.key)await change(()=>Game.setStoryProgress(state,told.lines.length-1),{tone:null,silent:true});
+}
+// One 3D ceremony and one drifting painting at a time: an open scene's, else the page's.
+function mountCeremony(){
+  const host=(story?modal:app).querySelector('[data-ceremony]');
+  if(host&&settings.battleView!=='2d'&&!failed3D)ceremony.mount(host,{kind:host.dataset.ceremony,name:state?.name,appearance:state?.soldier?.appearance,
+    quality:graphics.mode,reducedMotion:settings.reducedMotion,figureStyle:settings.figureStyle,raise:story?.13:0});else ceremony.release();
+}
 function mountPainting(){
-  const host=paintingHost(app,{title:screen==='title',ceremony3D:settings.battleView!=='2d'&&!failed3D});
+  const host=paintingHost(story?modal:app,{title:screen==='title',ceremony3D:settings.battleView!=='2d'&&!failed3D});
   if(host)scenePainting.mount(host,{chapter:state?.chapter,quality:graphics.mode,reducedMotion:settings.reducedMotion});else scenePainting.release();
 }
 // ——— The real-time field (0.40): one per fight, kept between renders. The
@@ -856,7 +891,7 @@ function showSoldierPanel(name,arg=null){
     container:inventory(Game.campContainerView(state,arg)?.container.name??'Container'),loot:inventory(loot?.title??'Search'),
     trainer:()=>[trainerName(state,arg),trainerPanel(state,arg)],
     adopt:()=>['Your soldier’s training',adoptPanel(state,{grants:Object.fromEntries(['legionary','explorator','librarius'].map(p=>[p,tpAuditTotal(Math.max(0,...(state.completed??[])),p)]))})],
-    mission:()=>['Mission orders',missionOrdersPanel(state,{world,requirements:requirements(),trackedErrand:errandTracker.read(state)?.id})],chronicle:()=>['The chronicle',chroniclePanel(state)]};
+    mission:()=>['Mission orders',missionOrdersPanel(state,{world,requirements:requirements(),trackedErrand:errandTracker.read(state)?.id})],chronicle:()=>['The chronicle',chroniclePanel(state,storyMode())]};
   const [title,body]=(panels[name]??panels.character)();
   const tabs=['kit','character','company','decorations'],nav=tabs.includes(name)?`<nav class="soldier-sections" aria-label="Soldier sections">${[['kit','Equipment'],['character','Training'],['company','Company'],['decorations','Honours']].map(([id,label])=>`<button data-cmd="soldier-panel" data-id="${id}"${name===id?' aria-current="page"':''}>${label}</button>`).join('')}</nav>`:'';
   const isInventory=INVENTORY_PANELS.includes(name)&&!!state.soldier;
@@ -977,7 +1012,9 @@ async function leaveField(o){
     toast(`Still on the field: ${left.slice(0,4).map(u=>u.kind==='body'?`${u.name} (fallen)`:u.name).join(', ')}${left.length>4?` and ${left.length-4} more`:''}. Take the road again to leave it.`,{problem:true});return;}
   walking=null;const chapter=state.chapter;
   await change(()=>Game.commitEncounter(state),{reset:true,tone:'promotion'});
-  if(state?.phase==='camp'&&state.chapter===chapter)showAreaCard({way:o.name,area:campFor(chapter)?.title});
+  // A scene of the story that opens over the camp takes the card's place.
+  const told=settings.storyScenes!==false&&storyDue(state);
+  if(state?.phase==='camp'&&state.chapter===chapter&&!told)showAreaCard({way:o.name,area:campFor(chapter)?.title});
 }
 function stopMotion(){
   battleStage.stop();const stop=cancelMotion,stopAmbient=cancelAmbient;cancelMotion=null;cancelAmbient=null;if(stop)stop();currentAnimation=null;
@@ -1135,7 +1172,8 @@ async function change(fn,{reset=false,tone='click',turn=false,silent=false,comma
   });
 }
 function refreshOpenLedger(){if(modal.open&&modal.dataset.panel==='obligations-alliances')showLedger();}
-async function replaceCampaign({load,save,message}){
+// `prepare` sets what the new chronicle's first page needs (New Game's play mode), once it has replaced the old one.
+async function replaceCampaign({load,save,message,prepare=null}){
   if(sessionGate.busy){toast('Please wait for the current save to finish.');return {ok:false};}
   return sessionGate.run(async()=>{
     let restored;
@@ -1143,7 +1181,7 @@ async function replaceCampaign({load,save,message}){
     try{
       await commitReplacement({load:async()=>{const candidate=await load();
         if(pastDemo(candidate,demo))throw Object.assign(new Error(pastDemoMessage(candidate,demo)),{code:'PAST_DEMO'});return candidate;},save,publish:candidate=>{restored=candidate;}});
-      saving=false;
+      saving=false;prepare?.();
       useRestoredState(restored);lastPersisted=JSON.stringify(restored);reportAchievements(restored);
       toast(message);
       return {ok:true};
@@ -1156,13 +1194,15 @@ async function replaceCampaign({load,save,message}){
   });
 }
 let modalReturn=null,modalFocusPlaced=false;
-function showModal(title,body,{menu=false,back='menu',pause=false}={}){
+// `scene` gives the whole window to the body, which brings its own heading and buttons (story-scene.js).
+function showModal(title,body,{menu=false,back='menu',pause=false,scene=false}={}){
   const panelId=title.toLowerCase().replace(/[^a-z]+/g,'-');
   const samePanel=modal.open&&modal.dataset.panel===panelId;
   const openDetails=samePanel?[...modal.querySelectorAll('details[id][open]')].map(el=>el.id):[];
   // Replacing a dialog ends its local interaction. A Menu exit must not keep a
   // hidden conversation's save restriction or a mission panel's refresh hook.
   if(!samePanel){conversation=null;soldierPanel=null;delete modal.dataset.conversation;delete modal.dataset.soldier;delete modal.dataset.inventory;inventoryInput.cancel();}
+  if(scene){modal.dataset.scene='true';modal.setAttribute('aria-describedby','scene-words');}else{story=null;delete modal.dataset.scene;modal.removeAttribute('aria-describedby');}
   disposeSoldierPreview();
   // The Menu, a conversation and the chronicle always pause the world (release 12); other panels follow
   // Pause in panels. A live 3D world advances with its renderer, so both must follow this choice.
@@ -1173,13 +1213,13 @@ function showModal(title,body,{menu=false,back='menu',pause=false}={}){
   modal.dataset.panel=panelId;
   modal.setAttribute('aria-labelledby','panel-title');modal.removeAttribute('aria-label');
   const returnButton=back?`<button class="text-link modal-back" ${back==='company'?'data-cmd="soldier-panel" data-id="company"':'data-cmd="menu"'}>← ${back==='company'?'Company':'Menu'}</button>`:'';
-  modal.innerHTML=`<div class="modal-head"><div>${returnButton}<h2 id="panel-title" tabindex="-1">${esc(title)}</h2>`+
+  modal.innerHTML=scene?body:`<div class="modal-head"><div>${returnButton}<h2 id="panel-title" tabindex="-1">${esc(title)}</h2>`+
     `</div><button class="ghost modal-close" data-cmd="close-modal" aria-label="Close panel">Close <kbd>Esc</kbd></button></div><div class="modal-body">${body}</div>`;
   rememberPage(modal);
   syncSessionControls();
   for(const id of openDetails){const detail=document.getElementById(id);if(detail?.tagName==='DETAILS')detail.open=true;}
   modal.scrollTop=0;if(!modal.open)modal.showModal();
-  modal.querySelector('#panel-title').focus({preventScroll:true});
+  modal.querySelector(scene?'[data-cmd="scene-next"]':'#panel-title').focus({preventScroll:true});
   if(modal.querySelector('[data-appearance]'))void showSoldierPreview();
 }
 // ——— Remapping a key (Settings → Controls): Change listens for the next key pressed. ———
@@ -1226,6 +1266,12 @@ modal.addEventListener('keydown',event=>{
   if(!modal.dataset.conversation||event.altKey||event.ctrlKey||event.metaKey)return;const n=Number(event.key);
   if(n>=1&&n<=9){const b=modal.querySelectorAll('[data-cmd="reply"]')[n-1];if(b){event.preventDefault();b.click();}}
 });
+// In a scene the arrows turn its passages, and a held Enter or Space turns only one.
+modal.addEventListener('keydown',event=>{
+  if(!story||event.altKey||event.ctrlKey||event.metaKey)return;
+  if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();const by=event.key==='ArrowRight'?1:-1;if(!event.repeat&&story.index+by<story.lines.length)void turnStory(by);}
+  else if(event.repeat&&['Enter',' '].includes(event.key))event.preventDefault();
+});
 modal.addEventListener('close',()=>{
   // A reply can close this dialog and another camp desk can reopen it before
   // the queued native close event arrives. That old event must not erase the
@@ -1234,7 +1280,8 @@ modal.addEventListener('close',()=>{
   // the camp's list); the event comes later, by when the player may have moved on, so it leaves the focus alone.
   const placed=modalFocusPlaced;modalFocusPlaced=false;
   if(modal.open)return;
-  disposeSoldierPreview();inventoryInput.cancel();
+  // Esc ends a scene as Skip does.
+  void endStory();disposeSoldierPreview();inventoryInput.cancel();
   rebinding=null;const prior=modalReturn;modalReturn=null;
   const el=placed?null:prior?.element?.isConnected?prior.element:prior?.id?document.getElementById(prior.id):prior?.cmd?document.querySelector(`[data-cmd="${CSS.escape(prior.cmd)}"]`):null;
   if(el?.isConnected)el.focus({preventScroll:true});
@@ -1243,7 +1290,9 @@ modal.addEventListener('close',()=>{
   // The world takes the focus back (release), unless it returns into a list open over the world (release 12):
   // the camp's list, or the chamber's members, keeps it for the keyboard.
   if(el?.isConnected&&pageOverlay&&el.closest(OVERLAY_SECTIONS[pageOverlay]??'#none'))el.focus({preventScroll:true});
-  soldierPanel=null;conversation=null;delete modal.dataset.soldier;delete modal.dataset.conversation;
+  soldierPanel=null;conversation=null;delete modal.dataset.soldier;delete modal.dataset.conversation;delete modal.dataset.scene;
+  // A stage of the story reached while this dialog was open (a decision at the table, say) opens now.
+  offerStory();
 });
 async function showExport(){showExportCode(await saveCode(Game.codeState(archivePrimaryState??state)));}
 // Settings → Run performance check. The battle is measured where it stands:
@@ -1297,7 +1346,7 @@ async function previewRecovery(id,sequence){
 function useRestoredState(restored){
   battleStage.release();
   errandTracker.clear();
-  memoryOnly=false;archivePrimaryState=null;
+  memoryOnly=false;archivePrimaryState=null;story=null;storyOffered=null;
   renderedLocation='';state=restored;screen='game';selected='hero';action=null;target=null;orderDestination=null;focusTile=null;pendingMotion=null;
   pendingReplay=null;saveProblem='';saveConflict=false;lastSaved=new Date().toISOString();modal.close();render();
 }
@@ -1396,10 +1445,9 @@ case 'begin':{
   if(document.querySelector('#new-soundscape')?.checked){
     settings.audio=true;settings.music=true;settings.ambience=true;settings.voices=true;saveSettings();soundscape.configure(settings);soundscape.unlock();
   }
-  const result=await replaceCampaign({load:async()=>candidate,save:value=>saveLocal(value,{replace:true}),
-    message:'Chapter I. You are a Tiro: a recruit in training.'});
   // One chronicle per device: the new one replaces the old one's saves too.
-  if(result.ok){choosePlayMode(settings,selectedMode);saveSettings();clearSlots();render();}
+  const result=await replaceCampaign({load:async()=>candidate,save:value=>saveLocal(value,{replace:true}),
+    message:'Chapter I. You are a Tiro: a recruit in training.',prepare:()=>{choosePlayMode(settings,selectedMode);saveSettings();clearSlots();}});
   if(result.error?.code==='SAVE_UNAVAILABLE'){
     pendingNew=candidate;pendingNewMode=selectedMode;
     showStorageUnavailable(result.error);
@@ -1426,9 +1474,10 @@ case 'credits':showCredits();break;
 case 'quit':desktop?.quit?.();break;
 case 'menu':showNavigation();break;
 case 'menu-section':showNavigation(id);break;
-case 'next-story':await change(()=>Game.setStoryProgress(state,Math.min(Game.storyProgress(state)+1,Game.storyLines(state).length-1)),{tone:null,silent:true});
-  break;
-case 'previous-story':await change(()=>Game.setStoryProgress(state,Math.max(0,Game.storyProgress(state)-1)),{tone:null,silent:true});break;
+case 'story-scene':openStory({replay:true});break;
+case 'scene-next':await turnStory(1);break;
+case 'scene-back':await turnStory(-1);break;
+case 'scene-skip':await endStory();break;
 case 'choose':await change(()=>Game.choose(state,id));break;
 case 'oath':await change(()=>Game.swearOath(state));break;
 case 'prepare':await change(()=>Game.prepare(state,id));break;

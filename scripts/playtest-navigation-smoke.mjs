@@ -6,7 +6,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {isAbsolute} from 'node:path';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {serveRequest} from './serve.mjs';
-import {menuCommand,revealControl,closePanel,openCampList,throttleCpu} from './ui-smoke-navigation.mjs';
+import {menuCommand,passStory,revealControl,closePanel,openCampList,throttleCpu} from './ui-smoke-navigation.mjs';
 let pw;
 for(const p of [process.env.PLAYWRIGHT_MODULE,'playwright'].filter(Boolean))try{const m=await import(isAbsolute(p)?pathToFileURL(p).href:p);pw=m.chromium?m:m.default;break;}catch{}
 assert.ok(pw?.chromium,'Set PLAYWRIGHT_MODULE to an installed Playwright.');
@@ -25,7 +25,7 @@ try{
     assert.equal(await page.locator('.recruit-customize').getAttribute('open'),null,'Optional customization starts folded');
     assert.equal(await page.locator('input[name="recruit-path"][value="legionary"]').isChecked(),true);
     await page.locator('[data-cmd="begin"]').click();
-    await page.waitForFunction(()=>window.__realtime?.world()?.kind==='camp');
+    await page.waitForFunction(()=>window.__realtime?.world()?.kind==='camp');await passStory(page,/^The Oath$/);
     assert.match(await page.locator('[data-cmd="camp-next"]').first().textContent(),/commander/);
     await openCampList(page);
     // The Services sheet covers the scene's panel buttons. Its ordinary map
@@ -47,7 +47,7 @@ try{
     await page.waitForFunction(()=>document.querySelector('#modal[open][data-conversation="table"]'));
     // The last step (the owner's choice after #65): Show me the way walks to the way out and stops short of its post;
     // the player uses it. The decision is made at the table, as a player makes it.
-    await page.locator('#modal [data-cmd="reply"][data-id="0"]').click();
+    await page.locator('#modal [data-cmd="reply"][data-id="0"]').click();await passStory(page);
     await page.waitForFunction(()=>!document.querySelector('#modal[open]'));
     await page.waitForFunction(()=>!/Saving/.test(document.querySelector('.save-status')?.textContent??''),null,{timeout:30000});
     await page.locator('#rt-board').focus();await page.keyboard.press('KeyM');

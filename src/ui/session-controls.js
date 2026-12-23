@@ -6,7 +6,7 @@ const CAMP_COMMANDS = new Set([
   'operation-choice', 'specialize-veteran', 'operational-plan', 'field-approach',
   'expanded-upgrade', 'command-upgrade', 'approach-upgrade',
   'company-package', 'company-up', 'company-down',
-  'next-story', 'previous-story', 'reply',
+  'reply',
   'agreement-honour', 'agreement-break', 'settle-honour', 'settle-break',
   'soldier', 'adopt-soldier', 'orders-save', 'squad-orders-save', 'soldier-party',
   'end-iron', 'archive-replay', 'replay'

@@ -491,6 +491,8 @@ export class BattleStage{
     // A larger window can meet the quality's pixel cap: the ratio follows the canvas's size.
     const ratio=this.pixelRatio();if(Math.abs(ratio-this.renderer.getPixelRatio())>.01)this.renderer.setPixelRatio(ratio);
     const previous=this.camera.aspect;this.renderer.setSize(r.width,r.height,false);this.camera.aspect=r.width/r.height;this.camera.updateProjectionMatrix();
+    // A ceremony that a story scene tells over is framed above the words: its view slides down by that share of its height.
+    if(this.ceremony?.raise)this.camera.setViewOffset(r.width,r.height,0,r.height*this.ceremony.raise,r.width,r.height);
     this.compositor?.resize();
     if(Math.abs(previous-this.camera.aspect)>.01&&this.live&&this.cameraView==='horizon')this.orbit.distance=this.liveHorizonDistance();
     if(Math.abs(previous-this.camera.aspect)>.01&&!this.focusMode&&!this.ceremony)this.orbit.distance=Math.max(this.cameraView==='horizon'?28:0,

@@ -9,7 +9,7 @@ import {access,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {closePanel,menuCommand,revealControl,throttleCpu,watchEventLine} from './ui-smoke-navigation.mjs';
+import {closePanel,menuCommand,storyScenesOff,revealControl,throttleCpu,watchEventLine} from './ui-smoke-navigation.mjs';
 import {playRealtime,runRealtimeCampaign} from './realtime-autoplay.mjs';
 import * as Game from '../src/core/game.js';
 
@@ -50,7 +50,7 @@ try{
   page.on('pageerror',error=>problems.push(error.message));page.on('console',message=>{if(message.type()==='error')problems.push(message.text());});
   await page.goto(`${base}?dev`);await menuCommand(page,'settings');
   await (await revealControl(page,'#controls-model')).selectOption('realtime');await closePanel(page);
-  await menuCommand(page,'settings');await (await revealControl(page,'#battle-view')).selectOption('2d');
+  await menuCommand(page,'settings');await storyScenesOff(page);await (await revealControl(page,'#battle-view')).selectOption('2d');
   await (await revealControl(page,'#graphics-quality')).selectOption('performance');
   for(const id of ['pause-sighted','pause-hurt','pause-squad','pause-objective','pause-order'])await (await revealControl(page,`#${id}`)).uncheck();
   await (await revealControl(page,'#modal [data-cmd="restore"]')).click();await page.fill('#restore-code',code);

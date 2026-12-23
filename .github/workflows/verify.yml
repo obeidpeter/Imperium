@@ -35,6 +35,8 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 
+# The browser jobs name their Ubuntu: the pinned Playwright installs Chromium on
+# 24.04, not on 26.04, which ubuntu-latest has become. Move the two together.
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -53,7 +55,7 @@ jobs:
 
   smoke:
     name: browser smoke ${{ matrix.group }} (Chromium)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The scenarios in two halves of about 18 minutes each in software
     # rendering (scripts/browser-smoke.mjs names group a; b is every other).
     # A slow runner has taken 13 minutes to install Chromium and three times
@@ -110,9 +112,9 @@ jobs:
 
   usability:
     name: usability and navigation (Chromium)
-    runs-on: ubuntu-latest
-    # Usability, errands, the Chapter V pilot and world-first/company-story
-    # checks (about 23 minutes in software rendering). Leave room for browser
+    runs-on: ubuntu-24.04
+    # Usability, the story's scenes, errands, the Chapter V pilot and
+    # world-first/company-story checks (about 24 minutes in software rendering). Leave room for browser
     # installation and slow runners.
     timeout-minutes: 45
     steps:
@@ -140,6 +142,14 @@ jobs:
         with:
           name: playtest-navigation
           path: tests/visual-results/playtest-navigation/
+          retention-days: 14
+      - name: The story told in scenes, from New Game to the oath
+        run: npm run smoke:story
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: story-smoke
+          path: tests/visual-results/story/
           retention-days: 14
       - name: Tracked errand guidance and legal camp destinations
         run: npm run smoke:errands
@@ -174,7 +184,7 @@ jobs:
 
   siege:
     name: 3D siege and rain (Chromium)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The real-time 3D siege/rain review and Palmyra on Balanced (about 17
     # minutes in software rendering); a job of its own so the usability job
     # keeps its margin.
@@ -198,7 +208,7 @@ jobs:
 
   demo:
     name: web demo (Chromium)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The free web demo (the Steam plan, S2): its own build, through its interface.
     timeout-minutes: 30
     steps:
@@ -220,7 +230,7 @@ jobs:
 
   world:
     name: twelve camps ${{ matrix.half }} (Chromium)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Every regional camp, services and residency, with cameras required to
     # settle and render fresh frames, in two halves run in parallel: a is
     # Chapters I-VII with Chapter I's services, the return and the failed
@@ -253,7 +263,7 @@ jobs:
 
   benchmark:
     name: twelve-chapter benchmark (Chromium)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The scene inventory's own budget is 45 minutes (scripts/benchmark-campaign.mjs).
     timeout-minutes: 60
     steps:
@@ -274,7 +284,7 @@ jobs:
 
   stage-benchmark:
     name: 3D stage benchmark (Chromium)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
