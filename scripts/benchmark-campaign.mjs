@@ -15,7 +15,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {serveRequest} from './serve.mjs';
-import {closePanel,menuCommand,revealControl,settingsCommand} from './ui-smoke-navigation.mjs';
+import {closePanel,menuCommand,storyScenesOff,revealControl,settingsCommand} from './ui-smoke-navigation.mjs';
 import {runCommandCampaign} from './command-autoplay.mjs';
 import * as Game from '../src/core/game.js';
 import {readStageCamera,waitForSettledStage} from './read-stage-camera.mjs';
@@ -97,7 +97,7 @@ async function config(page,{view='3d',quality='balanced',text='1'}={}){
     await (await revealControl(page,'#text-size')).selectOption(text);
     await (await revealControl(page,'#motion-setting')).check();
     await (await revealControl(page,'#adaptive-resolution')).uncheck();
-    await (await revealControl(page,'#guide-setting')).uncheck();
+    await (await revealControl(page,'#guide-setting')).uncheck();await storyScenesOff(page);
   });
 }
 async function ready3D(page){

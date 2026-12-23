@@ -667,14 +667,19 @@ test('v0.29.0: the oath and accession tableaux are presentation-only scenes moun
     failing.mount(host, {kind: 'oath', name: 'Gaius'});await new Promise(r => setImmediate(r));
     assert.equal(host.dataset.ceremonyReady, undefined, 'A failed stage leaves the painting');
   } finally {globalThis.document = previousDocument;}
-  // The views stage both ends of the campaign: the oath where its one shared entry is read, and the accession.
+  // The story's scenes stage both ends of the campaign over their paintings, and the reign's page the accession.
   const G = await import('../src/core/game.js'), {OATH} = await import('../src/data/campaign.js'), {createCampaignViews} = await import('../src/ui/campaign-views.js');
+  const {currentStory, storyScene} = await import('../src/ui/story-scene.js'), scene = state => storyScene({...currentStory(state), index: 0});
   const {playEncounter, runCampaign} = await import('../scripts/autoplay.mjs');
   const s = G.newGame('Ceremony'), views = state => createCampaignViews(() => ({state, screen: 'game', settings: {}, saving: false, offline: false}));
-  G.choose(s, G.getChapter(s).decision.options[0].id);G.startEncounter(s);playEncounter(s);assert.ok(G.commitEncounter(s).ok);assert.ok(G.swearOath(s).ok);
-  const oathLine = G.storyLines(s).findIndex(line => line.text === OATH);assert.ok(oathLine >= 0);
-  assert.ok(G.setStoryProgress(s, oathLine).ok);assert.match(views(s).camp(), /<figure class="ceremony-scene oath-scene" data-ceremony="oath"/);
-  assert.ok(G.setStoryProgress(s, oathLine + 1).ok);assert.doesNotMatch(views(s).camp(), /data-ceremony/, 'Only the oath line stages the oath');
+  assert.doesNotMatch(scene(s), /data-ceremony/, 'A chapter opens on its own painting');
+  G.choose(s, G.getChapter(s).decision.options[0].id);G.startEncounter(s);playEncounter(s);assert.ok(G.commitEncounter(s).ok);
+  assert.doesNotMatch(scene(s), /data-ceremony/, 'Nothing is staged before the oath is sworn');assert.ok(G.swearOath(s).ok);
+  assert.equal(currentStory(s).lines[0].text, OATH, 'The oath’s scene opens on its words');
+  assert.match(scene(s), /<figure class="ceremony-scene scene-art" data-ceremony="oath"[^>]*><img src="\.\/assets\/scenes\/frontier-oath\.webp"/);
+  assert.doesNotMatch(views(s).camp(), /data-ceremony/, 'The camp list stages nothing behind its closed fold');
   const {state: reign} = await runCampaign();assert.equal(reign.phase, 'epilogue');
+  assert.ok(currentStory(reign).lines.some(line => line.text === OATH), 'The same words return at the acclamation');
+  assert.match(scene(reign), /data-ceremony="accession"[^>]*><img src="\.\/assets\/scenes\/accession\.webp"/);
   assert.match(views(reign).ending(), /<div class="ceremony-scene accession-scene" data-ceremony="accession"/);
 });

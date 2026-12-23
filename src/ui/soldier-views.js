@@ -9,7 +9,7 @@ import {summarizeSquadOrders} from '../core/realtime/squad-orders.js';
 import {SQUAD_STANDING} from '../data/realtime-squads.js';
 import {missionProgress} from '../core/realtime/mission.js';
 import {alliedPlans,fieldIntelligence} from '../core/realtime/intel.js';
-import {CHAPTERS} from '../data/campaign.js';
+import {CHAPTERS,sceneLines} from '../data/campaign.js';
 import {chapterScene} from './art.js';
 import {errandGuidanceList} from './errand-guidance.js';
 import {ATTRIBUTE_EFFECTS,attributeImprovement,attributeMilestone} from './soldier-comparison.js';
@@ -213,23 +213,21 @@ function fieldIntelligencePanel(world){
     <section class="allied-plans" aria-label="Allied plans and visible threats"><h3>Allied plans &amp; visible threats</h3>
     ${plans.ours.length?`<ul>${plans.ours.map(o=>`<li><strong>${esc(o.name)}:</strong> ${esc(o.plan)}</li>`).join('')}</ul>`:''}${threats}</section>`;
 }
-// L: the story so far, a page for each chapter reached: its painting, the camp's passages (the
-// chapter's opening, and its close once completed), the decision taken and the battles recorded.
-// Lines that taught the 0.38 turn controls are left out: the pages are the story, not instructions.
-const TURN_LESSON=/\b(tiles?|turns?|tokens?|select an action|then confirm|command capacity)\b/i;
-const present=(state,line)=>!line.when||(line.when==='comradeAlive'?state.decisions?.ch2!=='leave':line.when==='comradeAbsent'?state.decisions?.ch2==='leave':true);
-export function chroniclePanel(state){
-  const reached=CHAPTERS.filter(c=>c.id<=state.chapter),lines=(c,list)=>(list??[]).filter(l=>present(state,l)&&!TURN_LESSON.test(l.text));
+// L: the story so far, a page for each chapter reached: its painting, its passages as they were told (the
+// chapter's opening, and its close once completed), the decision taken and the battles recorded. `live` is
+// the wording for real-time play (data/campaign.js sceneLines).
+export function chroniclePanel(state,{live=false}={}){
+  const reached=CHAPTERS.filter(c=>c.id<=state.chapter);
   return `<div class="chronicle-pages">${reached.map(c=>{
     const choice=c.decision?c.decision.options.find(o=>o.id===state.decisions?.[c.decision.id]):null;
     const fought=(state.history??[]).filter(h=>h.chapter===c.id),done=(state.completed??[]).includes(c.id);
-    const passage=list=>list.map(l=>`<p><span class="chronicle-voice">${esc(l.speaker)}</span> ${esc(l.text)}</p>`).join('');
+    const passage=list=>list.map(l=>`<p>${l.speaker==='Narrator'?'':`<span class="chronicle-voice">${esc(l.speaker)}</span> `}${esc(l.text)}</p>`).join('');
     return `<article class="chronicle-page"><img src="${esc(chapterScene(c.id))}" alt="" width="320" height="180" loading="lazy">
       <div><p class="eyebrow">Chapter ${roman(c.id)} · ${esc(c.year)} · ${esc(c.location??'')}</p><h3>${esc(c.title)}</h3>
-      <details class="chronicle-passage" ${c.id===state.chapter&&!done?'open':''}><summary>The chapter opens</summary>${passage(lines(c,c.intro))}</details>
+      <details class="chronicle-passage" ${c.id===state.chapter&&!done?'open':''}><summary>The chapter opens</summary>${passage(sceneLines(c,'intro',state,{live}))}</details>
       ${choice?`<p><strong>Your choice:</strong> ${esc(choice.label)}. ${esc(choice.consequence??'')}</p>`:''}
       ${fought.length?`<ul>${fought.map(h=>`<li>${esc(h.title??h.id)}</li>`).join('')}</ul>`:''}
-      ${done?`<details class="chronicle-passage"><summary>The chapter closes</summary>${passage(lines(c,c.aftermath))}</details>`:c.id===state.chapter?'<p>This page is still being written.</p>':''}
+      ${done?`<details class="chronicle-passage"><summary>The chapter closes</summary>${passage(sceneLines(c,'aftermath',state,{live}))}</details>`:c.id===state.chapter?'<p>This page is still being written.</p>':''}
       </div></article>`;
   }).join('')}</div>`;
 }

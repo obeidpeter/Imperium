@@ -370,7 +370,8 @@ To publish the free demo instead, use the build command `node scripts/build.mjs 
 | `src/ui/animation-timeline.js` / `motion.js` / `ambient.js` | Bounded action choreography, visual feedback and scene atmosphere |
 | `src/ui/graphics-quality.js` | Player-selectable presentation tiers and adaptation to measured rendering cost |
 | `src/ui/art.js` / `asset-loader.js` | Portrait/environment selection, chapter asset groups, bounded image loading and cache |
-| `src/ui/campaign-views.js` / `cinematic.css` | Readable story passages, character staging, promotions and accession |
+| `src/ui/campaign-views.js` / `cinematic.css` | The camps, promotions and the accession |
+| `src/ui/story-scene.js` / `story-scene.css` | The story told in scenes: a passage, its speaker and its painting at a time, and the camp list's copy of the words (`src/data/story-stages.js` says which stage has something new to tell) |
 | `assets/` | Local portraits, scenes, atlases, materials, audio and the fitted character GLB; provenance in docs/asset-manifest.json |
 | `src/ui/battle-stage-controller.js` / `battle-3d.css` | All-chapter battle/chamber 3D view, view switching and renderer lifecycle |
 | `src/showcase/stage.js` / `actors.js` / `actor-pose.js` | Shared WebGL scene, fitted imported anatomy with original rigs/equipment, and articulated action poses |

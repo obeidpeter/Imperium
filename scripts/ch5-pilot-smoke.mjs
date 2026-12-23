@@ -9,7 +9,7 @@ import {resolve,isAbsolute,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {serveRequest} from './serve.mjs';
-import {closePanel,closedBy,menuCommand,openCampList,revealControl,settingsCommand,throttleCpu,watchEventLine} from './ui-smoke-navigation.mjs';
+import {closePanel,closedBy,menuCommand,openCampList,storyScenesOff,revealControl,settingsCommand,throttleCpu,watchEventLine} from './ui-smoke-navigation.mjs';
 import {runRealtimeCampaign,playRealtime} from './realtime-autoplay.mjs';
 import * as Game from '../src/core/game.js';
 import {saveCode,restoreCode} from '../src/ui/storage.js';
@@ -107,7 +107,7 @@ async function geometry(label){
 try{
   await page.goto(`${base}?dev`);await menuCommand(page,'settings');
   await (await revealControl(page,'#controls-model')).selectOption('realtime');await closePanel(page);
-  await menuCommand(page,'settings');await (await revealControl(page,'#battle-view')).selectOption('3d');
+  await menuCommand(page,'settings');await storyScenesOff(page);await (await revealControl(page,'#battle-view')).selectOption('3d');
   await (await revealControl(page,'#graphics-quality')).selectOption('balanced');
   await closePanel(page);
   // Control network timing only: reproduce a real slow module download while

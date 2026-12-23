@@ -8,7 +8,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {isAbsolute} from 'node:path';
 import {serveRequest} from './serve.mjs';
 import {runCommandCampaign} from './command-autoplay.mjs';
-import {closePanel,menuCommand,openCampList,revealControl,throttleCpu,watchEventLine} from './ui-smoke-navigation.mjs';
+import {closePanel,menuCommand,openCampList,storyScenesOff,revealControl,throttleCpu,watchEventLine} from './ui-smoke-navigation.mjs';
 import * as Game from '../src/core/game.js';
 import {COMPANY_ACTIVITIES} from '../src/data/company-activities.js';
 
@@ -46,7 +46,7 @@ async function prepare(viewport,id,{scale=1,encounter=false}={}){
   page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
   await page.goto(base);await menuCommand(page,'settings');
   await (await revealControl(page,'#controls-model')).selectOption('realtime');await closePanel(page);
-  await menuCommand(page,'settings');
+  await menuCommand(page,'settings');await storyScenesOff(page);
   await (await revealControl(page,'#battle-view')).selectOption('2d');
   await (await revealControl(page,'#graphics-quality')).selectOption('performance');
   if(scale!==1)await (await revealControl(page,'#text-size')).selectOption(String(scale));

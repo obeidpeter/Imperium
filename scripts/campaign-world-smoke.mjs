@@ -14,7 +14,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {serveRequest} from './serve.mjs';
-import {menuCommand,revealControl,closePanel,throttleCpu} from './ui-smoke-navigation.mjs';
+import {menuCommand,storyScenesOff,revealControl,closePanel,throttleCpu} from './ui-smoke-navigation.mjs';
 import {runCommandCampaign} from './command-autoplay.mjs';
 import * as G from '../src/core/game.js';
 import {BATTLE_STRUCTURES} from '../src/data/battle-structures.js';
@@ -65,7 +65,7 @@ try{
     page.on('pageerror',e=>report.errors.push(`${id}: ${e.message}`));
     page.on('console',m=>{if(m.type()==='error')report.errors.push(`${id}: ${m.text().slice(0,500)}`);});
     await page.goto(`http://127.0.0.1:${server.address().port}/?dev`);await menuCommand(page,'settings');
-    await (await revealControl(page,'#controls-model')).selectOption('realtime');await closePanel(page);await menuCommand(page,'settings');
+    await (await revealControl(page,'#controls-model')).selectOption('realtime');await closePanel(page);await menuCommand(page,'settings');await storyScenesOff(page);
     await (await revealControl(page,'#battle-view')).selectOption('3d');await (await revealControl(page,'#graphics-quality')).selectOption(quality);
     await (await revealControl(page,'#motion-setting')).uncheck();assert.equal(await page.locator('#motion-setting').isChecked(),false);
     await (await revealControl(page,'#modal [data-cmd="restore"]')).click();await page.locator('#restore-code').fill(codes.get(id));

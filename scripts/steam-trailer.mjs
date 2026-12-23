@@ -282,7 +282,7 @@ async function main(){
     const {serveRequest}=await import('./serve.mjs'),navigation=await import('./ui-smoke-navigation.mjs');
     const server=http.createServer((req,res)=>serveRequest(req,res,dist));await new Promise(done=>server.listen(0,'127.0.0.1',done));
     const browser=await pw.chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
-    const settings={controlsModel:'realtime',controlsChosen:true,battleView:'3d',quality:'high',qualityChoice:'high',adaptiveResolution:false,coach:false};
+    const settings={controlsModel:'realtime',controlsChosen:true,battleView:'3d',quality:'high',qualityChoice:'high',adaptiveResolution:false,coach:false,storyScenes:false};
     try{
       for(const {moment,saveSha256} of wanted){
         const clip=moment.shot,t=Date.now(),file=join(clipsDir,`${clip.id}.mp4`);

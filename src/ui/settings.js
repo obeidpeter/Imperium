@@ -15,7 +15,8 @@ export function defaultSettings({reducedMotion=false,saveData,deviceMemory,phone
   return {
     battleView:'3d',textScale:1,
     audio:false,audioVolume:.5,music:false,ambience:false,voices:false,soundtrackVolume:.45,
-    coach:true,guide:true,lessonProgress:lessonProgress(),
+    // The story opens in scenes as the chronicle reaches it (story-scene.js); off, it waits in the camp list and the Chronicle.
+    coach:true,guide:true,storyScenes:true,lessonProgress:lessonProgress(),
     adaptiveResolution:true,figureStyle:'sculpted',actionCamera:true,battleRemains:true,
     confirmMoves:false,fastMotion:false,reducedMotion,
     // Existing chronicles retain turns until the player chooses. New Game
@@ -55,6 +56,7 @@ export function loadSettings(stored,device){
   if(![.5,.75,1].includes(settings.gameSpeed))settings.gameSpeed=defaults.gameSpeed;
   for(const key of REALTIME_FLAGS)if(typeof settings[key]!=='boolean')settings[key]=defaults[key];
   if(typeof settings.paceChosen!=='boolean')settings.paceChosen=false;
+  if(typeof settings.storyScenes!=='boolean')settings.storyScenes=true;
   settings.realtimeKeys=keymapChanges(keymapFrom(settings.realtimeKeys));
   settings.lessonProgress=lessonProgress(settings.lessonProgress);
   return settings;
@@ -92,6 +94,7 @@ export const SETTING_TOGGLES=Object.freeze({
   'high-contrast':{key:'highContrast',render:true},
   'compact-hud':{key:'compactHud',render:true},
   'guide-setting':{key:'guide',render:true},
+  'story-scenes':{key:'storyScenes',render:true},
   'coach-setting':{key:'coach',render:true},
   'confirm-moves':{key:'confirmMoves',render:true},
   'adaptive-resolution':{key:'adaptiveResolution',stage:'adaptive'},

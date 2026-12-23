@@ -39,7 +39,7 @@ Mark anything that stops play, loses progress or saves the wrong thing as **bloc
 
 | Chapter | Where | What to try | Notes |
 | --- | --- | --- | --- |
-| I · The Oath | Camp: the legionary base at Novae | Walk, talk to Varro and Lucan, use the drill field, choose the javelin decision. Take Varro's errand, **Track** it in Mission orders (**Q**) and follow its step above the camp. The oath ceremony in its five story beats. | |
+| I · The Oath | Camp: the legionary base at Novae | The opening scene first. Then walk, talk to Varro and Lucan, use the drill field, choose the javelin decision. Take Varro's errand, **Track** it in Mission orders (**Q**) and follow its step above the camp. The oath ceremony in its five story beats. | |
 | | The drill yard (the drill) | The guided opening's lessons: move, pause, slow time, a target, a queued action, resume. | |
 | | Fire on the boundary road | The first real fight. | |
 | II · First Blood | Camp: the march camp on the causeway | Lucan's decision. | |
@@ -105,6 +105,7 @@ In the bot's sweeps the backer's and the battle's routes last 8 of the finale's 
 | Help | **?** in a fight, a chamber and a camp. Does the help match the game? | |
 | Review orders | Pause in a squad battle and choose **Review orders** beside Resume. Each squad shows its order, destination, Command and delay. Try **Cancel unapplied**, **Replace…** and **Hold · 1 Command**, then resume. Could you tell what each squad would do? | |
 | Errand tracking | In Mission orders (**Q**), **Track** one errand. Its next step shows above the camp. Use its button to go there, reload the page, then **Stop tracking**. Did the step change by itself when the task moved on? | |
+| The story's scenes | Read a few to the end, turn one back with **←**, skip one with **Esc**, and see one again from **Menu → Camp → Chapter story & advice**. Did you want to read them? Were any too long, or in the way? Did you know who was speaking? | |
 | After a battle | The result's **Key recorded moments**, and after a defeat **Advice for retrying**. Did they help you choose what to do differently? | |
 | Chests in camp (release 11) | In two or three camps, open every chest and locker. Find a lock's key in another chest, or force one. Walk close to find a hidden cache. Did each chest say why you may open it? Could you see which were open and which empty? | |
 | The armourer (release 11) | Talk to Bassus beside the quartermaster in two camps. Buy a fine piece, wear it, and check **Against squads** in the character panel (**C**). Was it worth its price? | |
@@ -123,9 +124,9 @@ In the bot's sweeps the backer's and the battle's routes last 8 of the finale's 
 | Check | What to try | Notes |
 | --- | --- | --- |
 | Keyboard only | Chapters I–II, the standing orders of III, a formation in V, the deployment of VII, a Contest and a kit change, without the mouse. | |
-| Screen reader | NVDA or VoiceOver: a battle's actions and a Contest's vote are read out, and nothing traps the focus. | |
+| Screen reader | NVDA or VoiceOver: a battle's actions, a Contest's vote and each new passage of the story are read out, and nothing traps the focus. | |
 | Colour | High contrast (Settings → Readability) and the blocs without colour. | |
-| Text size | Game text at 200%: nothing hidden or cut off, the order review, the camp list and the tracked errand included. The world itself never scrolls (release 12). | |
+| Text size | Game text at 200%: nothing hidden or cut off, the story's scenes, the order review, the camp list and the tracked errand included. The world itself never scrolls (release 12). | |
 | Reduced motion | The ceremonies keep their first view; the scene holds still. | |
 
 ## On a phone and a laptop

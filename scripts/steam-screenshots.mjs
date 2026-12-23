@@ -219,7 +219,7 @@ async function main(){
   console.log(`Earned ${moments.length} moments from New Game in ${((Date.now()-started)/1000).toFixed(0)} s.`);
   const server=http.createServer((req,res)=>serveRequest(req,res,dist));await new Promise(done=>server.listen(0,'127.0.0.1',done));
   const browser=await pw.chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
-  const settings={controlsModel:'realtime',controlsChosen:true,battleView:'3d',quality:'high',qualityChoice:'high',adaptiveResolution:false,coach:false};
+  const settings={controlsModel:'realtime',controlsChosen:true,battleView:'3d',quality:'high',qualityChoice:'high',adaptiveResolution:false,coach:false,storyScenes:false};
   try{
     await mkdir(join(root,SCREENSHOTS_DIR),{recursive:true});
     for(const moment of moments){

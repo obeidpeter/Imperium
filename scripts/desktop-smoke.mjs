@@ -15,7 +15,7 @@ import {createRequire} from 'node:module';
 import {existsSync,readFileSync,readdirSync,rmSync,mkdirSync,writeFileSync,rmdirSync,renameSync} from 'node:fs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {isAbsolute,join} from 'node:path';
-import {throttleCpu} from './ui-smoke-navigation.mjs';
+import {passStory,throttleCpu} from './ui-smoke-navigation.mjs';
 
 let pw;
 for(const p of [process.env.PLAYWRIGHT_MODULE,'playwright'].filter(Boolean))try{const m=await import(isAbsolute(p)?pathToFileURL(p).href:p);pw=m._electron?m:m.default;break;}catch{}
@@ -151,6 +151,7 @@ try{
     await page.locator('[data-cmd="new"]').first().click();
     await page.locator('#modal [data-cmd="begin"]').click();
     await page.waitForFunction(()=>window.__realtime?.world()?.kind==='camp'||!!document.querySelector('.camp-page'),null,{timeout:180000});
+    await passStory(page,/^The Oath$/);
     await page.waitForFunction(()=>/Chronicle saved/.test(document.querySelector('.save-status')?.textContent??''),null,{timeout:60000});
     const file=join(userData,'saves','campaign.json');assert.ok(existsSync(file),'The chronicle is a file');
     const envelope=JSON.parse(readFileSync(file,'utf8')),name=JSON.parse(envelope.payload).name;

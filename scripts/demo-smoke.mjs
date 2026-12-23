@@ -13,7 +13,7 @@ import {access,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve,isAbsolute,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {closedBy,throttleCpu} from './ui-smoke-navigation.mjs';
+import {closedBy,passStory,throttleCpu} from './ui-smoke-navigation.mjs';
 import {runRealtimeCampaign} from './realtime-autoplay.mjs';
 import * as Game from '../src/core/game.js';
 import {saveCode,restoreCode} from '../src/ui/storage.js';
@@ -79,6 +79,9 @@ try{
   await validate(promotionCode);
   await page.locator('[data-cmd="confirm-import"]').waitFor({state:'visible'});
   await closedBy(page,()=>page.locator('[data-cmd="confirm-import"]').click());
+  // The chapter's closing scene is told first; the chronicle notes it.
+  const told=Game.deserialize(Game.serialize(promotion));assert.ok(Game.setStoryProgress(told,Game.storyLines(told,{records:false}).length-1).ok);
+  await passStory(page,/./);
   await page.locator('#demo-end-title').waitFor();
   const end=await page.locator('.demo-end').textContent();
   assert.match(end,/END OF THE DEMO/);assert.match(end,/Chapters IV to XII take your soldier/);
@@ -87,7 +90,7 @@ try{
   await page.locator('.ceremony-advance').scrollIntoViewIfNeeded();await page.locator('.ceremony-advance').screenshot({path:join(output,'end-of-demo.png')});
   await page.locator('.demo-end [data-cmd="export"]').click();await page.locator('#modal[open] #save-code').waitFor();
   const kept=await restoreCode(await page.locator('#save-code').inputValue());
-  assert.equal(Game.serialize(kept),Game.serialize(promotion),'The kept code is the same chronicle, ready for the full game');
+  assert.equal(Game.serialize(kept),Game.serialize(told),'The kept code is the same chronicle, its closing told, ready for the full game');
   const full=Game.deserialize(Game.serialize(kept));assert.ok(Game.advanceChapter(full).ok);assert.equal(full.chapter,4);
   record('Chapter III’s promotion is the End of the demo; Keep a save code gives the same chronicle, which the full game advances');
 

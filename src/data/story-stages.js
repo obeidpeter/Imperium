@@ -1,6 +1,8 @@
 import {CHAPTERS, OATH, sceneLines} from './campaign.js';
 
 const line = (speaker, text) => ({speaker, text});
+// A briefing that explains the controls has a second wording, for real-time play.
+const briefing = ([speaker, text, realtime], live) => line(speaker, live && realtime || text);
 const companion = state => state.decisions?.ch2 === 'leave' ? 'Sabinus' : 'Lucan';
 
 // Briefings are tied to the next encounter, rather than replaying the chapter's
@@ -9,11 +11,13 @@ const companion = state => state.decisions?.ch2 === 'leave' ? 'Sabinus' : 'Lucan
 const BRIEFINGS = {
   'ch1-training': ['Varro', 'Come into the yard. First move to the marked ground; then let the practice partner teach you what an unguarded flank feels like. We will take one lesson at a time. You have not sworn yet. Earn enough confidence to understand what you are promising.'],
   'ch1-road': ['Varro', 'A cart is burning on the boundary road. Stay near your companion, watch the raiders before closing, and keep a clear way back to the gate. This time the enemy will not stop because I lower my hand.'],
-  'ch2-marsh': ['Narrator', 'The causeway lies beyond the reeds. Your rescue order now determines whom the patrol must reach and how much ground it must cover. Look at the casualty and the rally marker before spending your first movement.'],
+  'ch2-marsh': ['Narrator', 'The causeway lies beyond the reeds. Your rescue order now determines whom the patrol must reach and how much ground it must cover. Look at the casualty and the rally marker before spending your first movement.',
+    'The causeway lies beyond the reeds. Your rescue order now determines whom the patrol must reach and how much ground it must cover. Look for the casualty and the rally marker before you take your first step.'],
   'ch2-rearguard': ['Varro', 'The causeway is behind us. Men are still following our torches through the marsh. Hold this patch of firm ground while they arrive; a retreat is not finished when its first survivors are safe.'],
   'ch3-station': ['Crispus', 'The chest was last seen in the silent station. Find the concealed approach before we commit to the road. I have given the clerk your undertaking about the report; now we must recover something worth reporting.'],
   'ch3-rolls': ['Narrator', 'The recovered names travel in a clerk’s oilskin bundle. Raiders are moving between the station and the legion. Escort the records through their line: finding a name was only half the work of keeping it.'],
-  'ch4-gate': ['Varro', 'You have one order to give each turn. Use it where another squad can do something your own shield cannot. Your decision about the outwork is already being carried along the wall; the main gate still needs you.'],
+  'ch4-gate': ['Varro', 'You have one order to give each turn. Use it where another squad can do something your own shield cannot. Your decision about the outwork is already being carried along the wall; the main gate still needs you.',
+    'You have one order to give each round. Use it where another squad can do something your own shield cannot. Your decision about the outwork is already being carried along the wall; the main gate still needs you.'],
   'ch4-wall': ['Narrator', 'Smoke hides the wall walk. The surviving squads must reach the inner position before the passage closes. The men now watch whether your orders leave them a route home, not whether headquarters will like your report.'],
   'ch5-mine': ['Severianus', 'The cracked tower controls both the miners’ approach and the river stairs. Put your formations where your chosen priority needs them. A formation is a promise that no man will find himself guarding an empty place.'],
   'ch5-wall': ['Narrator', 'The tower has bought a window, not a victory over the whole siege. Hold the red river gate while the remaining people and stores pass behind it. The fortress has become a queue measured in shields.'],
@@ -77,6 +81,44 @@ const CONSEQUENCES = {
   ch12: {honour: ['Narrator', 'Remaining promises are settled at their recorded costs. Surrendered rivals hear that their lives will be protected, and creditors can now measure your mercy against what you paid.'], release: ['Narrator', 'Remaining promises are repudiated and their penalties recorded. Confiscation accompanies the demand for submission; the armies hear the strength of it, the towns the threat.']},
 };
 
+// Who is speaking, as the soldier knows them by then: each entry holds from its chapter on. A caption never gives
+// away what a person becomes later.
+const CAPTIONS = {
+  Varro: {1: 'Veteran centurion; he trains the recruits', 2: 'Your centurion', 5: 'Veteran centurion', 11: 'Your old centurion, by letter', 12: 'Your old centurion'},
+  Lucan: {1: 'Your tent-mate, a miller’s son', 3: 'Your tent-mate', 8: 'Your old tent-mate; he leads the veterans', 9: 'Your old tent-mate; he leads the detached wing', 12: 'Your old tent-mate; he commands a legion'},
+  Sabinus: {2: 'File-leader of the patrol', 8: 'He leads the rear guard', 9: 'He leads the detached wing', 12: 'He commands the loyal legion'},
+  Crispus: {3: 'Tribune, a senator’s son', 11: 'Senator, once your tribune'},
+  Severianus: {5: 'Equestrian commander', 6: 'Equestrian commander, your patron'},
+  Aelia: {8: 'She keeps the roll of the displaced families', 10: 'She speaks for the displaced families'},
+  Paullus: {11: 'Elder senator'},
+};
+export function speakerCaption(speaker, chapter) {
+  const from = Object.entries(CAPTIONS[speaker] || {}).filter(([first]) => Number(first) <= chapter).at(-1);
+  return from?.[1] ?? null;
+}
+
+// What a scene tells of, for the heading over its passages: a chapter's arrival, the choice just made, the result
+// just recorded, the oath, or a chapter's close.
+export function storyHeading(state) {
+  const chapter = CHAPTERS[state.chapter - 1], key = storyStageKey(state);
+  if (state.phase === 'epilogue') return {kind: 'acclamation', title: 'The acclamation', note: 'The oath returns'};
+  if (state.phase === 'promotion') return {kind: 'closing', title: chapter.title, note: 'The chapter closes'};
+  if (key === 'ch1:oath-sworn') return {kind: 'oath', title: 'The military oath', note: 'You are sworn in'};
+  if (key.endsWith(':arrival')) return {kind: 'arrival', title: chapter.title, note: `${chapter.year} · ${chapter.location}`};
+  const previous = chapter.encounters[state.encounterIndex - 1];
+  if (previous) return {kind: 'report', title: previous.title, note: previous.type === 'training' ? 'After the drill' : previous.kind === 'contest' ? 'After the vote' : 'After the battle'};
+  const chosen = chapter.decision.options.find(option => option.id === state.decisions?.[chapter.decision.id]);
+  return {kind: 'decision', title: chosen?.label ?? chapter.title, note: 'Your decision'};
+}
+
+// The stage a chronicle has reached and not told yet, or null. A told stage has a reading position, however far it was
+// read; an encounter tells no story of its own, and Practice replays one without any.
+export function storyDue(state) {
+  if (!state || state.archiveReplay || !['camp', 'promotion', 'epilogue'].includes(state.phase)) return null;
+  const key = storyStageKey(state);
+  return state.storyProgress?.[key] === undefined ? key : null;
+}
+
 export function storyStageKey(state) {
   const chapter = CHAPTERS[state.chapter - 1];
   if (state.phase === 'promotion' || state.phase === 'epilogue') return `ch${state.chapter}:${state.phase}`;
@@ -85,15 +127,25 @@ export function storyStageKey(state) {
   return `ch${state.chapter}:briefing:${state.encounterIndex}`;
 }
 
+// The men beside a recruit are single soldiers; from Chapter IV they are squads. A field nobody was lost on adds its one
+// sentence to the report, where losses have a passage of their own, with the names on the recovery roll.
+const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+function toll(state, record) {
+  const alone = state.chapter < 4, count = COUNT[record.losses] ?? record.losses;
+  if (!record.losses) return `${alone ? 'Everyone who marched out beside you' : 'Every formation you led out'} came back; the company roll commends it.`;
+  const withdrawn = (record.veterans || []).filter(veteran => veteran.withdrawn).map(veteran => veteran.name);
+  return (alone ? `${count} of the men beside you ${record.losses === 1 ? 'was' : 'were'} carried from the field before it was won.`
+    : `${count} of your formations withdrew before the position was secured.`)
+    + (withdrawn.length ? ` The recovery roll names ${withdrawn.join(', ')}.` : '')
+    + ' Their service is recorded; their injuries do not erase their place in your company.';
+}
+
 function report(state, record) {
   if (!record) return [];
-  const lines = [line('Narrator', AFTER[record.id] || 'The completed undertaking is entered in the chronicle.')];
-  if (record.kind === 'battle' && record.id !== 'ch1-training') {
-    const withdrawn = (record.veterans || []).filter(veteran => veteran.withdrawn).map(veteran => veteran.name);
-    lines.push(line('Narrator', record.losses
-      ? `${record.losses} allied ${record.losses === 1 ? 'formation withdrew' : 'formations withdrew'} before the position was secured.${withdrawn.length ? ` The recovery roll names ${withdrawn.join(', ')}.` : ''} Their service is recorded; their injuries do not erase their place in your company.`
-      : 'Every allied formation returned from this engagement. The company’s commendations record that safe return beside the victory.'));
-  }
+  const after = AFTER[record.id] || 'The completed undertaking is entered in the chronicle.';
+  const fought = record.kind === 'battle' && record.id !== 'ch1-training', lost = fought && record.losses > 0;
+  const lines = [line('Narrator', fought && !lost ? `${after} ${toll(state, record)}` : after)];
+  if (lost) lines.push(line('Narrator', toll(state, record)));
   if (record.id === 'ch2-marsh') lines.push(state.decisions.ch2 === 'carry'
     ? line('Lucan', 'I thought every step would be the one at which you put me down. I know what you carried now. When I can stand, I will find something of yours to carry.')
     : line('Sabinus', 'I wrote the letter before I slept. I have left room for you to add something if you can. Lucan’s mother ought to hear a human voice in it.'));
@@ -104,7 +156,8 @@ function report(state, record) {
   return lines;
 }
 
-export function stagedStoryLines(state) {
+// `live` asks for the real-time wording of the passages that explain the controls (campaign.js sceneLines).
+export function stagedStoryLines(state, {live = false} = {}) {
   const chapter = CHAPTERS[state.chapter - 1];
   const key = storyStageKey(state);
   if (state.phase === 'promotion' || state.phase === 'epilogue') {
@@ -113,9 +166,11 @@ export function stagedStoryLines(state) {
       ...report(state, last),
       line('Narrator', 'The field and the chamber have yielded. The purple is ready, but the army waits for you to receive its oath. Beneath the senatorial stripe, you find the worn lead seal with your thumb. There is one last appointment to accept.'),
     ];
-    return [...report(state, last), ...sceneLines(chapter, 'aftermath', state)];
+    // The accession opens on the acclamation: the confrontation was told when it was recorded.
+    if (state.phase === 'epilogue') return sceneLines(chapter, 'aftermath', state, {live});
+    return [...report(state, last), ...sceneLines(chapter, 'aftermath', state, {live})];
   }
-  if (key.endsWith(':arrival')) return sceneLines(chapter, 'intro', state);
+  if (key.endsWith(':arrival')) return sceneLines(chapter, 'intro', state, {live});
   const next = chapter.encounters[state.encounterIndex];
   const previous = state.history?.filter(record => record.chapter === state.chapter).at(-1);
   if (key === 'ch1:oath-ready') return [
@@ -125,13 +180,13 @@ export function stagedStoryLines(state) {
   if (key === 'ch1:oath-sworn') return [
     line('The recruit · the original oath', OATH),
     line('Narrator', 'Only now does the clerk enter the oath and place the cord with its stamped lead seal around your neck. You press it between finger and thumb. Beyond the gate, a mule cart burns on the boundary road.'),
-    line(...BRIEFINGS['ch1-road']),
+    briefing(BRIEFINGS['ch1-road'], live),
   ];
   const decision = state.decisions?.[chapter.decision.id];
   const consequence = state.encounterIndex === 0 ? CONSEQUENCES[chapter.decision.id]?.[decision] : null;
   const lines = [...report(state, previous)];
   if (consequence) lines.push(line(...consequence));
-  if (next) lines.push(line(...BRIEFINGS[next.id]));
+  if (next) lines.push(briefing(BRIEFINGS[next.id], live));
   if (state.encounterIndex > 0 && state.chapter === 3) lines.push(line(companion(state), 'The clerk knows what happened at the station. Let us bring him back to say it where the rest of the army can hear.'));
   return lines.map(item => ({...item, text: item.text.replaceAll('Aurelius Marcellus', state.name || 'Aurelius Marcellus')}));
 }

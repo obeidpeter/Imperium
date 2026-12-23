@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createRenderScheduler,prepareShareCard} from '../src/ui/render-controller.js';
 import {createTurnReplay,turnReplaySteps} from '../src/ui/turn-replay.js';
 import {encounterView,selectedCommand,selectedActor} from '../src/ui/encounter-view.js';
-import {createCampaignViews} from '../src/ui/campaign-views.js';
+import {currentStory,storyScene,storyTranscript} from '../src/ui/story-scene.js';
 import {createPanels} from '../src/ui/panels.js';
 import * as Game from '../src/core/game.js';
 
@@ -67,8 +67,9 @@ test('Encounter and story views render actual legal actions without changing cam
   assert.ok(!html.includes('<Aurelius>'));assert.ok(html.includes('&lt;Aurelius&gt;'));
   assert.equal(Game.preview(state,selectedCommand({selected:'hero',action:'move',target})).ok,true);
   assert.equal(Game.serialize(state),original);
-  const views=createCampaignViews(()=>({state,screen:'game',settings:{},saving:false,offline:false}));
-  views.story();assert.equal(Game.serialize(state),original);
+  // The story's views, as a scene and in the camp list, are read-only too.
+  const camp=Game.newGame('<Aurelius>'),before=Game.serialize(camp),scene=storyScene({...currentStory(camp),index:0});
+  assert.match(scene,/&lt;Aurelius&gt;/);assert.ok(!scene.includes('<Aurelius>'));assert.ok(!storyTranscript(camp).includes('<Aurelius>'));assert.equal(Game.serialize(camp),before);
 });
 
 test('Settings expose the effective graphics tier and distinguish current-chapter from full offline readiness',()=>{

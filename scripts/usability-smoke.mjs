@@ -14,7 +14,7 @@ import {isAbsolute} from 'node:path';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {serveRequest} from './serve.mjs';
-import {menuCommand,revealControl,settingsCommand,settingsPage,verifyCampPanelTransitions,closePanel,closedBy,verifyEnlargedSettingsGeometry,throttleCpu} from './ui-smoke-navigation.mjs';
+import {menuCommand,passStory,storyScenesOff,revealControl,settingsCommand,settingsPage,verifyCampPanelTransitions,closePanel,closedBy,verifyEnlargedSettingsGeometry,throttleCpu} from './ui-smoke-navigation.mjs';
 import {runCommandCampaign} from './command-autoplay.mjs';
 import * as Game from '../src/core/game.js';
 import {ITEM_ATLAS,ITEM_PICTURES} from '../src/data/item-pictures.js';
@@ -120,7 +120,7 @@ async function setup(viewport,{touch=false}={}){
   page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
   await page.goto(base);await menuCommand(page,'settings');
   await (await revealControl(page,'#controls-model')).selectOption('realtime');await close(page);
-  await menuCommand(page,'settings');
+  await menuCommand(page,'settings');await storyScenesOff(page);
   await (await revealControl(page,'#battle-view')).selectOption('2d');
   await (await revealControl(page,'#graphics-quality')).selectOption('performance');
   for(const id of ['pause-sighted','pause-hurt','pause-squad','pause-objective','pause-order'])await (await revealControl(page,`#${id}`)).uncheck();
@@ -472,9 +472,8 @@ async function campTransitions(){
     await (await revealControl(page,'#controls-model')).selectOption('realtime');await close(page);
     await menuCommand(page,'settings');await (await revealControl(page,'#battle-view')).selectOption('2d');
     await (await revealControl(page,'#graphics-quality')).selectOption('performance');await close(page);
-    await page.locator('[data-cmd="new"]:visible').first().click();await page.locator('[data-cmd="begin"]').click();
+    await page.locator('[data-cmd="new"]:visible').first().click();await page.locator('[data-cmd="begin"]').click();await passStory(page);
     await page.waitForSelector('.rt-field[data-kind="camp"] .rt-scene[data-ready="true"]');
-    if(await page.locator('#modal[open]').count())await close(page);
     await (await revealControl(page,'[data-cmd="conversation"][data-id="ch1:varro"]')).click();
     await page.waitForSelector('#modal [data-cmd="reply"]');await verifyCampPanelTransitions(page);
     record('Walkable camp: conversation to Menu permits saving; mission refresh preserves focus and Back remains Menu');
@@ -491,7 +490,7 @@ async function ordinaryModeChoice(){
     await page.locator('[data-cmd="new"]:visible').first().click();
     assert.equal(await page.locator('input[name="new-play-mode"][value="realtime"]').isChecked(),true,'Fresh New Game recommends real time even after another preference was saved');
     fits(await metrics(page,'#modal'),'phone new-game mode choice');
-    await page.locator('[data-cmd="begin"]').click();await page.waitForSelector('.realtime-camp .rt-scene[data-ready="true"]');
+    await page.locator('[data-cmd="begin"]').click();await passStory(page);await page.waitForSelector('.realtime-camp .rt-scene[data-ready="true"]');
     await page.waitForFunction(()=>window.__realtime?.world()?.tick>0);await pause(page);
     const original=await exported(page);await page.reload();await page.locator('[data-cmd="continue"]:visible').first().click();
     await page.waitForSelector('.realtime-camp .rt-scene[data-ready="true"]');await menuCommand(page,'settings');
@@ -501,7 +500,7 @@ async function ordinaryModeChoice(){
     await menuCommand(page,'home');await page.locator('[data-cmd="new"]:visible').first().click();
     assert.equal(await page.locator('input[name="new-play-mode"][value="turns"]').isChecked(),true,'The explicit turn preference stays selected for another game');
     await close(page);await page.locator('[data-cmd="continue"]:visible').first().click();
-    await (await revealControl(page,'[data-cmd="choose"]')).click();await page.locator('[data-cmd="start"]').click();await page.waitForSelector('#battle-board');
+    await (await revealControl(page,'[data-cmd="choose"]')).click();await passStory(page);await page.locator('[data-cmd="start"]').click();await page.waitForSelector('#battle-board');
     const checkpoint=await exported(page);await menuCommand(page,'settings');
     assert.equal(await (await revealControl(page,'#controls-model')).isDisabled(),true,'An active encounter cannot be converted through Settings');
     await close(page);assert.equal(await exported(page),checkpoint,'Inspecting the locked mode preserves the complete encounter checkpoint');
@@ -511,7 +510,7 @@ async function ordinaryModeChoice(){
   observeNetwork(old);
   old.on('pageerror',e=>report.errors.push(e.message));old.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
   try{
-    await old.goto(base);await menuCommand(old,'settings');await (await revealControl(old,'#battle-view')).selectOption('2d');
+    await old.goto(base);await menuCommand(old,'settings');await storyScenesOff(old);await (await revealControl(old,'#battle-view')).selectOption('2d');
     await (await revealControl(old,'#modal [data-cmd="restore"]')).click();await old.locator('#restore-code').fill(code);
     await old.locator('[data-cmd="import-code"]').click();await old.locator('[data-cmd="confirm-import"]').click();await old.waitForSelector('.camp-page:not(.realtime-camp)');
     await menuCommand(old,'settings');assert.equal(await (await revealControl(old,'#controls-model')).inputValue(),'turns');await close(old);

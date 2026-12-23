@@ -33,6 +33,20 @@ export async function closePanel(page){
   await closedBy(page,()=>page.locator('#modal .modal-close').click());
 }
 
+// The story opens in a scene over the page when it has something new to tell: on New Game, after a battle, a decision
+// or the oath, at a chapter's end, and once after a save is restored. passStory waits for that scene and skips it, as a
+// player may, until the chronicle is saved; smoke:story reads the scenes themselves.
+export async function passStory(page,title=null){
+  await page.locator('#modal[open][data-scene="true"]').waitFor();
+  if(title)assert.match(await page.locator('#panel-title').textContent(),title,'The scene tells this part of the story');
+  await closedBy(page,()=>page.locator('#modal [data-cmd="scene-skip"]').click());
+  await page.waitForFunction(()=>!/Saving/.test(document.querySelector('.save-status')?.textContent??''));
+}
+// A check of something else leaves the story to the camp list: Settings → Readability → Story scenes, from the open panel.
+export async function storyScenesOff(page){
+  await (await revealControl(page,'#modal #story-scenes')).uncheck();
+}
+
 export async function settingsPage(page,id){
   await page.locator(`#modal [data-cmd="settings-section"][data-id="${id}"]`).click();
   await page.locator(`#modal [data-settings-page="${id}"]`).waitFor({state:'visible'});

@@ -138,18 +138,8 @@
   .camp-mural canvas, .camp-mural img { width: 100%; height: 100%; display: block; object-fit: cover; }
   .mural-overlay { position: absolute; inset: auto 0 0; padding: 3rem 1.5rem 1.1rem; background: linear-gradient(transparent,#172a27df); color: var(--pale); }
   .mural-overlay p { max-inline-size: 50ch; font: italic calc(1.22rem * var(--text-scale,1))/1.45 var(--serif); }
-  .story-card { position: relative; padding: 1.65rem 0 1.2rem; margin-block-start: .7rem; border: 0; border-block-end: 1px solid var(--line); }
-  .speaker { display: flex; align-items: center; gap: 1rem; margin-block-end: 1.1rem; }
   .avatar-mini { flex: 0 0 4rem; width: 4rem; height: 4.75rem; object-fit: cover; object-position: center 28%; background: var(--plaster); border-radius: 2px; }
-  .narrator-seal, .oath-seal { position: relative; display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 50%; color: #4c4c41; background: #c6c0ab; border: 1px solid #898574; box-shadow: inset 0 0 0 5px #dcd5c0; font: 500 2rem/1 var(--serif); }
-  .narrator-seal::before, .oath-seal::before { content: ''; position: absolute; inset-block-start: 6px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: #6a685c; }
-  .oath-seal { margin: 1.2rem auto; width: 4.5rem; height: 4.5rem; }
-  .speaker .eyebrow { margin-block-end: .2rem; }
-  .speaker strong { font: 600 calc(1.125rem * var(--text-scale,1))/1.35 var(--serif); color: var(--red); }
   .dialogue-text { max-inline-size: 65ch; font: var(--font-reading)/1.75 var(--serif); color: var(--ink); min-block-size: 7rem; }
-  .story-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding-block-start: 1.25rem; }
-  .story-controls>div { display: flex; flex-wrap: wrap; gap: .4rem; }
-  .story-dots { color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; letter-spacing: .08em; }
   .decision-panel { margin-block-start: 1.7rem; }
   .decision-panel h3 { max-inline-size: 48ch; font-size: calc(1.6rem * var(--text-scale,1)); }
   .profile-card { padding-block-start: 0; }
@@ -311,7 +301,6 @@
     .camp-mural { block-size: 14rem; }
     .mural-overlay { padding-inline: 1rem; }
     .mural-overlay p { font-size: calc(1.1rem * var(--text-scale,1)); }
-    .story-card { padding-block: 1.3rem 1rem; }
     .dialogue-text { font-size: calc(1.15rem * var(--text-scale,1)); min-block-size: 0; }
     .choice { padding: 1rem; }
     .choice strong { font-size: calc(1.25rem * var(--text-scale,1)); }
@@ -356,8 +345,6 @@
 .allocation { grid-template-columns: 1fr; }
     .allocation label { display: grid; grid-template-columns: minmax(0,1fr) 5.5rem; align-items: center; gap: .7rem; }
     .allocation input { margin: 0; }
-    .story-controls>div { width: 100%; }
-    .story-controls button { flex: 1; }
   }
   @media (orientation: landscape) and (max-height: 540px) {
     .topbar { padding-block: .55rem; min-block-size: 64px; }
@@ -368,7 +355,7 @@
 }
 @layer motion {
   @keyframes reveal { from { opacity: .4; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-  .story-card, .promotion, .result { animation: reveal var(--time-reveal) var(--ease) both; }
+  .promotion, .result { animation: reveal var(--time-reveal) var(--ease) both; }
   [data-reduced='true'] *, [data-reduced='true'] *::before, [data-reduced='true'] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 }

@@ -244,10 +244,11 @@ Ctrl with a number.
 
 ## The campaign loop
 
-1.  Walk the camp. People with something new to say carry a **speech
-    mark** over their heads. The mission orders (**Q**) state the
-    objective and the new capabilities to demonstrate, and the chronicle
-    (**L**) keeps the story so far as illustrated pages.
+1.  Hear how the chapter opens (see **The story** below), then walk the
+    camp. People with something new to say carry a **speech mark** over
+    their heads. The mission orders (**Q**) state the objective and the
+    new capabilities to demonstrate, and the chronicle (**L**) keeps the
+    story so far as illustrated pages.
 
 2.  Make the chapter's consequential decision, usually at the
     commander's table in the principia. Each choice shows its effect on
@@ -266,6 +267,37 @@ Ctrl with a number.
 
 6.  Complete the chapter's remaining requirements, accept the
     advancement and continue the story.
+
+## The story
+
+The story is told in scenes. Each fills the window, with a painting of
+the place and the words of whoever is speaking, one passage at a time:
+
+- a chapter's opening, when you arrive;
+
+- what your decision brought, as soon as you make it;
+
+- what your last battle, drill or vote left behind, and what comes next,
+  when you are back in camp;
+
+- the military oath, when you swear it, and its return at the end;
+
+- a chapter's close, before you accept the appointment.
+
+**Continue** turns to the next passage and **Back** to the one before;
+the right and left arrow keys do the same. **Skip** or **Esc** ends the
+scene at once. The world waits while a scene is open, and nothing in it
+needs an answer. A scene is told once; one you leave by closing the game
+is told again when you return.
+
+To read a passage again, open **Menu → Camp** and choose **Chapter story
+& advice**: it holds every word of the scene you last saw, and **See it
+as a scene** shows it again. The chronicle (**L**) keeps the opening and
+the close of every chapter you have reached. If you would rather read
+there, turn off **Story scenes** in **Settings → Readability**: no scene
+opens by itself, and no words are lost.
+
+## No grinding
 
 There is no grinding. Enemies never return once defeated and every
 errand is offered once, so the most training anyone can earn is fixed.
@@ -1957,6 +1989,7 @@ categories: **Readability**, **Controls**, **Graphics**, **Sound** and
 | High contrast     | Stronger boundaries, brighter labels and bolder symbols.                   |
 | Reduce motion     | Removes nonessential motion; action feedback stays readable.               |
 | Compact interface | On by default: a slim strip and bar leave the world the room. Off, they are roomier, with larger buttons. |
+| Story scenes      | On by default: the story opens in scenes as you reach it. Off, it waits in the camp list and the chronicle. |
 | Learning tips     | Expandable help for the drill and patrols, plus optional deployment, orders, engineering and political exercises. Replay optional exercises resets their local progress. |
 | Tactical advice   | Advice for the current field or chamber position.                          |
 
@@ -2059,6 +2092,10 @@ holds the current mission, the campaign map and the mission journal, and
   your soldier stops, targets, forecasts and events are announced to
   screen readers.
 
+- The story's scenes have no timer. A screen reader hears each new
+  passage, with its speaker, and the arrow keys turn them; **Skip** ends
+  a scene and **Story scenes** turns them off, without losing the words.
+
 - No action needs hovering, a double click or a held button: hold to
   move and hold to inspect each have a tap or key alternative, forcing
   an attack on touch uses a button, and labels can stay on.
@@ -2092,6 +2129,7 @@ its checkpoint.
 | Allies' intentions                                             | Four standing orders for every companion and squad                                                                                |
 | Command capacity (orders per turn)                             | Command points that refill every round, with the same number per chapter                                                          |
 | Contest turns; **Inspect**                                     | Hours of the clepsydra; walk and talk; speeches by right-click; ask about interests in conversation                               |
+| The story folded into a card in camp                           | Scenes that open as you reach them, to read, turn back or skip; the camp list and the chronicle keep the words                    |
 | Camp menus                                                     | A camp to walk through in every chapter, with trainers, a quartermaster, errands and people to talk to                            |
 | Character & equipment reference                                | Eight attributes, training points, trainers, decorations and layered kit with loot and pay; chests to open, an armourer in every camp, and finer and named pieces |
 | A fixed recruit                                                | Three trainings (Legionary, Explorator, Librarius) and an optional Iron discipline                                                |

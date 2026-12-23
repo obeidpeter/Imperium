@@ -15,7 +15,7 @@ async function beginTurnBased(app){
   // classic controls explicitly; normal real-time onboarding has browser QA.
   app.find('input[name="new-play-mode"][value="realtime"]').checked=false;
   await app.change('input[name="new-play-mode"][value="turns"]',{checked:true});
-  await app.click('begin');
+  await app.click('begin');await app.skipStory();
 }
 
 test('the soldier panels open from the camp card and the panel keys, and their commands go through the rules',async t=>{

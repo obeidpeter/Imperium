@@ -2,6 +2,20 @@
 
 ## Unreleased — 0.40: real time with pause, Phases 0–4
 
+### The story is told in scenes (the owner's request, 23 December)
+
+The chapters' openings, the consequences of decisions, the words after a battle, the oath and the closings were written, with portraits and paintings, but stayed behind one folded line in the camp list. New Game showed none of them, and the oath was sworn in one click. Now the game tells them ([four of the scenes](docs/images/story-scenes.jpg)).
+
+- **Scenes:** each fills the window with its place's painting and one passage at a time, with the speaker's portrait, name and who they are to the soldier by then. **Continue** and **Back** (or **→** and **←**) turn the passages; **Skip** or **Esc** ends the scene. The world waits, nothing asks for an answer, and the buttons stay where they are from passage to passage.
+- **When:** a chapter's opening on arrival; what a decision brought, as soon as it is made; what a battle, drill or vote left behind and what comes next, back in camp; the oath, and its return at the end; a chapter's close before the appointment. Each is told once in a chronicle, and one left by closing the game is told again. An old chronicle tells the scene of the stage it is in, once.
+- **Before the first decision** the soldier now hears Varro and Lucan speak, so the question of who lost the javelin comes after Lucan has admitted it.
+- **The oath** is told in its own words over its painting, or before the 3D ceremony where the view is 3D: the camera stands higher, so the men are clear of the words. The acclamation in Chapter XII does the same, with the same oath.
+- **To read again:** **Menu → Camp → Chapter story & advice** holds the words of the current scene, and **See it as a scene** shows it again. The chronicle (**L**) keeps every chapter's opening and close. **Story scenes** in **Settings → Readability** turns the scenes off; the words stay in both places.
+- **The passages that explain the controls** match how the chapter plays: in real time they speak of pausing, queued orders and the chamber's hours; in the turn-based game, of turns, as before. The Chronicle follows the same rule.
+- **After a battle** nobody was lost in, the news is one sentence of the report, where it was the same page fourteen times in a campaign; losses keep a page of their own, with the names.
+- **For contributors:** the scenes are `src/ui/story-scene.js` and `story-scene.css`; `storyDue` in `src/data/story-stages.js` says which stage has something new to tell. Only the reading position is written, through `setStoryProgress`; no rule, reward or random draw changes. The old folded story card and its styles are gone.
+- **Tests:** `tests/story-scenes.test.mjs` checks every stage of the campaign, told once, in order and in both wordings; `npm run smoke:story`, new in CI, plays the opening, the first decision, the oath and its ceremony, a phone at 200% text and the setting in headless Chromium. The other browser checks read past the scenes or turn them off in Settings.
+
 ### Fix: the light that moved over Chapter I's camp (the owner's report, 12 November)
 
 - **Mist draws no sprites round the camera.** In the misty chapters (I, IV and VIII) mist was drawn as a field of pale sprites round the point the camera looks at. They lay in a regular lattice of pale blobs and slid with the wind; when one crossed the field's edge it vanished and came back on the other side. Over the camp and the field they read as a light moving over the ground. Now the field draws nothing in mist ([`stage-particles.js`](src/showcase/stage-particles.js)).

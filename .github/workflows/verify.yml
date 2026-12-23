@@ -111,8 +111,8 @@ jobs:
   usability:
     name: usability and navigation (Chromium)
     runs-on: ubuntu-latest
-    # Usability, errands, the Chapter V pilot and world-first/company-story
-    # checks (about 23 minutes in software rendering). Leave room for browser
+    # Usability, the story's scenes, errands, the Chapter V pilot and
+    # world-first/company-story checks (about 24 minutes in software rendering). Leave room for browser
     # installation and slow runners.
     timeout-minutes: 45
     steps:
@@ -140,6 +140,14 @@ jobs:
         with:
           name: playtest-navigation
           path: tests/visual-results/playtest-navigation/
+          retention-days: 14
+      - name: The story told in scenes, from New Game to the oath
+        run: npm run smoke:story
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: story-smoke
+          path: tests/visual-results/story/
           retention-days: 14
       - name: Tracked errand guidance and legal camp destinations
         run: npm run smoke:errands
