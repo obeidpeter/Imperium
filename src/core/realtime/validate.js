@@ -12,6 +12,7 @@ import {STRUCTURE_HEIGHTS} from '../../data/structures.js';
 // a save code can come from anywhere. These checks bound every list and type
 // the systems read; they never repair a world, only refuse it.
 
+const validDecoy=(o,active=false)=>o?.kind!=='decoy'||str(o.targetId)&&(!active||int(o.since,0,1e7)&&num(o.x)&&num(o.z));
 const SIDES=new Set(['player','ally','enemy','neutral']),STATUS=new Set(['active','won','lost']);
 const num=n=>typeof n==='number'&&Number.isFinite(n),int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max,str=(s,max=120)=>typeof s==='string'&&s.length<=max;
 const TERRAIN=new Set(['grass','marsh','sand','road','rock','ford','high','wall','chamber','river','stone','camp','floor','bench','rubble','ditch']);
@@ -133,7 +134,7 @@ function validateSquads(world,fail){
       ||!int(q.maxMen,1,12)||!Array.isArray(q.members)||q.members.length>12||q.members.some(id=>ids.get(id)?.squadId!==q.id)
       ||!Array.isArray(q.path)||q.path.length>400||(q.formation!==null&&!['line','shield-wall','wedge'].includes(q.formation))
       ||(q.standing!==null&&(!Array.isArray(q.standing)||q.standing.length>4||q.standing.some(slot=>squadSlotProblem(slot))))
-      ||!validFacing(q.order)||!validFacing(q.pending?.order)
+      ||!validFacing(q.order)||!validDecoy(q.order,true)||!validFacing(q.pending?.order)||!validDecoy(q.pending?.order)
       ||(q.pending!==null&&(typeof q.pending!=='object'||!int(q.pending.at,0,1e7)||!int(q.pending.cost,0,8)||!ORDERS[q.pending.order?.kind]||!str(q.pending.group??'',24)))
       ||(q.order!==null&&(typeof q.order!=='object'||!str(q.order.kind,20)))
       // What it has seen (squad-sight.js), the band's preference and a feint's ground (squad-ai.js).
@@ -146,6 +147,6 @@ function validateSquads(world,fail){
   if(world.actors.some(a=>a.squadId!==undefined&&!world.squads.some(q=>q.id===a.squadId)))fail('real-time squad member.');
   const c=world.command;
   if(c!==undefined&&c!==null&&(typeof c!=='object'||!int(c.capacity,0,8)||!int(c.left,0,8)||c.left>c.capacity||!int(c.round,1,1e5)))fail('real-time command.');
-  if(world.queue.some(q=>q.kind==='order'&&(!validFacing(q.payload?.order)||!Array.isArray(q.payload?.squads)||q.payload.squads.length>6||!ORDERS[q.payload.order?.kind]||typeof q.payload.costs!=='object')))
+  if(world.queue.some(q=>q.kind==='order'&&(!validFacing(q.payload?.order)||!validDecoy(q.payload?.order)||!Array.isArray(q.payload?.squads)||q.payload.squads.length>6||!ORDERS[q.payload.order?.kind]||typeof q.payload.costs!=='object')))
     fail('real-time orders.');
 }

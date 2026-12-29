@@ -41,6 +41,9 @@ export function initializeFieldApproach(s){
   const friends=e.units.filter(u=>u.side!=='enemy'&&u.side!=='neutral'&&alive(u)),hero=e.units.find(u=>u.id==='hero');
   if(id==='breach'){
     for(const o of e.field?.objects??[]){if(o.kind==='gate')o.state='open';if(o.kind==='bridge'){o.state='repaired';e.terrain[o.y][o.x]='ford';}}
+    if(e.commandCampaign?.plan==='engineers'&&e.field?.objects?.some(o=>o.kind==='bridge'&&o.x===8)&&e.terrain[6]?.[8]==='rock'){
+      e.terrain[6][8]='road';note(e,'The second team lays a flank causeway at 9G.');
+    }
     e.defence+=10;e.approachMarchPenalty=hero.move>1?1:0;hero.move-=e.approachMarchPenalty;
   }else if(id==='diversion'){
     for(const wave of e.mission?.waves??[])if(!wave.arrived)wave.turn=Math.min(30,wave.turn+2);

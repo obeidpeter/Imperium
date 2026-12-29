@@ -7,6 +7,7 @@ import {span} from '../core/realtime/navigation.js';
 export const countdown=warning=>(Math.ceil(warning.remainingTicks*10/TIME.ticksPerSecond)/10).toFixed(1)+' s';
 export function tacticalWarnings(intel){
   return [...intel.telegraphs.map(t=>`${t.attacker} · ${t.name} at ${t.target} in ${countdown(t)}. ${t.radius} m reach. Brace or step clear.`),
+    ...(intel.volley?[intel.volley.message+' Open mission details for cover and a feint.']:[]),
     ...intel.smokeClouds.map(c=>`Signal smoke at ${Math.round(c.x)}, ${Math.round(c.z)}. ${c.radius} m radius for ${countdown(c)}.`)].join(' ');
 }
 
@@ -34,6 +35,13 @@ export function tacticalShapes(w,{paused=false,formationDrag=null}={}){
     const fraction=Math.max(.1,Math.min(1,1-t.remainingTicks/Math.max(1,t.contact-t.start)));
     add(danger,sector.outline(fraction));
     fills.push({points:shape,color:'#ed371b44'});
+  }
+  if(ground.volley){
+    const {from,to}=ground.volley,dx=to.x-from.x,dz=to.z-from.z,d=span(dx,dz);
+    if(d>.1){
+      const a=Math.min(5,d),tip={x:from.x+dx*a/d,z:from.z+dz*a/d};
+      add(danger,[from,tip]);arrow(danger,tip,dx/d,dz/d,Math.min(1,a*.35));
+    }
   }
   for(const cloud of ground.smokeClouds){
     const shape=circle(cloud,cloud.radius);

@@ -1,3 +1,4 @@
+import {observedVolley} from './scout-report.js';
 import {COMBAT,ITEMS,TIME,WEAPONS} from '../../data/realtime-rules.js';
 import {actorById,distanceBetween,hostile,staggered} from './abilities.js';
 import {clampToMap,findRoute,navGrid,span,walkable} from './navigation.js';
@@ -256,7 +257,7 @@ export function tacticalGround(world,routesShown=false){
   }
   const telegraphs=world.actors.filter(a=>a.alive&&!a.down&&!a.hidden&&a.telegraph&&!staggered(world,a)).map(a=>({actorId:a.id,attacker:a.name,...a.telegraph,target:actorById(world,a.telegraph.targetId)?.name,remainingTicks:Math.max(0,a.telegraph.contact-world.tick)}));
   const smokeClouds=(world.smokeClouds??[]).filter(c=>c.until>world.tick).map(c=>({...c,remainingTicks:c.until-world.tick}));
-  return {routes,telegraphs,smokeClouds};
+  return {routes,telegraphs,smokeClouds,volley:observedVolley(world)};
 }
 
 // Live read-only summary for the Tactical Pause "Command Mode" HUD and 3D/2D ground overlays.

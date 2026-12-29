@@ -1,3 +1,4 @@
+import {battleTraining} from './leadership.js';
 import {ATTRIBUTES,ATTRIBUTE_NAMES,BASE_ATTRIBUTES,TRAINING_PATHS,ABILITIES,FIELD_ORDER} from '../data/realtime-rules.js';
 import {ITEMS,SLOTS,WORN_PLACES,PACK,STARTING_KIT} from '../data/items.js';
 import {TP,COURSES,TRAINERS,DECORATIONS,DECORATION_AWARDS,TITLES,COMPANION_RANKS,COMPANIONS,PAY,DONATIVES,PROMOTION_ISSUE,APPEARANCE,PATHS,quartermasterStock,smithStock}
@@ -498,11 +499,13 @@ export function rewardCapabilities(state){
   return grantTP(state,granted.length*TP.perCapability);
 }
 export function commitSoldierRewards(state,e){
-  const s=state.soldier;if(!s)return {tp:0,decorations:[],denarii:0};
-  let tp=0;
-  if(!s.rewarded.encounters.includes(e.id)){s.lastWorn={...s.worn};s.rewarded.encounters.push(e.id);tp+=grantTP(state,objectiveTP(e.id));}
+  const s=state.soldier;
+  if(!s||state.archiveReplay||s.rewarded.encounters.includes(e.id)||e.status&&e.status!=='won')return {tp:0,decorations:[],denarii:0,spoils:[]};
+  const award=battleTraining(e);let tp=0;
+  s.lastWorn={...s.worn};s.rewarded.encounters.push(e.id);tp+=grantTP(state,objectiveTP(e.id));
   tp+=rewardCapabilities(state);
-  tp+=grantTP(state,Math.min(TP.killCap,e.staged?.killTP??0));
+  tp+=grantTP(state,award.combat);
+  tp+=grantTP(state,award.leadership,award.reason);
   for(const c of e.staged?.commendations??[])if(!s.rewarded.commendations.includes(`${e.id}:${c.id}`)){
     s.rewarded.commendations.push(`${e.id}:${c.id}`);tp+=grantTP(state,Math.max(TP.commendation.min,Math.min(TP.commendation.max,c.tp??1)));
   }
@@ -516,5 +519,5 @@ export function commitSoldierRewards(state,e){
     Object.entries(c.lock.force??{}).every(([k,v])=>(soldierAttributes(s)[k]??0)>=v)))for(const id of c.contents)if(ITEMS[id]&&ITEMS[id].kind!=='key'){
     const strip=s.ground[`camp:${state.chapter}`]??=[];if(strip.length>=GROUND_LIMIT)strip.shift();strip.push({uid:`i${s.nextUid++}`,id});spoils.push(id);}
   for(const line of e.staged?.journal??[])if(typeof line==='string')state.log.push(line.slice(0,240));
-  return {tp,decorations,denarii,spoils};
+  return {tp,decorations,denarii,spoils,award};
 }

@@ -487,13 +487,18 @@ export function choiceEchoes(state) {
 
 // Campaign decisions and named Contest bargains are separate records.
 // Preserve that distinction even if the same person appears in both.
+export const ACCESSION_TERMS=[
+      O('honour', 'Offer lawful settlement and mercy', 'Protect surrendered rivals. At accession honour all outstanding claims at their stated cost, subject to one first decree. Earlier settlements stand.', 1, 4, 7, -3, 'Defeated rivals retain life under supervision. Open claims will be honoured from stores. The treasury covers any shortfall at one Public Confidence per supply.'),
+      O('release', 'Demand unconditional submission', 'Confiscate rival estates. At accession repudiate outstanding claims with their stated penalties, subject to one first decree. Earlier settlements stand.', 7, 2, -6, 5, 'Rivals lose estates and freedom. Open promises will be broken. Each costs Public Confidence and may carry a further penalty.'),
+];
+
 export function commitments(state) {
   const ordinary=(state?.obligations??[]).map(o=>({
     kind:'obligation',id:o.id,name:o.to||o.recipient||'A creditor',pledge:o.promise||o.description||'a recorded bargain',
-    cost:Number(o.cost)||2,due:o.due??12,status:o.status||(o.honoured||o.honored?'honoured':o.broken?'broken':'open')
+    cost:Number(o.cost)||2,due:o.due??12,status:o.renegotiated?'renegotiated':o.status||(o.honoured||o.honored?'honoured':o.broken?'broken':'open')
   }));
   const bargains=(state?.progression?.agreements??[]).map(a=>({
-    kind:'agreement',id:a.id,name:a.personName,pledge:a.pledge,cost:a.cost,due:a.due,status:a.status
+    kind:'agreement',id:a.id,name:a.personName,pledge:a.pledge,cost:a.cost,due:a.due,status:a.renegotiated?'renegotiated':a.status
   }));
   return [...ordinary,...bargains];
 }

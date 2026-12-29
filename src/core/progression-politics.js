@@ -11,6 +11,9 @@ export function applyCoalition(state,e){
     const p=NEGOTIATORS[index];if(!p)continue;const record=state.progression.negotiators[p.id];
     const evidence=delegateRecordBonus(state,p);
     Object.assign(u,{negotiatorId:p.id,name:p.name,bloc:p.bloc,interest:p.interest,stance:clamp(u.stance+record.trust+evidence.amount,-6,6)});
+    if(state.reliefOrder?.officer&&p.id==='valens'){
+      u.stance=clamp(u.stance-2,-6,6);note(e,'Titus Valens opposes the transfer of his escort. Stance −2.');
+    }
     if(evidence.amount)e.log.push(`${p.name}: your ${evidence.type} record earns ${evidence.amount} starting support (${evidence.labels.join('; ')}).`);
   }
 }
@@ -22,6 +25,7 @@ export function agreementOptions(state,targetId){
   const e=state.encounter,u=e?.units.find(x=>x.id===targetId),p=person(u?.negotiatorId),hero=e?.units.find(x=>x.id==='hero');
   const staged=e?.staged?.agreements??[],existing=p&&[...state.progression?.agreements??[],...staged].find(a=>a.personId===p.id&&a.status==='open');
   let reason='';if(state.progressionVersion!==1)reason='Agreements belong to a new progression campaign.';else if(state.phase!=='encounter'||e?.kind!=='contest'||e.status!=='active'||!p)reason='Choose a named representative in the current active Contest.';else if(!alive(hero)||hero.acted)reason='The commander must have a speech available.';else if(distance(hero,u)>2)reason='Move within two tiles of the representative.';else if(existing)reason='Resolve this representative’s existing agreement before offering another.';else if(staged.length>=2)reason='At most two negotiated agreements may be made in one Contest.';
+  if(!reason&&state.reliefOrder?.officer&&p?.id==='valens')reason='Titus Valens refuses a new bargain after you dismissed the escort.';
   const due=Math.min(12,state.chapter+1),options=p?['demand','counteroffer'].map(kind=>{const full=kind==='demand',delta=full?3:2,cost=full?3:1;return {id:kind,label:full?'Accept the demand':'Offer a limited counterproposal',pledge:full?p.demand:p.counter,cost,due,trustGain:full?2:1,stanceFrom:u.stance,stanceTo:shift(u.stance,delta),description:`${full?p.demand:p.counter}. One speech now: stance ${u.stance} → ${shift(u.stance,delta)}. Pay ${cost} supplies in camp from Chapter ${due}. Honour: trust +${full?2:1}, Backing +${full?2:1}; break: trust −2, Public −3.`,available:!reason};}):[];
   return {enabled:!reason,reason,targetId:u?.id??null,personId:p?.id??null,name:p?.name??null,trust:p?state.progression?.negotiators[p.id]?.trust??0:0,options};
 }

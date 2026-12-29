@@ -1,3 +1,5 @@
+import {battleTraining} from '../core/leadership.js';
+import {lastBoats} from './withdrawal-view.js';
 import {fieldReportText} from '../core/campaign-consequences.js';
 import {esc,roman} from './view-helpers.js';
 import {CHAPTERS} from '../data/campaign.js';
@@ -87,6 +89,9 @@ export function fieldMarkup({state,keymap,kind='field'}){
         ${camp?`<h3>${esc(e.title)}</h3>`:''}<p class="rt-objective" data-role="objective">${esc(chamber?e.issue??e.objective??'':e.objective??'')}</p>
         <p class="rt-progress" data-role="progress"></p><p class="rt-next" data-role="missionNext" hidden></p>
         <div class="rt-status-facts"><p class="rt-deadline" data-role="deadlineLine" hidden></p><p data-role="orderStatus" hidden></p></div><p data-role="fieldIntelligence" hidden></p>
+        ${!camp&&!chamber?`<section data-role="volleyReport" hidden><h4>Scout report</h4><p data-role="volleyMessage"></p>
+          <p>Brace or close shields to reduce the blow. A feint exposes a squad for one round, then returns it. The archers may switch if they see it.</p>
+          <button data-role="volleyCover"></button> <button data-role="volleyFeint"></button></section>`:''}
         <button type="button" data-close-disclosure>Close details</button>
       </div></details></section>`;
   return `<section class="rt-field" data-live data-kind="${kind}" data-encounter="${esc(e.id)}" aria-label="${esc(e.title)}, ${chamber?'the chamber':'in real time'}">
@@ -233,7 +238,7 @@ export function realtimeResult(state,{keymap}={}){
   const kills=world.actors.filter(a=>a.side==='enemy'&&!a.alive&&ours.has(a.killedBy)),party=world.actors.filter(a=>world.party.includes(a.id));
   const seconds=Math.round(world.tick/TIME.ticksPerSecond),time=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
   const staged=e.staged??{},spoils=(staged.spoils??[]).map(id=>ITEMS[id]?.name??id);
-  const killTP=Math.min(TP.killCap,staged.killTP??0),commendations=staged.commendations??[];
+  const {combat:killTP,leadership,reason}=battleTraining(e),commendations=staged.commendations??[];
   const draft=won&&state.soldier&&!practice?structuredClone(state):null,rewards=draft?commitSoldierRewards(draft,draft.encounter):null;
   const rows=[['Battle time',time],['Enemies your party struck down',`${kills.length}`],
     ['Companions',party.length?party.map(a=>`${a.name}: ${!a.alive?'fallen':a.down?'down':`${a.hp} of ${a.maxHp} Health`}`).join(' · '):'none in the field'],
@@ -248,7 +253,7 @@ export function realtimeResult(state,{keymap}={}){
   // The field's opportunity (guide "Field objects").
   if(world.field){const f=world.field,taken=f.choice?world.objects.find(o=>o.field&&o.kind===f.choice):null;
     rows.push(['Field opportunity',taken?`${taken.name}: secured`:f.outcome==='missed'?'Both closed at the end of round '+f.deadline:'None taken']);}
-  if(won&&!practice)rows.push(['Training points when recorded',`${killTP} for the fallen${commendations.length?`, ${commendations.reduce((n,c)=>n+c.tp,0)} for distinguished service`:''}, and the objective’s own`]);
+  if(won&&!practice)rows.push(['Training points when recorded',`${killTP} for the fallen${leadership?', '+leadership+' for leadership ('+reason+')':''}${commendations.length?`, ${commendations.reduce((n,c)=>n+c.tp,0)} for distinguished service`:''}, and the objective’s own`]);
   if(staged.fieldReport&&!practice)rows.push(['Campaign consequences',fieldReportText(staged.fieldReport)]);
   if(spoils.length&&!practice)rows.push(['Taken from the field',spoils.join(', ')]);
   if(practice)rows.push(['Rounds',`${e.turn} in this practice, ${practice.recordedTurns} in your chronicle`]);
@@ -275,7 +280,7 @@ export function realtimeResult(state,{keymap}={}){
     ${rewards?`<p class="rt-reward-summary">Earned: <strong>${rewards.tp} training points</strong>${rewards.denarii?` · ${rewards.denarii} denarii`:''}${rewards.decorations.length?` · ${rewards.decorations.length} decorations`:''}. Collected equipment is kept when you continue.</p>`:''}
     <div class="panel-actions rt-result-actions">${practice?`<button class="primary" data-cmd="retry">${won?'Practise again':'Retry battle'}</button>${walk}<button data-cmd="exit-archive">Return to chronicle →</button>`
       :won?`${walk}<button${search?'':' class="primary"'} data-cmd="commit">Continue →</button>`:'<button class="primary" data-cmd="retry">Retry battle</button>'}</div>
-    ${won?'':`<p class="rt-defeat-cause">${esc(defeatCause(world))}</p><details class="rt-retry-help" open><summary>Advice for retrying</summary><p class="rt-defeat-help">${esc(debrief.advice)}</p><button type="button" data-close-disclosure>Close advice</button></details>`}
+    ${lastBoats(state)}${won?'':`<p class="rt-defeat-cause">${esc(defeatCause(world))}</p><details class="rt-retry-help" open><summary>Advice for retrying</summary><p class="rt-defeat-help">${esc(debrief.advice)}</p><button type="button" data-close-disclosure>Close advice</button></details>`}
     ${debriefMarkup(debrief)}
     ${search?`<details class="rt-result-loot"><summary>Collect spoils · ${bodies.length} ${bodies.length===1?'body':'bodies'}</summary>${search}</details>`:''}
     <details class="rt-result-details"><summary>Battle details &amp; rewards</summary>

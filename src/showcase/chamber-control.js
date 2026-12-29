@@ -1,3 +1,4 @@
+import {pivotalDelegates} from '../ui/hearing-views.js';
 import * as Chamber from '../core/chamber.js';
 import {getActions,agreementOptions} from '../core/game.js';
 import {MAGISTRATE,discessio,placeChamberWorld,pointTile,syncChamberWorld,tilePoint,walkRoute} from '../core/realtime/chamber-world.js';
@@ -317,9 +318,9 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
   // ——— The presiding magistrate and the Motion panel: the documents, the policy debate and the precedents. ———
   function documentsHtml(docs,{present=true}={}){
     if(!docs.length)return '';
-    return `<section class="rt-talk-docs"><h4>Documents for this hearing</h4><p class="rt-talk-note">Inspecting is free. Presenting spends your soldier’s speech, once a hearing; `+
+    return `<section class="rt-talk-docs"><h4>Documents for this hearing</h4><p class="rt-talk-note">${esc(Chamber.hearingBrief(state()))}</p><p class="rt-talk-note">Inspecting is free. Presenting spends your soldier’s speech, once a hearing; `+
       `drag a document onto the tribunal to present it.</p><ul>${docs.map(d=>`<li draggable="${d.ok}" data-document="${esc(d.id)}" title="${esc(d.description)}">`+
-      `<strong>${esc(d.label)}</strong><small>${esc(Chamber.documentLine(d))}</small><span class="rt-talk-doc-actions">`+
+      `<strong>${esc(d.label)}</strong><small>${esc(d.description)}</small><small>${esc(Chamber.documentLine(d))}</small><span class="rt-talk-doc-actions">`+
       `<button type="button" data-inspect="${esc(d.id)}">Inspect</button>${present?`<button type="button" data-present="${esc(d.id)}" ${d.ok?'':'disabled'}>Present evidence</button>`:''}</span></li>`).join('')}</ul></section>`;
   }
   function renderOffice(focus=false){
@@ -330,6 +331,8 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     let body='';
     if(talking===MAGISTRATE)body=docs.length?documentsHtml(docs):'<p>No documented case in your keeping fits this hearing.</p>';
     else{
+      if(docs.length)body+=`<section><h4>Before the magistrate</h4><p class="rt-talk-note">${esc(Chamber.hearingBrief(s))}</p>
+        <button data-hearing-talk type="button">Take evidence to the magistrate</button></section>`;
       const p=motion?.policy,t=p?.tabled,row=(attrs,label,detail,ok)=>`<li><button type="button" ${attrs} ${ok?'':'disabled'}><strong>${esc(label)}</strong><small>${esc(detail)}</small></button></li>`;
       if(p)body+=`<section><h4>The motion</h4>${t?`<p><strong>${esc(t.label)}</strong>, ${t.terms==='amended'?'amended terms':'original terms'}: ${esc(t.effect)}</p>`+
         (t.awaiting?`<p class="rt-talk-note">The rival offers an amendment: ${esc(t.amendment)}</p><ul class="rt-talk-speeches">`+
@@ -357,6 +360,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
   }
   function bindOffice(panel){
     panel.querySelector('[data-close]').onclick=()=>{closeTalk();canvas.focus({preventScroll:true});};
+    const hearing=panel.querySelector('[data-hearing-talk]');if(hearing)hearing.onclick=()=>openTalk(MAGISTRATE);
     for(const b of panel.querySelectorAll('[data-present]'))b.onclick=()=>present(b.dataset.present);
     for(const b of panel.querySelectorAll('[data-inspect]'))b.onclick=()=>rules.inspect?.(b.dataset.inspect);
     for(const b of panel.querySelectorAll('[data-policy]'))b.onclick=()=>apply({kind:'speak',command:{kind:'policy',id:b.dataset.policy,terms:b.dataset.terms}});
@@ -391,7 +395,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
   function renderCoalition(){
     const el=dom.coalition,c=Chamber.coalitionView(state());if(!el||!c)return;
     const whip=c.whip,risk=new Set((whip?.atRisk??[]).filter(r=>r.losesVote||r.stanceAfter<r.stanceBefore).map(r=>r.id));
-    const key=JSON.stringify([c.votes,c.committed,c.wavering,c.against,c.promisesLeft,whip?.projectedVotesAfterRivals,whip?.atRisk,whip?.oneSpeechFlips,contest()?.status]);if(key===coalitionKey)return;coalitionKey=key;
+    const key=JSON.stringify([c.votes,c.committed,c.wavering,c.against,c.promisesLeft,whip?.projectedVotesAfterRivals,whip?.atRisk,whip?.oneSpeechFlips,whip?.pivots,whip?.early,contest()?.status]);if(key===coalitionKey)return;coalitionKey=key;
     const v=c.votes,seat=(m,kind)=>`<button type="button" class="rt-seat ${kind}${risk.has(m.id)?' at-risk':''}" data-person="${esc(m.id)}" data-bloc="${esc(m.bloc)}" `+
       `title="${esc(`${m.name} (${m.bloc}), ${signed(m.stance)}: ${kind==='against'?'against':kind}${risk.has(m.id)?'; at risk from the rivals’ next lobbying':''}. Click to talk.`)}">`+
       `<span aria-hidden="true">${esc(m.letter??'')}</span><b>${kind==='against'?'−':'✓'}</b><span class="visually-hidden">${esc(`${m.name}, ${kind}${risk.has(m.id)?', at risk':''}`)}</span></button>`;
@@ -400,7 +404,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     const projection=live()&&Number.isFinite(whip?.projectedVotesAfterRivals)?`<span class="rt-vote-projection${whip.projectedVotesAfterRivals<v.majority?' is-warning':''}">After the rivals’ reply: <strong>${whip.projectedVotesAfterRivals} of ${v.total}</strong> for, if you change nothing.</span>`:'';
     el.innerHTML=`<p class="rt-vote"><strong>${v.for} of ${v.total}</strong> for · ${v.majority} needed · ${v.for>=v.majority?'majority held for now':`${v.majority-v.for} more`} · ${c.promisesLeft} ${c.promisesLeft===1?'promise':'promises'} left ${projection}</p>`+
       `${chamberHemicycleMarkup(c,{selectedId:target,atRiskIds:[...risk]})}`+
-      `<div class="rt-seats">${group('Committed',c.committed,'committed')}${group('Wavering',c.wavering,'wavering')}${group('Against',c.against,'against')}</div>`+
+      `${pivotalDelegates(whip)}<div class="rt-seats">${group('Committed',c.committed,'committed')}${group('Wavering',c.wavering,'wavering')}${group('Against',c.against,'against')}</div>`+
       `<p class="rt-whip"><span class="${atRisk.length?'is-warning':''}">${atRisk.length?`At risk next hour: ${atRisk.map(r=>`${esc(r.name)} ${signed(r.stanceBefore)} → ${signed(r.stanceAfter)}${r.losesVote?' (loses the vote)':''}`).join(', ')}`:'No supporter at risk next hour'}</span>`+
       `<span>${flips.length?`1-speech flips: ${flips.slice(0,3).map(f=>`${esc(f.name)} by ${esc(Chamber.SPEECH_NAMES[f.action]??f.action)}${f.requiresMove?' (walk)':''}`).join(' · ')}`:'No 1-speech flip in reach'}</span></p>`;
     for(const b of el.querySelectorAll('[data-person]')){

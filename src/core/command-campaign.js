@@ -1,3 +1,4 @@
+import {openHearing,hearingCases,stageHearing} from './hearings.js';
 import {MISSION_OPPORTUNITIES} from '../data/mission-operations.js';
 import {fieldApproachCost,approachAssignment,fieldApproachSummary} from './field-approaches.js';
 import {CHAPTERS} from '../data/campaign.js';
@@ -57,7 +58,7 @@ export function initializeCommandCampaign(state){
   const e=state.encounter;e.campaignEdition=34;
   const witness=companionWitness(state);
   e.commandCampaign={plan:e.kind==='battle'&&e.type!=='training'?state.commandCampaign.plan:'balanced',opportunity:null,case:null,escortPace:2,cavalryDenied:false,witness:witness?.id??null};
-  if(e.kind==='contest')return;
+  if(e.kind==='contest'){openHearing(state,e);return;}
   const chapter=definition(state),pair=opportunityPair(state,e.id);
   for(const [i,id]of ['stores','signal'].entries()){const o=e.field?.objects.find(o=>o.id===id);if(o)o.label=pair[i].label;}
   if(e.type==='training')return;
@@ -125,7 +126,7 @@ export function commandBriefing(state){
 function availableEvidence(state,requirement){
   if(requirement==='service')return state.history.filter(h=>h.kind==='battle'&&h.id!=='ch1-training').length>=4;
   if(requirement==='companion')return Boolean(companionWitness(state));
-  if(requirement==='rescue')return state.decisions.ch2==='carry'||state.decisions.ch8==='families'||state.history.some(h=>h.id==='ch8-ferry');
+  if(requirement==='rescue')return state.decisions.ch2==='carry'||state.decisions.ch8==='families'&&!state.ferryLoss||state.history.some(h=>h.id==='ch8-ferry'&&h.result==='won');
   if(requirement==='records')return state.history.some(h=>h.id==='ch3-station');
   if(requirement==='judgment')return Boolean(state.judgment&&state.allocation);
   if(requirement==='provision')return Boolean(state.allocation)||state.commandCampaign.records.some(r=>r.opportunity==='stores');
@@ -133,27 +134,27 @@ function availableEvidence(state,requirement){
 }
 const shift=(stance,delta)=>clamp(stance+((stance<=-3&&delta>0)||(stance>=3&&delta<0)?Math.sign(delta)*Math.max(1,Math.ceil(Math.abs(delta)/2)):delta),-6,6);
 export function previewCase(state,id){
-  const e=state.encounter,c=ISSUE_CASES[e?.id]?.find(c=>c.id===id),hero=e?.units.find(u=>u.id==='hero');
+  const e=state.encounter,c=hearingCases(state).find(c=>c.id===id),hero=e?.units.find(u=>u.id==='hero');
   if(!enabled(state)||state.phase!=='encounter'||!enabled(e)||e.kind!=='contest'||e.status!=='active'||!c||!hero||!alive(hero)||hero.acted)return result(false,'Present a case with an unspent commander speech in an active Contest.');
   if(e.commandCampaign.case)return result(false,'One documented case may be presented in this hearing.');
   if(!availableEvidence(state,c.requirement))return result(false,'This case needs the earlier service, rescue or provincial record named in its description.');
-  const changes=e.units.filter(u=>u.role==='voter').map(u=>({id:u.id,name:u.name,from:u.stance,to:shift(u.stance,u.interest===c.interest?2:u.interest===c.opposition?-1:0)})).filter(c=>c.from!==c.to);
+  const changes=e.units.filter(u=>u.role==='voter').map(u=>({id:u.id,name:u.name,from:u.stance,to:shift(u.stance,(u.interest===c.interest?2:u.interest===c.opposition?-1:0)+(u.id===c.advocate?c.bonus:0))})).filter(c=>c.from!==c.to);
   const votesBefore=e.units.filter(u=>u.role==='voter'&&u.stance>=1).length;
   const votesAfter=e.units.filter(u=>u.role==='voter'&&(changes.find(c=>c.id===u.id)?.to??u.stance)>=1).length;
   return {...result(true,`${c.label}. ${c.description} One speech; ${c.interest} interests +2 stance, ${c.opposition} interests −1 before commitment resistance. ${changes.map(c=>`${c.name} ${c.from} → ${c.to}`).join('; ')}. Net delegate votes ${votesAfter-votesBefore>=0?'+':''}${votesAfter-votesBefore}.`),changes,netVotes:votesAfter-votesBefore};
 }
 export function caseOptions(state){
-  return !enabled(state)?[]:(ISSUE_CASES[state.encounter?.id]??[]).map(c=>({...c,earned:availableEvidence(state,c.requirement),preview:previewCase(state,c.id)}));
+  return !enabled(state)?[]:hearingCases(state).map(c=>({...c,earned:availableEvidence(state,c.requirement),preview:previewCase(state,c.id)}));
 }
 export function presentCase(state,id){
   const preview=previewCase(state,id);if(!preview.ok)return preview;
   const e=state.encounter;for(const u of e.units)delete u.moveOrigin;
   for(const c of preview.changes)e.units.find(u=>u.id===c.id).stance=c.to;
-  e.units.find(u=>u.id==='hero').acted=true;e.commandCampaign.case=id;note(e,preview.message);return preview;
+  e.units.find(u=>u.id==='hero').acted=true;e.commandCampaign.case=id;stageHearing(state,id);note(e,preview.message);return preview;
 }
 export function commitCommandCampaign(state,e){
   if(!enabled(e))return;
-  state.commandCampaign.records.push({id:e.id,chapter:state.chapter,plan:e.commandCampaign.plan,opportunity:e.commandCampaign.opportunity,case:e.commandCampaign.case,witness:e.commandCampaign.witness});
+  state.commandCampaign.records.push({id:e.id,chapter:state.chapter,plan:e.commandCampaign.plan,opportunity:e.commandCampaign.opportunity,case:e.commandCampaign.case,witness:e.commandCampaign.witness,...(e.commandCampaign.hearing?{hearing:1}:{})});
   state.commandCampaign.plan='balanced';
 }
 export function validateCommandCampaign(state,fail){

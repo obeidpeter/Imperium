@@ -962,8 +962,11 @@ in Combat and Fieldcraft, before his training.
 - You earn **training points** for objectives and demonstrated
   capabilities, for errands, for commendations in the After-Action
   Chronicle, and one for each enemy your soldier or a companion strikes
-  down, up to ten in each encounter. Enemies never return, so the most
-  you can earn is fixed.
+  down. In both control modes, leadership and kills share one limit of
+  ten points per encounter. Bring a wounded charge home after using
+  Assist or escort the entire convoy for four. Keep the line intact in
+  a holding action for three. A negotiated settlement or surrender at
+  Rome earns six. Leadership counts first. An encounter pays only once.
 
 - Spend them in the character panel: click the arrow beside an attribute
   to raise it by one. A point costs **4** training points while the
@@ -1173,6 +1176,12 @@ arming cap under the helmet; a cloak over everything.
   averages what its forecast says but no two go alike.
 
 ## Missions
+
+If **The last boats** goes badly, you can still retry the exact checkpoint.
+With a living commander, surviving households and an agreement for passage,
+you may instead leave the cargo and withdraw. The result shows the losses
+before you decide. You earn no rewards. Answer Aelia’s petition at the
+landing and defend the far bank. You can practise the escort separately.
 
 Every new campaign plays six of its battles as missions of their own. A
 campaign begun before these missions keeps the battles it started with.
@@ -1673,6 +1682,12 @@ Breaking a promise costs eight Public Confidence and four Political
 Backing; honouring it without enough supplies costs one Public
 Confidence for each supply missing.
 
+At accession, both ledgers come before you. Your Chapter XII declaration
+sets the default terms. Your **first decree** can pay, renegotiate or
+repudiate one named claim. Renegotiation substitutes imperial service for
+part of the price and costs three Political. Receiving the oath settles
+the rest. An earlier payment or refusal always stands.
+
 ## Reading the chamber
 
 - One row above the floor counts your support and projects the vote
@@ -1704,6 +1719,21 @@ Contest, and each can be enacted once per campaign.
 
 ## Hearings and evidence
 
+After recovering the rolls in Chapter III, sign a receipt for the unpaid
+watch at the clerk’s bench. Your earlier choice still decides whose name
+heads the report. The receipt carries Lucan’s or Sabinus’s mark. At
+Milan, a public deposition preserves his testimony. A private allowance
+closes that option. Rome’s accounts committee can request the minutes,
+reopen a private file or reconstruct missing evidence at a higher cost.
+
+The tribunal can release bread now or save grain for sowing. The
+committee can expose the discrepancy or accept a private settlement.
+Choose a sponsor for your admission. In these three hearings a named
+delegate can call the question early. Complete the required actions and
+hold both that vote and a majority after the rivals’ replies. Check the
+coalition panel for the hour and the two delegates to watch. The final
+legitimacy vote still runs to its full deadline.
+
 In a hearing, the documented cases you hold are **documents in your
 pack** (**I**). Which you have depends on your earlier service, choices
 and surviving witnesses. Inspect a document (right-click it in the pack,
@@ -1720,6 +1750,12 @@ preparations for the next field battle. Each card states its benefit and
 its trade-off; costs are paid in supplies at departure, together with
 the company's supply package. **Battle preparation**, beside the camp
 scene, holds the same choices with their total cost.
+
+The **Departure forecast** shows each cost, stores left, pledges and
+reserves. A second engineering team on a wide field can open the 9G
+causeway. From Chapter V, 55 Army gives you the option to send one
+relief convoy in your career. Check the route changes first. Transferring
+the armed escort below 70 Army loses Titus Valens’s support.
 
 ## Operational preparations
 
@@ -1746,6 +1782,11 @@ next camp starts from the free choices again. **Retry checkpoint**
 restores the complete camp checkpoint and the same departure.
 
 ## Knowing the enemy
+
+When a scout sees archers aiming at the engineers, the arrow shows
+their aim. Open **Mission details** for cover or a feint. The feint
+costs one Command. A free squad draws fire for one round before returning.
+The archers must still see that squad. Smoke can break the sight line.
 
 Enemy plans respond to observed braced lines, weakened or isolated formations, exposed archers and threatened objectives. The intelligence panel explains the selected plan. Strong evidence decides the plan; when the enemy's reasons are mild, it may choose among close alternatives, so the same field can open differently. A plan remains in force long enough to read and counter; hidden troops do not secretly inform this assessment. Protecting an archer already under attack takes priority over a flank march.
 

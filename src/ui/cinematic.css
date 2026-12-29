@@ -68,3 +68,23 @@ html[data-hidden="true"] .cinematic-mural>img,html[data-hidden="true"] .cinemati
 .cinematic-promotion .demo-store:hover,.cinematic-promotion .demo-store:focus-visible{background:#7d3530}
 .demo-coming{margin:0;font-style:italic}
 @media(max-width:560px){.demo-end-actions{flex-direction:column;align-items:stretch}.cinematic-promotion .demo-store{justify-content:center}}
+
+.appointment-choice,.pay-receipt{position:relative;margin-block:1.1rem;padding:clamp(.85rem,2vw,1.65rem);line-height:1.5;overflow-wrap:anywhere;text-align:left}
+.cinematic-promotion :is(.appointment-choice,.pay-receipt){margin-inline:clamp(.6rem,4vw,4rem);z-index:2}
+.appointment-choice{background:#222c29;border:1px solid #8b7650;color:#fff4d2}
+.appointment-choice>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.9rem}
+.appointment-choice article{display:flex;flex-direction:column;gap:.6rem;background:#121d19;padding:1rem}
+.appointment-choice article q{font:italic calc(1.12rem * var(--text-scale,1)) / 1.35 Georgia,serif;color:#f6deab}
+.appointment-choice article button{min-height:2.8rem;margin-top:auto;white-space:normal}
+.pay-receipt{background:repeating-linear-gradient(0deg,#3d261009 0 1px,transparent 1px 6px),#f3e5c5;border:1px solid #82663c;border-left:5px solid #7d2930;color:#352714}
+.pay-receipt img{display:block;margin-left:auto}
+.pay-receipt p,.cinematic-promotion .pay-receipt p{color:#352714!important;margin:.6rem 0}
+.pivotal-delegates{font-size:calc(.85rem * var(--text-scale,1));margin:.35rem 0;line-height:1.45}
+.departure-map{border:1px solid #8a7449;border-radius:.4rem;padding:.8rem;margin-bottom:.9rem;overflow-wrap:anywhere}
+.departure-map .departure-balance{display:flex;align-items:flex-start;flex-wrap:wrap;gap:.85rem}
+.departure-balance figure{flex:1 1 8rem;margin:0;max-width:13rem}
+.departure-balance svg{display:block;width:100%;background:#655944;box-shadow:0 0 0 2px #856836}
+.departure-balance figcaption{font-size:calc(.83rem * var(--text-scale,1));line-height:1.4;margin-top:.55rem}
+.departure-balance>div{flex:2 1 12rem}
+.departure-map p{margin:.42rem 0;line-height:1.45}
+.departure-map summary,#chapter-note summary{cursor:pointer;line-height:1.4;padding-block:.6rem}

@@ -1,3 +1,4 @@
+import {observedVolley} from './scout-report.js';
 import {COMMAND,FORMATION_ORDER,HORSE_ORDERS,ORDERS} from '../../data/realtime-squads.js';
 import {TIME} from '../../data/realtime-rules.js';
 import {actorById,hostile} from './abilities.js';
@@ -86,6 +87,10 @@ export function orderProblem(world,payload){
   if(ids.some(id=>!commandable(world,squadById(world,id))))return 'NO_TARGET';
   const order=payload.order,kind=order?.kind,def=ORDERS[kind];if(!def)return 'NO_TARGET';
   if(def.formation){if(ids.length>FORMATION_ORDER.maxSquads)return 'SQUADS_TOO_FAR_APART';if(formationGroup(world,ids).left.length)return 'SQUADS_TOO_FAR_APART';}
+  if(kind==='decoy'){
+    const counter=observedVolley(world)?.feint?.payload;
+    if(!counter||ids.length!==1||ids[0]!==counter.squads[0]||order.targetId!==counter.order.targetId)return 'NO_TARGET';
+  }
   if(kind==='advance'&&!(Number.isFinite(order.x)&&Number.isFinite(order.z)))return 'NO_TARGET';
   // The horse's orders (release 7): cavalry only; a feigned retreat may name where it rides.
   if(def.horse&&ids.some(id=>!HORSE_ORDERS.roles.includes(squadById(world,id).role)))return 'NOT_HORSE';

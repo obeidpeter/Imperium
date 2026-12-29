@@ -20,6 +20,7 @@ export function commandPauseMarkup(intel,{paused=false}={}){
   const bits=[];
   if(paused)bits.push('<strong class="rt-cmd-badge">COMMAND PAUSE</strong>');
   if(danger)bits.push(`<span class="rt-cmd-warn">⚠ ${esc(danger.name)} · ${esc(danger.target)} · ${countdown(danger)} — brace or step clear</span>`);
+  if(intel.volley)bits.push(`<span class="rt-cmd-warn">↗ ${esc(intel.volley.message)} See Mission details for cover or a feint.</span>`);
   if(smoke)bits.push(`<span class="rt-cmd-smoke">Signal smoke · ${countdown(smoke)}</span>`);
   if(intel.riposteReady)bits.push('<span class="rt-cmd-riposte">⚔ Counter-riposte ready (+6 Attack, +2 dmg)</span>');
   if(paused&&intel.doctrine)bits.push(`<span class="rt-cmd-doc">Doctrine: ${esc(intel.doctrine)}</span>`);

@@ -1,3 +1,5 @@
+import {battleTraining} from '../core/leadership.js';
+import {lastBoats} from './withdrawal-view.js';
 import {controlKeys} from './control-preferences.js';
 import {commandIntelligence} from './command-edition-views.js';
 import {expandedPanel} from './expanded-views.js';
@@ -65,7 +67,7 @@ function instruction(state, action, target, actor, confirmMoves = false, keyBind
   return e.kind === 'contest' ? `Select a delegate to consider an appeal, or ${confirmMoves ? 'select open ground to preview your speaker’s walk' : 'select open ground to walk your speaker there'}.` : `${Ground}, or select a comrade or an opponent. Review any other order before you commit.`;
 }
 
-function outcome(e, archiveReplay = null) {
+function outcome(e, archiveReplay = null,state=null) {
   if (e.status === 'active') return '';
   const won = e.status === 'won';
   if (archiveReplay) {
@@ -80,7 +82,7 @@ function outcome(e, archiveReplay = null) {
   return `<section class="result command-result ${won ? 'result-won' : 'result-lost'}" role="status">
     <span class="eyebrow">${won ? 'OBJECTIVE ACHIEVED' : 'A CHANCE TO REGROUP'}</span>
     <h2>${won ? (e.kind === 'contest' ? 'The motion carries.' : 'The day is yours.') : (e.kind === 'contest' ? 'The motion is defeated.' : 'The field is lost.')}</h2>
-    <p>${esc(e.log?.at(-1) || '')}</p>${resultRecord(e)}${won ? '' : defeatPage(e)}
+    <p>${esc(e.log?.at(-1) || '')}</p>${resultRecord(e)}${won&&battleTraining(e).leadership?'<p>'+esc(battleTraining(e).reason)+' · '+battleTraining(e).leadership+' leadership TP</p>':''}${won ? '' : defeatPage(e)+lastBoats(state)}
     ${won ? '<button class="primary" data-cmd="commit">Record the result →</button>' : '<button class="primary" data-cmd="retry">Retry the complete checkpoint</button>'}
     ${!won && e.kind === 'contest' && !e.fallback ? '<p>A patron can fund another vote: two supplies now, a five-supply debt at accession. The vote must still be won.</p><button data-cmd="fallback">Accept backing and re-run the vote</button>' : ''}
   </section>`;
@@ -226,7 +228,7 @@ export function encounterView(context) {
           ${previewCard(preview, action, e, combatModifiers(state, command))}
           <div class="command-commit"><button id="confirm-action" class="primary" data-cmd="confirm" ${!preview?.ok || !active ? 'disabled' : ''}>Confirm ${esc(actionNames[action] || 'order')} <span aria-hidden="true">↵</span></button>${undo.available ? `<button id="undo-move" class="command-undo" data-cmd="undo-move" aria-keyshortcuts="${key.undo}" title="${esc(undo.reason)} (key ${key.undo})">↶ Undo move (${location(undo.origin)})</button>` : ''}<button id="end-turn" data-cmd="end-turn" title="${esc(turnSummary.message)}" ${!active ? 'disabled' : ''}>End turn <span aria-hidden="true">→</span></button>${action ? '<button class="command-cancel" data-cmd="cancel-action" aria-label="Cancel selected action">Cancel</button>' : ''}</div>
           <p id="action-feedback" class="action-feedback" role="status" ${feedback ? '' : 'hidden'}>${esc(feedback)}</p>
-        </div>${outcome(e, state.archiveReplay)}
+        </div>${outcome(e, state.archiveReplay,state)}
       </section>
     </section>
     <section class="command-records" aria-label="Encounter reference and accessible controls">

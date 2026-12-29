@@ -1648,7 +1648,12 @@ case 'end-turn':await change(()=>Game.endTurn(state),{tone:'turn',turn:true,comm
 case 'retry':if(state?.encounter?.status==='lost')await change(()=>Game.retry(state),{reset:true,tone:'click'});else showRetry();break;
 case 'retry-confirm':modal.close();await change(()=>Game.retry(state),{reset:true});break;
 case 'commit':await change(()=>Game.commitEncounter(state),{reset:true,tone:'promotion'});break;
+case 'first-decree':await change(()=>Game.firstDecree(state,id,b.dataset.terms),{tone:'promotion'});break;
+case 'seal-roll':await change(()=>Game.sealPayRoll(state,id),{tone:'promotion'});break;
 case 'advance':await change(()=>Game.advanceChapter(state,{lastChapter:demoLastChapter()}),{reset:true,tone:'promotion'});break;
+case 'send-relief':await change(()=>Game.sendRelief(state,id),{tone:'agreement'});break;
+case 'withdraw-escort':await change(()=>Game.withdrawEscort(state),{reset:true});break;
+case 'ferry-answer':await change(()=>Game.answerFerryPetition(state,id),{reset:true});break;
 case 'fallback':await change(()=>Game.acceptFallback(state),{reset:true});break;
 case 'replay':if(Game.replayLastEncounter)await change(()=>Game.replayLastEncounter(state),{reset:true});else toast('Use the encounter checkpoint save to '+
   'return and demonstrate the missing capability.');break;
@@ -1718,8 +1723,9 @@ case 'confirm-import':if(pendingImport){
 }break;
 case 'share':await showShare();break;
 case 'download-card':document.querySelector('#reign-card').toBlob(blob=>download(blob,'imperium-reign.png'));break;
+case 'practice-escort':
 case 'archive-replay':{
-  const source=archivePrimaryState||state,res=Game.createArchiveReplay(source,id,practiceOptions(source,id));
+  const source=archivePrimaryState||state,res=cmd==='practice-escort'?Game.practiceEscort(source):Game.createArchiveReplay(source,id,practiceOptions(source,id));
   if(res.ok){
     archivePrimaryState??=state;state=res.state;screen='game';selected='hero';action=null;target=null;orderDestination=null;focusTile=null;modal.close();
     render();toast(res.message);

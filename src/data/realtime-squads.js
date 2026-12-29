@@ -69,6 +69,7 @@ export const COMMAND=freeze({capacity:freeze({4:1,5:3,6:4,7:5,8:5,9:6,10:6,11:6,
 export const ORDERS=freeze({
   advance:freeze({id:'advance',name:'Advance',cost:1,summary:'March to the place, keeping the formation.'}),
   attack:freeze({id:'attack',name:'Attack',cost:1,summary:'Engage that enemy group.'}),
+  decoy:freeze({id:'decoy',name:'Draw the volley',cost:1,summary:'Show the squad to observed archers for one round. It risks the volley, then returns.'}),
   hold:freeze({id:'hold',name:'Hold',cost:1,card:1,summary:'Stand fast; a whole round held braces the squad.'}),
   restore:freeze({id:'restore',name:'Restore morale',cost:1,card:2,summary:'The leader steadies his men: 10 morale, one point of suppression lifted.'}),
   withdraw:freeze({id:'withdraw',name:'Withdraw and brace',cost:1,card:3,summary:'Fall back toward you and brace.'}),

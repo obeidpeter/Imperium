@@ -1,3 +1,4 @@
+import {observedVolley} from '../core/realtime/scout-report.js';
 import {menuOwnsPad,wakeMenuPad} from '../ui/controller-navigation.js';
 import {fieldLabelSpace} from './field-label-space.js';
 import {fieldRoster} from '../ui/field-roster.js';
@@ -492,6 +493,13 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       const detail=intel.doctrine??'';
       write(dom.fieldIntelligence,detail);dom.fieldIntelligence.hidden=!detail;
     }
+    if(dom.volleyReport){
+      const v=intel?.volley;dom.volleyReport.hidden=!v;
+      if(v){
+        write(dom.volleyMessage,v.message);write(dom.volleyCover,v.coverText);write(dom.volleyFeint,v.feintText);
+        dom.volleyFeint.disabled=!v.feint||!world.command.left;
+      }
+    }
     if(dom.commandPauseBanner){
       const html=world.peaceful||ended?'':commandPauseMarkup(intel,{paused});
       if(dom.commandPauseBanner.innerHTML!==html)dom.commandPauseBanner.innerHTML=html;
@@ -924,6 +932,18 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     click(dom.swordsButton,()=>act('combat_toggle'));click(dom.walkButton,()=>act('walk_toggle'));
     click(dom.forceButton,()=>{force=!force;say(force?'Force: the next tap or click attacks whatever is there.':'Force cancelled.');});
     click(dom.rangesButton,()=>act('show_ranges'));
+    if(dom.volleyReport){
+      const answer=kind=>{
+        const report=observedVolley(world),command=report?.[kind];
+        if(!command){say('The archers have changed position. Check the scout report again.',{warning:true});return;}
+        if(!clock.paused||stepping(clock))togglePause();
+        if(issue(command).ok){
+          say((kind==='cover'?report.coverText:report.feintText)+' queued. Resume when ready.',{announce:true});
+          saveResume('orders');squads?.update(true);
+        }
+      };
+      dom.volleyCover.onclick=()=>answer('cover');dom.volleyFeint.onclick=()=>answer('feint');
+    }
     if(dom.planButton){
       dom.planButton.onclick=()=>{
         if(!squads?.active)return;

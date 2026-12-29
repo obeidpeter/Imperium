@@ -30,9 +30,11 @@ function camp(id){
 }
 // The meters each standoff route needs (game.js finaleForecast). A route this chronicle has not opened is opened by raising them: injected.
 const ROUTE_METERS={defection:{army:55},settlement:{political:50},surrender:{public:60,political:40}};
-function finale(route){
+function finale(route,{fullCompany=false}={}){
   const state=camp('ch12-confrontation'),open=G.finaleForecast(state).routes.some(r=>r.id===route);
   if(!open)for(const [k,v]of Object.entries(ROUTE_METERS[route]??{}))state.meters[k]=Math.max(state.meters[k],v);
+  // A full side is a boundary condition, no longer a given after a hearing.
+  if(fullCompany)state.meters.army=100;
   assert.equal(G.chooseRoute(state,route).ok,true,route);assert.equal(G.startEncounter(state,{controls:'realtime'}).ok,true,route);assert.equal(G.isRealtime(state),true);
   return {state,open};
 }
@@ -73,8 +75,9 @@ test('every finale route plays in real time and is recorded as 0.38 records it',
   assert.equal(played.length,5);
 });
 
-test('the oath (defection; placements and morale injected): a Rally within three tiles costs the lowest-morale band in reach 40 morale, and at 25 it pledges itself',()=>{
-  const {state}=finale('defection'),world=advance(G.realtimeWorld(state)),m=world.mission,hero=actorById(world,world.heroId);
+test('the oath (defection, full company, placements and morale injected): a Rally within three tiles costs the lowest-morale band in reach 40 morale, and at 25 it pledges itself',()=>{
+  const {state}=finale('defection',{fullCompany:true}),world=advance(G.realtimeWorld(state)),m=world.mission,hero=actorById(world,world.heroId);
+  assert.equal(world.squads.filter(q=>q.side!=='enemy').length,7);
   const [, target,...others]=world.squads.filter(q=>q.side==='enemy');target.morale=60;for(const q of others)q.morale=70;
   const c=squadCentre(world,target);place(hero,{x:c.x-4,z:c.z});
   // The Rally button's forecast (release 12) names the band that hears it, and reading it changes nothing.

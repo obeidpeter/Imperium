@@ -50,15 +50,25 @@ test('the accession ledger accounts for every ordinary promise and named agreeme
 });
 test('a lean legal career can pay successive claims against the running balance and still reach Augustus',()=>{
   const choices={ch2:'leave',ch3:'share',ch4:'hold',ch5:'countermine',ch6:'obey',ch7:'join',ch8:'soldiers',ch9:'severity',ch10:'settlers',ch11:'patron'};
+  let pair;
   const r=runCommandCampaign({featureEdition:35,missions:true,seed:275,
     beforeCamp(s){
+      const due=G.coalition(s).agreements.filter(a=>a.dueNow);
+      if(due.length>1)pair=due.map(a=>a.id);
       const k=G.getChapter(s).decision.id;
       if(!s.decisions[k]&&choices[k])assert.ok(G.choose(s,choices[k]).ok);
     },
     onCheckpoint(s){
-      if(G.operationalPlan(s).enabled)assert.ok(G.chooseOperationalPlan(s,'balanced').ok);
+      // The decree now defers ordinary obligations to accession. Use the
+      // field reserve to leave enough for either demand, but not both.
+      const plan=G.operationalPlan(s);
+      if(plan.enabled){
+        const reserve=s.chapter!==8&&plan.options.find(p=>p.id==='reserve'&&p.available);
+        assert.ok(G.chooseOperationalPlan(s,reserve?'reserve':'balanced').ok);
+      }
       if(s.chapter===12)assert.equal(campfireCheckIn(s).lines[0].speaker,'Veteran instructor');
     }});
   assert.equal(r.state.rank,'Augustus');assert.ok(r.state.supplies>=0);
-  assert.ok(r.state.progression.agreements.some(a=>a.status==='broken'));
+  assert.equal(pair?.length,2);
+  assert.deepEqual(pair.map(id=>r.state.progression.agreements.find(a=>a.id===id)?.status),['honoured','broken']);
 });
