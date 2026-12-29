@@ -540,9 +540,32 @@ function createActorRig(unit={},options={},reuseGroup=null){
     if(next!==far){far=next;for(const m of nearMeshes)m.visible=!far;for(const m of farMeshes)m.visible=far;}
     group.userData.actor.detail=far?'overview':'near';
   }
+  // Only background breathing and blinking may run at a lower cadence.
+  // Stagger the work by soldier. A change of stance, gaze or ground and
+  // every transition, close-up or selected figure take effect immediately.
+  let still=null;
+  const offset=(kit.identity%17)/17;
+  function reuseIdle(input){
+    const previous=still;
+    still=null;
+    if(!far||!input.relaxIdle||mounted||input.motion!=='idle'||transition||pivot||input.resetPose||
+       input.override||input.phase!==undefined||!(input.dt>0)||!Number.isFinite(input.time))return false;
+    const {x,y,z}=group.position;
+    const frame=input.reducedMotion?0:Math.floor(input.time*20+offset);
+    if(previous&&previous.frame===frame&&previous.x===x&&previous.y===y&&previous.z===z){
+      const p=previous.input;
+      if(p.direction===input.direction&&p.braced===input.braced&&p.defended===input.defended&&
+         p.health===input.health&&p.morale===input.morale&&p.reducedMotion===input.reducedMotion&&
+         p.gazePitch===input.gazePitch&&p.gazeYaw===input.gazeYaw&&p.groundHeight===input.groundHeight){
+        still=previous;return true;
+      }
+    }
+    still={input,x,y,z,frame};return false;
+  }
   function update(input={}){
     if(disposed)return;
     detailLevel(input);
+    if(reuseIdle(input))return;
     if(input.resetPose){planting.reset();lastPose=null;lastMotion=null;transition=null;previousYaw=null;pivot=null;lastHorsePose=null;horseTransition=null;lastHorseMotion=null;horseSpeed=horseGait=horseCycle=horseDistance=null;}
     if(!(Number.isFinite(input.dt)&&input.dt>0)){transition=null;pivot=null;horseTransition=null;}
     const mapped=civic&&['withdrawn','dead'].includes(input.motion)?{...input,motion:'yield',health:1}:civic&&['attack','strike','throw'].includes(input.motion)?{...input,motion:'speak'}:input;

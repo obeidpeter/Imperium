@@ -195,6 +195,42 @@ jobs:
           path: tests/visual-results/immersive-interface/
           retention-days: 14
 
+  career:
+    name: save safety, accessible play and campaign parity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: mkdir -p tests/visual-results
+      - run: npm run check:practice
+      - run: npm run check:scores -- --report tests/visual-results/scores.json
+      - run: npm run check:missions -- --report tests/visual-results/missions.json
+      - run: npm run benchmark:active -- --report tests/visual-results/active.json
+      - run: npm run smoke:slots
+      - run: npm run smoke:light
+      - run: npm run smoke:update
+      - run: npm run smoke:access
+      - run: npm run smoke:march
+      - run: npm run smoke:labels
+      - run: npm run smoke:practice
+      - run: npm run smoke:campaign
+      - run: npm run playtest:kit
+      - run: npm run smoke:playtest
+      - name: Exercise legal starts, active orders and repeated scene transitions
+        run: npm run smoke:measure
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: career-checks
+          path: tests/visual-results/
+          retention-days: 14
+
   siege:
     name: 3D siege and rain (Chromium)
     runs-on: ubuntu-24.04
@@ -320,6 +356,7 @@ jobs:
   # Linux and in the runner's session on Windows. Its packages install in desktop/ only; the web project stays
   # dependency-free.
   desktop:
+    needs: demo
     name: desktop app ${{ matrix.os == 'windows-latest' && 'Windows' || 'Linux' }} (Electron)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -334,10 +371,16 @@ jobs:
           node-version: 22
       - run: npm install --no-save --no-package-lock playwright@1.56.1
       - run: npm run build:desktop
+      - name: Import the same web demo save on both operating systems
+        uses: actions/download-artifact@v6
+        with:
+          name: demo-smoke
+          path: tests/visual-results/demo/
       - run: npm ci
         working-directory: desktop
       - run: npm run package:${{ matrix.os == 'windows-latest' && 'win' || 'linux' }}
         working-directory: desktop
+      - run: npm run check:package
       # Chromium's sandbox on Linux: the runner's Ubuntu restricts the user namespaces it would use, so it needs its
       # setuid helper root-owned with mode 4755, as an installed Linux package sets it. The sandbox stays on.
       - if: matrix.os != 'windows-latest'
@@ -355,9 +398,11 @@ jobs:
             xvfb-run -a bash scripts/desktop-smoke-linux.sh
           else
             npm run smoke:desktop
+            npm run smoke:handover
           fi
         env:
           DESKTOP_APP: packaged
+          HANDOVER_FROM_JOB: demo
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -366,6 +411,7 @@ jobs:
             tests/visual-results/desktop/report.json
             tests/visual-results/desktop/relaunch.png
             tests/visual-results/desktop-openbox.log
+            tests/visual-results/handover/
           retention-days: 14
       # The Windows app folder, to try on a PC, from main's runs only (it is about 130 MB compressed). It is unsigned,
       # so Windows may warn before opening it.

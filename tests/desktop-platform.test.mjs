@@ -74,6 +74,13 @@ test('the desktop app carries the game’s version and packages the desktop buil
   assert.equal(desktop.productName,'Imperium');assert.equal(desktop.private,true);
   assert.deepEqual(desktop.build.extraResources.map(r=>[r.from,r.to]),[['../dist-desktop','game']],'The game is served from resources/game');
   assert.equal(desktop.build.publish,null,'Steam updates the app: no updater feed');
+  // A platform list with only excludes causes electron-builder to fall
+  // back to **/* for the app, even when the global list names the shell.
+  const shell=list=>list.filter(name=>!name.startsWith('!')).sort();
+  for(const platform of ['win','linux']){
+    assert.deepEqual(shell(desktop.build[platform].files),shell(desktop.build.files));
+    assert.ok(desktop.build[platform].files.includes('!steam/**'));
+  }
   for(const file of desktop.build.files.filter(f=>f!=='package.json'&&!f.startsWith('!')))assert.ok(existsSync(new URL(`../desktop/${file}`,import.meta.url)),`${file} exists`);
   assert.deepEqual(Object.keys(desktop.dependencies??{}),['steamworks.js'],'Steam’s binding is the app’s one runtime dependency');assert.equal(desktop.steamAppId,null,'No App ID until the owner has one');
   assert.equal(root.scripts['build:desktop'],'node scripts/build.mjs --target desktop');assert.equal(root.scripts['smoke:desktop'],'node scripts/desktop-smoke.mjs');

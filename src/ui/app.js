@@ -1,3 +1,10 @@
+import {createPlayRecorder} from './live-performance.js';
+import {playReportView} from './play-report.js';
+import {createScreenNavigation} from './screen-navigation.js';
+import {beforeOrder,startFieldTape} from '../core/turning-points.js';
+import {challengeForm,showBest} from './practice-view.js';
+import {practiceLibrary} from './practice-library.js';
+import {lightPack,packView,chooseView,ensureView} from './light-pack.js';
 import {bindControllerNavigation} from './controller-navigation.js';
 import {knownServices} from './march-review.js';
 import {bindKitInspection} from './kit-inspection.js';
@@ -16,7 +23,7 @@ import {hoverText,cursorAnnouncement,pointAnnouncement,walkMessage} from './boar
 import {casePreview} from './command-edition-views.js';
 import {CONTROL_DEFAULTS,controlAction,remapControl,holdDelay,controlKeys} from './control-preferences.js';
 import {createTurnReplay,turnReplaySteps} from './turn-replay.js';
-import {createSessionGate,commitReplacement} from './session-gate.js';
+import {createSaveCoordinator} from './save-coordinator.js';
 import {setPaused} from '../core/realtime/clock.js';
 import {createSessionControls} from './session-controls.js';
 import {watchEditionUpdates} from './offline-updates.js';
@@ -63,7 +70,8 @@ import {previewBadge,previewBadges} from '../showcase/stage-readout.js';
 import {runPerformanceCheck,createCheckBand} from './performance-check.js';
 import {helpSearchResults} from './guide-help-view.js';
 import {GUIDE_HELP} from '../data/guide-help.js';
-import {startSkirmish,retainField} from './skirmish-session.js';
+import {retainField} from './skirmish-session.js';
+import {createSessionOwner} from './session-owner.js';
 import {DEFAULT_SKIRMISH_CONFIG,skirmishBanner,skirmishSetupView} from './skirmish-view.js';
 import {campfireCheckIn} from '../data/campfire-scenes.js';
 import {speakLine} from './regional-audio.js';
@@ -98,21 +106,31 @@ const errandTracker=createErrandTracker({load:()=>JSON.parse(localStorage.getIte
 let state=null,screen='title',skirmish=null,skirmishConfig={...DEFAULT_SKIRMISH_CONFIG},selected='hero',action=null,target=null,focusTile=null,formation='shield-wall',orderAction='advance',orderDestination=null,
   offline=false,saving=false,lastSaved='',toastTimer,floatingNote=null,saveProblem='',saveConflict=false,pendingImport=null,shareFile=null,feedback='',offlineProgress='',
   pendingMotion=null,pendingReplay=null,pendingRecovery=null,pendingNew=null,pendingNewMode=null;
+const library=practiceLibrary();
 const sessionControls=createSessionControls(document);
-const sessionGate=createSessionGate({onBusyChange:syncSessionControls});
+const saves=createSaveCoordinator({saveLocal,onBusyChange:syncSessionControls,report:reportAchievements,publish:useRestoredState,
+  update:next=>{({saving,lastSaved,saveProblem,saveConflict,memoryOnly}=next);},
+  validate:candidate=>{if(pastDemo(candidate,demo))throw Object.assign(new Error(pastDemoMessage(candidate,demo)),{code:'PAST_DEMO'});},
+  show:(busy,when)=>{
+    const label=document.querySelector('.save-status');if(!label)return;
+    if(busy)label.textContent='Saving…';
+    else if(label.textContent==='Saving…')label.textContent=when?(label.classList.contains('game-status')?'Chronicle saved':'Saved'):'';
+  }});
+const sessionGate=saves.gate;
 // Camp decisions and preparations share the save transaction with departure.
 // Wait through setup too: its first visit save can begin during pointer dispatch.
 function syncSessionControls(busy=sessionGate.busy){
   const waiting=busy||(campMode()&&(field?.kind!=='camp'||!field.runtime||!field.element.isConnected));
   sessionControls.sync(waiting);
 }
-let memoryOnly=false,archivePrimaryState=null;
+let memoryOnly=false;
+const sessions=createSessionOwner(next=>{({state,screen,skirmish}=next);});
 let cancelMotion=null,currentAnimation=null,currentChapterOffline=false,artProgress='',offlineWorker=null,fullDownloadRequested=false,loadedArtChapter=0,
   artRequest=0,cachedChapterRequest=0;
 let cancelAmbient=null,ambientTime=null;
-let renderedLocation='',pendingScroll=false,resultFocusKey='';
+const navigation=createScreenNavigation({app,document,window});
 let cleanupSiteMedia=()=>{};
-let hoverTile=null,showGrid=false,failed3D=false,preservedUnreadable=0,lastPersisted='';
+let hoverTile=null,showGrid=false,failed3D=false,preservedUnreadable=0;
 // The unreadable record the player downloaded in this session: offered for discard in Settings → Saves.
 let downloadedUnreadable=null;
 // A battle that stayed slow at its lowest resolution builds the next one a tier
@@ -124,11 +142,11 @@ const battleStage=createBattleStageController({onError:message=>{failed3D=true;r
 const ceremony=createCeremonyController({onError:()=>{}});
 // Story paintings drift in 2.5D over their still image; any failure keeps the still image.
 const scenePainting=createScenePainting({load:src=>loadArt(src)});
-const activeSession=()=>screen==='skirmish'?skirmish:state;
+const activeSession=sessions.active;
 function uses3D(){return screen!=='title'&&chapterHas3D(activeSession())&&settings.battleView!=='2d'&&!failed3D;}
 // The chapter's 2D art is drawn by the 2D view (chosen, or after a 3D failure) and by painted 3D figures.
 const flatView=()=>settings.battleView==='2d'||failed3D;
-const offlineView=()=>flatView()?'2d':settings.figureStyle==='painted'?'painted':'3d';
+const offlineView=()=>packView(settings,failed3D);
 // An older worker may still control the page until the next reload.
 const chapterRequest=chapter=>({chapter,view:offlineView(),flat:offlineView()!=='3d'});
 function boardHover(point){
@@ -141,6 +159,7 @@ function reach(){return walkableReach(state,{selected,action});}
 let settings=loadSettings(storedSettings(),
   {reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,saveData:navigator.connection?.saveData,deviceMemory:navigator.deviceMemory,
     phone:phoneLike()});
+if(inDesktopApp())settings.lightPack=false;
 // The player's real-time keys: one map, changed in place, shared by the field, its hints and the page's own keys.
 const keymap=keymapFrom(settings.realtimeKeys);
 const soundscape=campaignSoundscape();soundscape.configure(settings);
@@ -148,17 +167,21 @@ function storedSettings(){try{return localStorage.getItem(SETTINGS_KEY);}catch{r
 function saveSettings(){try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));}catch{}}
 // The development menu: always in the source tree (npm run dev), and in a build with ?dev in the address.
 const devMenu=CONFIG.development!==false||/[?&]dev(?:[=&]|$)/.test(globalThis.location?.search??'');
+const playMetrics=createPlayRecorder({build:{version:CONFIG.version,revision:CONFIG.revision??'source',platform:CONFIG.platform,edition:CONFIG.edition??'full'}});
 const graphics=createGraphicsQuality({mode:settings.quality,chosen:settings.qualityChoice,
   // A Settings choice rebuilds the world at once, while the Menu pauses play.
   // Automatic changes adjust only what follows at once (frame rate, resolution,
   // shadows); the next encounter is built at the new tier.
   onChange:({mode,reason})=>{
+    playMetrics.quality(settings.quality,mode,reason);
+    field?.flat?.applyQuality(mode);
     battleStage.quality(mode,{world:reason==='player'});mountPainting();settings.quality=mode;settings.qualityChoice=graphics.chosen;saveSettings();document.documentElement.dataset.quality=mode;
     const control=document.querySelector('#graphics-quality');if(control)control.value=mode;
     if(reason==='measured-cost')announce(`Graphics `+
   `changed to ${mode} after repeated slow rendering; scenery detail follows from the next encounter. You can choose a different quality in Settings.`);
     else if(reason==='measured-headroom')announce(`Graphics returned to ${mode}: rendering has kept up.`);
   }});
+let qualityLock=settings.adaptiveQuality?null:graphics.suspendAdaptation();
 // The web demo's edition (platform.js; the Steam plan, S2), or null in the full game: its last chapter and the store page.
 const demo=demoEdition(),allChapters=allChaptersLabel(demo);
 // In the demo, a chronicle past its last chapter found on this device is held, never played: it stays as it is, and the
@@ -216,7 +239,7 @@ function battle(){
   if(Game.isRealtime(state))return realtimeEncounterView({state,saving,lastSaved,saveProblem,saveConflict,keymap,walking:walkingNow()});
   if(chamberMode())return chamberEncounterView({state,saving,lastSaved,saveProblem,saveConflict,known:chamberKnown()});
   selected=selectedUnit().id;if(action&&!Game.getActions(state,selected).includes(action)){action=null;target=null;orderDestination=null;}
-  const view=encounterView({view3D:uses3D(),can3D:chapterHas3D(state),fastMotion:Boolean(settings.fastMotion),confirmMoves:Boolean(settings.confirmMoves),
+  const view=encounterView({light:lightPack(settings),view3D:uses3D(),can3D:chapterHas3D(state),fastMotion:Boolean(settings.fastMotion),confirmMoves:Boolean(settings.confirmMoves),
     keyBindings:settings.keyBindings,coach:settings.coach,guide:settings.guide,state,selected,action,target,focusTile,showGrid,formation,orderAction,
     orderDestination,feedback,header,footer,requirements,saving,lastSaved,saveProblem,saveConflict,artProgress,offlineProgress});
   // A battle begun on the 0.38 board, in a chapter that now plays in real time (a chronicle from before 0.40): it can restart from its checkpoint.
@@ -232,7 +255,7 @@ const replay=createTurnReplay({
 });
 const renderHold=createRenderHold(()=>render());
 const renderScheduler=createRenderScheduler(requestAnimationFrame,({activeId})=>{
-  if(pendingScroll){window.scrollTo({top:0,behavior:'instant'});pendingScroll=false;}paint();bindBoard();
+  navigation.scroll();paint();bindBoard();
   const canvas=document.querySelector('#battle-board'),encounter=state?.encounter;
   const motionQueued=Boolean(pendingMotion);
   if(canvas&&encounter&&!uses3D())loadTacticalArt(encounter).then(()=>{
@@ -251,13 +274,7 @@ const renderScheduler=createRenderScheduler(requestAnimationFrame,({activeId})=>
         }});
   }
   if(pendingReplay){replay.start(pendingReplay,settings.reducedMotion||document.hidden);pendingReplay=null;}
-  const result=document.querySelector('.rt-result h2'),resultKey=result?`${state?.encounter?.id}:${state?.encounter?.status}`:'';
-  if(result&&resultKey!==resultFocusKey){resultFocusKey=resultKey;result.focus({preventScroll:true});
-    // A full-window world (release 12) shows the result over the world: nothing scrolls to it.
-    if(document.documentElement.dataset.world!=='full')result.closest('.rt-result').scrollIntoView({block:'start',behavior:'instant'});}
-  // Focus the page update lost goes back where it was; focus the player has moved since (a frame can pass) stays.
-  else if(activeId&&document.getElementById(activeId)&&(!document.activeElement||document.activeElement===document.body))document.getElementById(activeId).focus({preventScroll:true});
-  if(!result)resultFocusKey='';
+  navigation.focus(activeId,state?.encounter);
 });
 function render(){
   // A running performance check owns the 3D stage; the page catches up after it.
@@ -268,31 +285,17 @@ function render(){
   cleanupSiteMedia();
   stopMotion();
   replay.stop();
-  const viewKey=`${screen}:${screen==='skirmish'?skirmish?.id:''}:${state?.chapter}:${state?.phase}:${state?.encounter?.id||state?.encounterIndex}`;
-  const newView=viewKey!==renderedLocation,openPanels=newView?[]:[...app.querySelectorAll('details[id][open]')].map(node=>node.id);
-  // A new screen (marching out, a loaded chronicle) closes the camp list or the chamber's records (release 12).
-  if(newView){pendingScroll=true;renderedLocation=viewKey;pageOverlay='';}
-  // The vote's result takes the middle of the chamber: the members' list closes for it.
-  if(pageOverlay==='records'&&state?.encounter?.status!=='active')pageOverlay='';
-  document.documentElement.dataset.phase=screen==='title'?'title':session?.phase||'camp';
-  document.documentElement.dataset.kind=session?.encounter?.kind||'';
-  document.documentElement.dataset.stage=session?.phase==='epilogue'||(session?.chapter===12&&session?.phase==='promotion')?'imperial':'service';
+  const route=navigation.prepare({screen,state,session,world:fullWorld(),camp:campMode()});
   document.documentElement.dataset.reduced=settings.reducedMotion;
   document.documentElement.dataset.quality=graphics.mode;
   document.documentElement.dataset.contrast=settings.highContrast?'high':'standard';
   document.documentElement.dataset.hud=settings.compactHud===false?'full':'compact';
-  // Release 12: a real-time battle or chamber fills the window (realtime.css), with what used to follow the world over it.
-  const world=fullWorld();document.documentElement.dataset.world=world?'full':'';if(!world)pageOverlay='';
   document.documentElement.style.setProperty('--text-scale',settings.textScale||1);document.documentElement.dataset.textScale=String(settings.textScale||1);
-  const activeId=document.activeElement?.id;
-  // A new screen starts afresh; within one, the page is updated in place, so the
-  // board keeps its focus and listeners, the 3D view its canvas, and a field what was typed.
-  if(newView)app.replaceChildren();
-  // Remove temporary save locks before reconciling rule-driven disabled states.
+  // Release temporary save locks before reconciling disabled controls.
   sessionControls.release();
-  updatePage(app,screen==='skirmish'&&skirmish?skirmishView():screen==='title'?titleView():state?.phase==='encounter'?battle():state?.phase==='promotion'?promotion():state?.phase==='epilogue'?ending()
-    :campMode()?realtimeCamp():camp());
-  const frame=app.querySelector('main.realtime-frame,main.realtime-camp');if(frame){if(pageOverlay)frame.dataset.overlay=pageOverlay;else delete frame.dataset.overlay;}
+  const views={skirmish:skirmishView,title:titleView,battle,promotion,ending,realtimeCamp,camp};
+  updatePage(app,views[route.name]());
+  navigation.restore(route);
   refreshTrackedErrand();
   syncSessionControls();
   const target=fieldTarget();
@@ -315,10 +318,9 @@ function render(){
   soundscape.update(session,screen,field?.runtime?.world);
   mountCeremony();mountPainting();
   void mountIdentityPreview();
-  for(const id of openPanels){const panel=document.getElementById(id);if(panel)panel.open=true;}
   if(screen==='title')cleanupSiteMedia=setupSiteMedia(app);
   if(screen!=='skirmish')prepareChapterArt();
-  renderScheduler.schedule({activeId});
+  renderScheduler.schedule({activeId:route.activeId});
   askSoldier();
   offerStory();
 }
@@ -359,8 +361,8 @@ function deploySkirmish(seed){
   // and make it available to the normal close/save path while we are away.
   const saved=syncFieldIntoChronicle();
   if(!saved.ok){toast(saved.message,{problem:true});return;}
-  skirmish=startSkirmish(skirmishConfig,{screen,field,previous:skirmish,seed});
-  modal.close();screen='skirmish';render();
+  sessions.deploy(skirmishConfig,field,seed);
+  modal.close();render();
 }
 function skirmishCallbacks(session){
   return {
@@ -425,28 +427,23 @@ const walkingNow=()=>!!walking&&state?.phase==='encounter'&&state.encounter?.id=
 // What the field's HUD says while it is walked: the encounter, with the walk's own objective.
 const fightBase=()=>!walkingNow()?state.encounter:{...state.encounter,objective:state.archiveReplay?'Look over the field, then take the road back.'
   :'Search the fallen and the chests, then take the road to camp.'};
-// Release 12: a real-time battle or chamber fills the window; pageOverlay names a page-drawn section shown over
+// Release 12: a real-time battle or chamber fills the window; navigation.overlay names a page-drawn section shown over
 // the world on request (the chamber's records), which Esc or its button closes.
-let pageOverlay='';
 function fullWorld(){return !!fieldTarget();}
-const OVERLAY_SECTIONS={records:'.chamber-records',services:'#camp-services'};
-function togglePageOverlay(name){
+function togglePageOverlay(name,source=null){
   // Chosen from the Menu: the Menu closes, and the list (or the world) takes the focus here and now.
   if(modal.open){modalFocusPlaced=true;modal.close();}
-  pageOverlay=pageOverlay===name?'':name;render();
-  const shown=pageOverlay?app.querySelector(`main[data-overlay="${pageOverlay}"] ${OVERLAY_SECTIONS[pageOverlay]??''}`):null;
-  for(const b of app.querySelectorAll('[data-cmd="page-overlay"]'))b.setAttribute('aria-expanded',String(b.dataset.id===pageOverlay));
-  const target=shown??field?.element?.querySelector('canvas');if(shown)shown.tabIndex=-1;
-  target?.focus({preventScroll:true});
+  navigation.toggle(name,source);render();
+  navigation.focusOverlay(field?.element?.querySelector('canvas'));
 }
 // Esc from the scene closes a page overlay before it opens the Menu.
-const menuOrClose=()=>{if(pageOverlay){togglePageOverlay(pageOverlay);return;}showNavigation();};
+const menuOrClose=()=>{if(navigation.overlay){togglePageOverlay(navigation.overlay);return;}showNavigation();};
 // What the field plays: a fight's saved world, or (a chamber) the Contest itself, which a retry or a load replaces.
 const fieldSource=()=>screen==='skirmish'?skirmish.world:chamberMode()?state.encounter:state?.encounter?.realtime?.resume??state?.encounter?.realtime?.world??null;
 // A camp walks in real time when its chapter does (and the 3D view is on: 2D parity comes with its own view).
 function campMode(){return !!state&&screen==='game'&&state.phase==='camp'&&!state.archiveReplay&&controlsFor(settings,state.chapter)==='realtime'&&!!campFor(state.chapter);}
 // A Contest is walked as a chamber once its chapter's chamber exists (chamberFor), in practice too.
-function chamberMode(){return !!state&&screen==='game'&&state.phase==='encounter'&&state.encounter?.kind==='contest'&&chamberFor(settings,state.chapter);}
+function chamberMode(){return !!state&&screen==='game'&&state.phase==='encounter'&&state.encounter?.kind==='contest'&&chamberFor(state.archiveReplay?.controls?{...settings,controlsModel:state.archiveReplay.controls}:settings,state.chapter);}
 // What the page's field shows now: a real-time fight, a walkable camp, a chamber, or nothing.
 function fieldTarget(){
   if(screen==='skirmish'&&skirmish)return {kind:'field',key:`skirmish:${skirmish.id}`,skirmish:true};
@@ -470,6 +467,7 @@ function mountField(target){
     if(field.runtime&&target.kind==='field'&&!target.skirmish&&field.source!==fieldSource()){
       // A retry or a load brings another fight here: the same field plays it.
       walking=null;field.source=fieldSource();field.runtime.load(Game.realtimeWorld(state),state.encounter);
+      if(state.archiveReplay?.turning||state.encounter.realtime?.resume)field.runtime.keepPaused();
     }else if(field.runtime&&target.kind==='chamber'){
       // A retry, a patron's re-run or a load brings another session of the chamber; otherwise the chamber follows the Contest.
       if(field.source!==fieldSource()){field.source=fieldSource();field.runtime.load(field.makeWorld(state),state.encounter);}else field.runtime.chamberSync();
@@ -495,9 +493,11 @@ function mountField(target){
     const base=target.skirmish?skirmish.encounter:camp?campBase(world):chamber?state.encounter:fightBase();
     const cbs=target.skirmish?skirmishCallbacks(markupState):camp?campCallbacks():chamber?chamberCallbacks():fieldCallbacks();
     field.runtime=createRealtimeField({dom:fieldDom(element),world,base,options:settings,keymap,appearance:()=>activeSession()?.soldier?.appearance,
-      holdDelay:()=>settings.holdDelay??450,callbacks:cbs,kind:target.kind});
+      holdDelay:()=>settings.holdDelay??450,callbacks:cbs,kind:target.kind,recorder:playMetrics});
     syncSessionControls();handOverNote(field.runtime);
-    if(kept?.paused)field.runtime.keepPaused();
+    // A checkpoint is the moment the player returns to. Rebuilding only
+    // the view keeps the live clock's state instead.
+    if(kept?.paused||state?.archiveReplay?.turning||(!kept&&!target.skirmish&&base.realtime?.resume))field.runtime.keepPaused();
     // A panel may open while the runtime module is still loading. Inherit its
     // pause before attaching a renderer, and leave keyboard focus in the panel.
     if(modal.open&&modal.dataset.stagePause!=='false')field.runtime.pauseFor('panel');
@@ -516,23 +516,27 @@ function rememberExercise(id,complete){settings.lessonProgress=rememberLesson(se
 function chamberCallbacks(){
   return {
     lesson:lessonFor('chamber'),onLessonProgress:rememberExercise,onMenu:menuOrClose,onPanel:name=>openPanel(name),onQuickSave:()=>quickSave(),
-    chamber:{state:()=>state,apply:op=>chamberApply(op),known:id=>chamberKnown().has(id),ask:id=>{if(!chamberKnown().has(id)){chamberKnown().add(id);render();}},
+    chamber:{state:()=>state,apply:chamberApply,known:id=>chamberKnown().has(id),ask:id=>{if(!chamberKnown().has(id)){chamberKnown().add(id);render();}},
       inspect:id=>showModal('Inspect a document',documentPreview(state,id))}
   };
 }
-function chamberApply(op){
+function chamberApply(op,beginWalk){
   return new Promise(resolve=>{
     let outcome=null;
     const run=()=>{outcome=op.kind==='walk'?Chamber.walk(state,op.unitId,op.tile):op.kind==='speak'?Chamber.speak(state,op.command):op.kind==='yield'?Chamber.yieldFloor(state)
-      :{ok:false,message:'That is not a chamber command.'};return outcome;};
+      :{ok:false,message:'That is not a chamber command.'};
+      // The rules have accepted the destination. Show the walk during the
+      // transaction. The gate and the in-flight command still await storage.
+      if(op.kind==='walk'&&outcome?.ok)beginWalk?.();
+      return outcome;};
     const action=op.command?.action??op.command?.kind,tone=op.kind==='walk'?null:op.kind==='yield'?'turn':['threaten','denounce'].includes(action)?'threaten':['promise','agreement'].includes(action)?'agreement':'click';
-    Promise.resolve(change(run,{tone,silent:true,afterRender:()=>resolve(outcome)})).then(()=>resolve(outcome));
+    Promise.resolve(change(run,{tone,record:op,silent:true,afterRender:()=>resolve(outcome)})).then(()=>resolve(outcome));
   });
 }
 // A speech from the page's own panels (a case, the policy motion, a precedent, an agreement): through the chamber, so its hour can end.
 async function chamberSpeech(command,{afterRender=null,tone='agreement'}={}){
   let outcome=null;
-  await change(()=>{outcome=Chamber.speak(state,command);return outcome;},{tone,afterRender:()=>{if(outcome?.ok)field?.runtime?.chamberSync(outcome);afterRender?.();}});
+  await change(()=>{outcome=Chamber.speak(state,command);return outcome;},{tone,record:{kind:'speak',command},afterRender:()=>{if(outcome?.ok)field?.runtime?.chamberSync(outcome);afterRender?.();}});
 }
 // The interests asked about in this chamber: free knowledge, kept for the session and not in the save.
 let chamberAsked={key:null,ids:new Set()};
@@ -660,7 +664,7 @@ function followUp(open){
   if(open==='council'){showCouncil();return;}
   if(open==='preparation'){
     // Release 12: the preparation lives in the camp list, which opens over the world for it.
-    if(campMode()&&pageOverlay!=='services'){pageOverlay='services';render();}
+    if(campMode()&&navigation.overlay!=='services'){navigation.overlay='services';render();}
     const section=document.getElementById('camp-preparation');
     if(section){
       section.open=true;
@@ -690,17 +694,17 @@ function showCampMap(){
 function campWalk(place){
   const runtime=field?.kind==='camp'?field.runtime:null,p=runtime?.world?.places?.[place];if(!p)return;
   if(modal.open)modal.close();
-  if(pageOverlay){pageOverlay='';render();}
+  if(navigation.overlay){navigation.overlay='';render();}
   const result=runtime.issue({actorId:runtime.world.heroId,kind:'move',payload:{x:p.x,z:p.z+2}});
   if(result.ok){runtime.follow();announce(`Walking to ${campPlaceName(state.chapter,place)}.`);}
 }
 function goToCampTask(){
   const runtime=field?.kind==='camp'&&field.runtime,task=campNextTask(state,runtime?.world);if(!task)return;
-  if(task.panel){if(modal.open)modal.close();pageOverlay='services';render();return;}
+  if(task.panel){if(modal.open)modal.close();navigation.overlay='services';render();return;}
   const command=campTaskCommand(task,runtime?.world);
   if(!command){if(task.tree)showConversation(task.tree);return;}
   if(modal.open)modal.close();
-  if(pageOverlay){pageOverlay='';render();}
+  if(navigation.overlay){navigation.overlay='';render();}
   const result=runtime.issue(command);
   if(result.ok){runtime.follow();announce(task.depart?`Walking to ${task.label.replace(/^The\b/,'the')}. Use it when you are ready.`:`${task.label}. Your soldier will approach when the camp resumes.`);}
 }
@@ -723,7 +727,7 @@ function mountFieldStage(){
       const mine=field;mine.flatLoading=true;
       import('../showcase/flat-stage.js').then(({FlatStage})=>{
         if(field!==mine||!canvas.isConnected)return;mine.flatLoading=false;
-        mine.flat=new FlatStage(canvas,{onFrame:cost=>{graphics.recordFrame(cost,{hidden:document.hidden,active:!modal.open});field?.runtime?.frameDone();}});
+        mine.flat=new FlatStage(canvas,{quality:graphics.mode,onFrame:cost=>{graphics.recordFrame(cost,{hidden:document.hidden,active:!modal.open});field?.runtime?.frameDone(cost,{tier:graphics.mode,visible:!document.hidden&&!modal.open&&!performanceCheck});}});
         mine.flat.setAudio(settings.audio,settings.audioVolume);mine.flat.setReducedMotion(settings.reducedMotion);
         mine.runtime?.attach(mine.flat);canvas.parentElement.dataset.ready='true';
       }).catch(error=>{console.error(error);toast(`The 2D view could not start: ${error.message}`);});
@@ -735,7 +739,7 @@ function mountFieldStage(){
     quality:graphics.mode,figureStyle:settings.figureStyle,actionCamera:settings.actionCamera!==false,battleRemains:settings.battleRemains!==false,
     adaptiveResolution:settings.adaptiveResolution,motionSpeed:1,holdDelay:settings.holdDelay,reducedMotion:settings.reducedMotion,audio:settings.audio,
     audioVolume:settings.audioVolume,paused:modal.open&&modal.dataset.stagePause!=='false',
-    onFrame:cost=>{graphics.recordFrame(cost,{hidden:document.hidden,active:!modal.open});field?.runtime?.frameDone();},
+    onFrame:cost=>{graphics.recordFrame(cost,{hidden:document.hidden,active:!modal.open});field?.runtime?.frameDone(cost,{tier:graphics.mode,visible:!document.hidden&&!modal.open&&!performanceCheck});},
     onReady:stage=>{if(field?.runtime)field.runtime.attach(stage);}});
   if(own&&runtime.stage!==own)runtime.attach(own);
 }
@@ -818,13 +822,13 @@ async function persistField(){
   if(previous!==saveProblem)render();
   return result;
 }
-function saveField(world,{announced=false}={}){
+function saveField(world){
   if(!Game.isRealtime(state)||state.encounter.status!=='active'||state.archiveReplay)return;
-  const saved=Game.saveRealtime(state,world);if(!saved.ok)return;if(field)field.source=fieldSource();
-  if(sessionGate.busy||saveConflict){if(announced)toast(saveConflict?saveProblem:'Saving… try again in a moment.');return;}
-  sessionGate.run(persistField).then(result=>{
-    if(announced)toast(result?.ok?'Saved. The fight continues from here after a reload.':saveProblem);
-  }).catch(error=>{if(error.code!=='SESSION_BUSY')console.error(error);});
+  const result=world?Game.saveRealtime(state,world):Game.clearResume(state);
+  if(!result.ok)return;
+  if(field)field.source=fieldSource();
+  if(saveConflict||saves.refreshCheckpoint(state)||sessionGate.busy)return;
+  sessionGate.run(persistField).catch(error=>{if(error.code!=='SESSION_BUSY')console.error(error);});
 }
 // A fight's end is handed to the chronicle once a save in progress is done (release 14): refused while the session
 // was busy, the result used to wait for a reload. The field is ended and frozen meanwhile; a newer fight replaces it.
@@ -835,9 +839,10 @@ function recordFieldEnd(world,waited=0){
 function fieldCallbacks(){
   return {
     onHud:world=>soundscape.update(state,screen,world),
+    tape:world=>startFieldTape(state,world),
     lesson:lessonFor('field'),onLessonProgress:rememberExercise,onSave:world=>saveField(world),
     // Play resumed: the resume point is discarded on this first tick, so it is never used twice.
-    onResume:()=>{if(Game.clearResume(state).ok){if(field)field.source=fieldSource();if(!sessionGate.busy&&!saveConflict)sessionGate.run(persistField).catch(()=>{});}},
+    onResume:()=>saveField(null),
     onQuickSave:()=>quickSave(),
     onEnd:world=>recordFieldEnd(world),
     onMenu:menuOrClose,
@@ -890,7 +895,7 @@ async function mountIdentityPreview(){
   const generation=identityGeneration,host=canvas?.closest('.soldier-model'),status=host?.querySelector('[data-preview-status]');
   const say=text=>{if(generation!==identityGeneration)return;identityStatus=text;if(status)status.textContent=text;};
   say('Preparing the model…');
-  if(!canvas||!state?.soldier)return;
+  if(!canvas||!state?.soldier||lightPack(settings))return;
   if(typeof globalThis.WebGLRenderingContext==='undefined'){say('Your equipment remains available in the character panel.');return;}
   try{
     const {mountSoldierPreview}=await import('../showcase/soldier-preview.js');
@@ -909,7 +914,7 @@ async function showSoldierPreview(){
   // The inventory is patched in place: what the figure says is kept for its next render as well as shown.
   const say=text=>{soldierPreviewStatus=text;const status=modal.querySelector('[data-preview-status]');if(status)status.textContent=text;};
   soldierPreviewStatus='Preparing the model…';
-  if(!canvas)return;const generation=soldierPreviewGeneration,listed=modal.querySelector('.inventory')?'around him':'below';
+  if(!canvas||lightPack(settings))return;const generation=soldierPreviewGeneration,listed=modal.querySelector('.inventory')?'around him':'below';
   if(typeof canvas.getContext!=='function'||typeof globalThis.WebGLRenderingContext==='undefined'){
     say(`Your equipped items are listed ${listed}.`);return;
   }
@@ -935,7 +940,7 @@ function showSoldierPanel(name,arg=null){
   // Release 13: the kit, the traders, a camp chest, the fallen and a field's cache open the one inventory, with what
   // they bring beside the pack.
   const loot=name==='loot'?lootSide(arg):null;
-  const inventory=title=>()=>[title,kitPanel(state,{selected:kitSelected,spoils,other:loot??otherFor(name,arg),tab:inventoryTab,previewStatus:soldierPreviewStatus,
+  const inventory=title=>()=>[title,kitPanel(state,{light:lightPack(settings),selected:kitSelected,spoils,other:loot??otherFor(name,arg),tab:inventoryTab,previewStatus:soldierPreviewStatus,
     documents:name==='kit'&&chamberMode()?Chamber.hearingDocuments(state):[]})];
   const panels={kit:inventory('Equipment'),character:()=>['Training',soldierCharacterPanel(state)],
     decorations:()=>['Decorations & titles',decorationsPanel(state)],company:()=>['Company & standing orders',soldierCompanyPanel(state,{world})],
@@ -943,7 +948,7 @@ function showSoldierPanel(name,arg=null){
     quartermaster:inventory(SHOPS.quartermaster.title),trader:inventory(SHOPS.trader.title),smith:inventory(SHOPS.smith.title),
     container:inventory(Game.campContainerView(state,arg)?.container.name??'Container'),loot:inventory(loot?.title??'Search'),
     trainer:()=>[trainerName(state,arg),trainerPanel(state,arg)],
-    adopt:()=>['Your soldier’s training',adoptPanel(state,{grants:Object.fromEntries(['legionary','explorator','librarius'].map(p=>[p,tpAuditTotal(Math.max(0,...(state.completed??[])),p)]))})],
+    adopt:()=>['Your soldier’s training',adoptPanel(state,{light:lightPack(settings),grants:Object.fromEntries(['legionary','explorator','librarius'].map(p=>[p,tpAuditTotal(Math.max(0,...(state.completed??[])),p)]))})],
     mission:()=>['Mission orders',missionOrdersPanel(state,{world,requirements:requirements(),trackedErrand:errandTracker.read(state)?.id})],chronicle:()=>['The chronicle',chroniclePanel(state,storyMode())]};
   const [title,body]=(panels[name]??panels.character)();
   const tabs=['kit','character','company','decorations'],nav=tabs.includes(name)?`<nav class="soldier-sections" aria-label="Soldier sections">${[['kit','Equipment'],['character','Training'],['company','Company'],['decorations','Honours']].map(([id,label])=>`<button data-cmd="soldier-panel" data-id="${id}"${name===id?' aria-current="page"':''}>${label}</button>`).join('')}</nav>`:'';
@@ -1026,10 +1031,19 @@ function takeFromField(objectId,itemId){
   showFieldContainer(o);
   if(!runtime.paused)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(modal.open&&soldierPanel?.name==='loot'&&soldierPanel.arg===`box:${objectId}`)showFieldContainer(o);}));
 }
+function resetSelection(){
+  selected='hero';action=null;target=null;orderDestination=null;focusTile=null;
+  walking=null;keptField=null;pendingMotion=null;pendingReplay=null;navigation.reset();
+}
+function enterPractice(sandbox){
+  if(!sessions.enterPractice(sandbox))return;
+  resetSelection();
+  modal.close();render();
+}
 // Practice over: the chronicle as it was left.
 function exitArchive(){
-  if(!archivePrimaryState)return;
-  state=archivePrimaryState;archivePrimaryState=null;selected='hero';action=null;target=null;orderDestination=null;focusTile=null;render();
+  if(!sessions.exitPractice())return;
+  resetSelection();render();
   toast('Returned from the Archive to your active chronicle.');
 }
 // ——— The field after a victory (release 14, core/realtime/aftermath.js) ———
@@ -1064,7 +1078,7 @@ async function leaveField(o){
   if(left.length&&walking&&!walking.warned){walking.warned=true;
     toast(`Still on the field: ${left.slice(0,4).map(u=>u.kind==='body'?`${u.name} (fallen)`:u.name).join(', ')}${left.length>4?` and ${left.length-4} more`:''}. Take the road again to leave it.`,{problem:true});return;}
   walking=null;const chapter=state.chapter;
-  await change(()=>Game.commitEncounter(state),{reset:true,tone:'promotion'});
+  await change(()=>library.commit(state),{reset:true,tone:'promotion'});
   // A scene of the story that opens over the camp takes the card's place.
   const told=settings.storyScenes!==false&&storyDue(state);
   if(state?.phase==='camp'&&state.chapter===chapter&&!told)showAreaCard({way:o.name,area:campFor(chapter)?.title});
@@ -1089,6 +1103,29 @@ function paint(animation=null){
     {action,target,hover:hoverTile,route:animation?null:routeAt(hoverTile),reach:animation?[]:reach(),grid:showGrid,animation,ambientTime,quality:graphics.mode,
       maxPixelRatio:graphics.profile.maxPixelRatio});
   graphics.recordFrame(performance.now()-started,{hidden:document.hidden,active:true});
+}
+// Keep the current camp or fight visible while optional models download.
+// A late reply must not switch the view after another request or chapter.
+let viewRequest=0;
+async function switchView(value){
+  const chapter=state?.chapter,choice=++viewRequest,next={...settings};
+  if(!chooseView(next,value))return;
+  if(lightPack(settings)&&value!=='light'&&!offline&&chapter&&offlineWorker){
+    const ready=await ensureView({worker:offlineWorker,messages:navigator.serviceWorker,chapter,view:packView(next),
+      onProgress:percent=>{if(choice===viewRequest){offlineProgress=`Downloading 3D inspection · ${percent}%`;updateLoadingStatus();}}});
+    if(choice!==viewRequest)return;
+    offlineProgress='';updateLoadingStatus();
+    if(chapter!==state?.chapter||!ready){
+      const select=document.getElementById('battle-view');if(select)select.value='light';
+      toast('Kept lightweight view. Reconnect and select the view again to finish downloading.');return;
+    }
+  }
+  chooseView(settings,value);failed3D=false;saveSettings();render();
+  if(modal.open&&modal.dataset.inventory&&soldierPanel){
+    showSoldierPanel(soldierPanel.name,soldierPanel.arg);
+    if(!lightPack(settings)&&!soldierPreview)void showSoldierPreview();
+  }
+  if(value==='light')announce('Lightweight tactical view. Choose a different view under Graphics to download the models.');
 }
 function updateLoadingStatus(){
   const regions=[['art-loading-status',artProgress],
@@ -1123,7 +1160,7 @@ function prepareChapterArt({retry=false,allowTitle=false}={}){
   if(loadedArtChapter!==key){
     loadedArtChapter=key;currentChapterOffline=offline;const request=++artRequest;
     prefetchChapter(chapter,
-      {retry,skip:path=>!viewDecodes(path,{flat:flatView(),painted:settings.figureStyle==='painted'}),
+      {retry,next:!lightPack(settings),skip:path=>!viewDecodes(path,{flat:flatView(),painted:settings.figureStyle==='painted'}),
         shouldPrefetchNext:()=>request===artRequest&&screen!=='title'&&!document.hidden,
         onProgress:progress=>{if(request!==artRequest)return;artProgress=progress.completed<progress.total?`Preparing `+
       `chapter artwork · ${progress.completed}/${progress.total}`:progress.failed?'Some artwork is unavailable. Readable tactical '+
@@ -1186,33 +1223,19 @@ function selectPoint(point){
   const said=pointAnnouncement(state.encounter,point,routeAt(point));
   action=null;target=null;orderDestination=null;render();announce(said);
 }
-async function persist(){
-  if(memoryOnly||state?.archiveReplay)return {ok:true};
-  saving=true;
-  const label=document.querySelector('.save-status');if(label)label.textContent='Saving…';
-  try{
-    // saveLocal captures this revision before it awaits storage. A pause or
-    // resume that happens during the write must still count as a change.
-    const revision=JSON.stringify(state);
-    lastSaved=await saveLocal(state);lastPersisted=revision;saveProblem='';saveConflict=false;reportAchievements(state);return {ok:true};
-  }
-  catch(error){lastSaved='';saveProblem=error.message;saveConflict=error.code==='SAVE_CONFLICT';return {ok:false,error};}
-  finally{
-    // The page may go on without drawing again (a real-time world resumed, say), so the bar says now what the next
-    // drawing would.
-    saving=false;const done=document.querySelector('.save-status');
-    if(done?.textContent==='Saving…')done.textContent=lastSaved?(done.classList.contains('game-status')?'Chronicle saved':'Saved'):'';
-  }
-}
-async function change(fn,{reset=false,tone='click',turn=false,silent=false,command:issuedCommand=null,clearSelection=false,afterRender=null}={}){
+const persist=()=>saves.persist(state);
+async function change(fn,{reset=false,tone='click',turn=false,silent=false,command:issuedCommand=null,record=null,clearSelection=false,afterRender=null}={}){
   if(sessionGate.busy){toast('Please wait for the current save to finish.');return;}
   if(saveConflict){toast(saveProblem);return;}
   return sessionGate.run(async()=>{
     stopMotion();
     replay.stop();
     try{
+      const accepted=beforeOrder(state,record??issuedCommand);
       const before=snapshotEncounter(state.encounter),commandSnapshot=issuedCommand?structuredClone(issuedCommand):null,result=fn();
       if(result?.ok===false){render();afterRender?.();toast(result.message,{problem:true});return;}
+      accepted?.();
+      if(record&&chamberMode())playMetrics.order();
       if(reset){pendingMotion=null;feedback='';selected='hero';action=null;target=null;orderDestination=null;focusTile=null;}
       else{
         const after=snapshotEncounter(state.encounter);pendingMotion={before,after,command:commandSnapshot};
@@ -1220,6 +1243,10 @@ async function change(fn,{reset=false,tone='click',turn=false,silent=false,comma
       }
       if(clearSelection){action=null;target=null;orderDestination=null;}
       const saved=await persist();
+      // An unavailable optional library cannot roll back a career or
+      // overwrite the primary save failure message.
+      const stored=await library.flush({memoryOnly:memoryOnly||!saved.ok});
+      if(state?.archiveReplay?.challenge&&state.encounter?.status!=='active')showBest(state,await library.score(state));
       if(tone&&!(uses3D()&&issuedCommand)){
         const status=state.encounter?.status;const cue=before?.status==='active'&&status&&status!=='active'?(status==='won'?'victory':'defeat'):tone;
         sound(cue,settings.audio,settings.audioVolume);
@@ -1227,6 +1254,7 @@ async function change(fn,{reset=false,tone='click',turn=false,silent=false,comma
       render();
       afterRender?.();
       if(!saved.ok)toast(saveProblem);
+      else if(!stored)toast('Result recorded. This device could not store the practice departure. Free practice remains available.');
       else if(result?.message&&!silent)toast(result.message);
     }catch(error){toast(`The action could not be completed: ${error.message}`);console.error(error);}
   });
@@ -1234,26 +1262,11 @@ async function change(fn,{reset=false,tone='click',turn=false,silent=false,comma
 function refreshOpenLedger(){if(modal.open&&modal.dataset.panel==='obligations-alliances')showLedger();}
 // `prepare` sets what the new chronicle's first page needs (New Game's play mode), once it has replaced the old one.
 async function replaceCampaign({load,save,message,prepare=null}){
-  if(sessionGate.busy){toast('Please wait for the current save to finish.');return {ok:false};}
-  return sessionGate.run(async()=>{
-    let fileProblem='';
-    saving=true;
-    try{
-      await commitReplacement({load:async()=>{const candidate=await load();
-        if(pastDemo(candidate,demo))throw Object.assign(new Error(pastDemoMessage(candidate,demo)),{code:'PAST_DEMO'});return candidate;},save,
-        publish:(restored,warning)=>{
-          fileProblem=warning;saving=false;prepare?.();
-          lastPersisted=JSON.stringify(restored);useRestoredState(restored,warning);reportAchievements(restored);
-        }});
-      toast(fileProblem||message,{problem:!!fileProblem});
-      return {ok:true};
-    }catch(error){
-      saving=false;if(error.code==='PAST_DEMO'){toast(error.message);return {ok:false,error};}
-      lastSaved='';saveProblem=error.message;saveConflict=saveConflict||error.code==='SAVE_CONFLICT';
-      render();toast(error.message);
-      return {ok:false,error};
-    }finally{saving=false;}
-  });
+  const result=await saves.replace({load,save,prepare});
+  if(result.busy)toast('Please wait for the current save to finish.');
+  else if(result.ok)toast(result.warning||message,{problem:!!result.warning});
+  else{if(result.error.code!=='PAST_DEMO')render();toast(result.error.message);}
+  return result;
 }
 let modalReturn=null,modalFocusPlaced=false;
 // `scene` gives the whole window to the body, which brings its own heading and buttons (story-scene.js).
@@ -1320,9 +1333,9 @@ document.addEventListener('keydown',event=>{
 modal.addEventListener('cancel',event=>{if(rebinding)event.preventDefault();});
 // Release 12: Esc closes the page's overlay (the camp list, the chamber's records) when focus is in it.
 document.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||!pageOverlay||modal.open||event.defaultPrevented)return;
-  if(!event.target?.closest?.(OVERLAY_SECTIONS[pageOverlay]??'#none'))return;
-  event.preventDefault();togglePageOverlay(pageOverlay);
+  if(event.key!=='Escape'||!navigation.overlay||modal.open||event.defaultPrevented)return;
+  if(!navigation.contains(event.target))return;
+  event.preventDefault();togglePageOverlay(navigation.overlay);
 });
 modal.addEventListener('keydown',event=>{
   if(!modal.dataset.conversation||event.altKey||event.ctrlKey||event.metaKey)return;const n=Number(event.key);
@@ -1357,12 +1370,12 @@ modal.addEventListener('close',()=>{
   battleStage.pause(false);startAtmosphere();field?.runtime?.release('panel',{focus:!placed});
   // The world takes the focus back (release), unless it returns into a list open over the world (release 12):
   // the camp's list, or the chamber's members, keeps it for the keyboard.
-  if(el?.isConnected&&pageOverlay&&el.closest(OVERLAY_SECTIONS[pageOverlay]??'#none'))el.focus({preventScroll:true});
+  if(el?.isConnected&&navigation.overlay&&navigation.contains(el))el.focus({preventScroll:true});
   soldierPanel=null;conversation=null;delete modal.dataset.soldier;delete modal.dataset.conversation;delete modal.dataset.scene;
   // A stage of the story reached while this dialog was open (a decision at the table, say) opens now.
   offerStory();
 });
-async function showExport(){showExportCode(await saveCode(Game.codeState(archivePrimaryState??state)));}
+async function showExport(){showExportCode(await saveCode(Game.codeState(sessions.chronicle())));}
 // Settings → Run performance check. The battle is measured where it stands:
 // the panel closes, and until the check ends a status band covers the page so
 // neither pointer nor keys can reach the board (Escape or Cancel stop it).
@@ -1376,7 +1389,7 @@ async function startPerformanceCheck(){
   const names={performance:'Performance',balanced:'Balanced',high:'High quality'};
   try{
     performanceReport=await runPerformanceCheck(battleStage,
-      {current:graphics.mode,graphics,adaptive:settings.adaptiveResolution!==false,app:{version:CONFIG.version},isCancelled:()=>check.cancelled,
+      {current:graphics.mode,graphics,adaptive:settings.adaptiveResolution!==false,app:{version:CONFIG.version,revision:CONFIG.revision??'source'},isCancelled:()=>check.cancelled,
       onProgress:({tier,index,total,step})=>{check.show(step==='simulation'?'Checking simulation timing. Escape cancels.':
         `Performance check ${index+1} of ${total}: ${step==='build'?'building':step==='steady'?'checking repeat stability for':'measuring'} ${names[tier]}. Escape cancels.`);}});
   }catch(error){performanceReport=null;toast(`The performance check stopped: ${error.message||error}`);}
@@ -1411,13 +1424,12 @@ async function previewRecovery(id,sequence){
     showRecoveryVerified(restored);
   }catch(error){toast(error.message);}
 }
-function useRestoredState(restored,fileProblem=''){
+function useRestoredState(restored){
   disposeField();
   battleStage.release();
   errandTracker.clear();
-  memoryOnly=false;archivePrimaryState=null;story=null;storyOffered=null;
-  renderedLocation='';state=restored;screen='game';selected='hero';action=null;target=null;orderDestination=null;focusTile=null;pendingMotion=null;
-  pendingReplay=null;saveProblem=fileProblem;saveConflict=false;lastSaved=fileProblem?'':new Date().toISOString();modal.close();render();
+  story=null;storyOffered=null;
+  sessions.replace(restored);resetSelection();modal.close();render();
 }
 function download(blob,name){
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -1450,15 +1462,15 @@ document.addEventListener('click',
         }else toast('Offline content is available from the production build.');break;
       }
 case 'close-modal':modal.close();break;
-case 'page-overlay':togglePageOverlay(id);break;
+case 'page-overlay':togglePageOverlay(id,b);break;
 case 'rt-take':takeLoot(id,b.dataset.item);break;
 case 'rt-take-from':takeFromField(id,b.dataset.item);break;
 case 'conversation':
   // From the camp list (Menu → Camp, release 12): the soldier goes to the person first, then they talk.
-  if(b.dataset.place&&campMode()&&field?.runtime){if(pageOverlay)pageOverlay='';campTravel(b.dataset.place);}
+  if(b.dataset.place&&campMode()&&field?.runtime){if(navigation.overlay)navigation.overlay='';campTravel(b.dataset.place);}
   showConversation(id);break;
 case 'reply':await replyConversation(Number(id));break;
-case 'camp-travel':if(pageOverlay){pageOverlay='';render();}campTravel(id);break;
+case 'camp-travel':if(navigation.overlay){navigation.overlay='';render();}campTravel(id);break;
 case 'camp-walk':campWalk(id);break;
 case 'camp-next':goToCampTask();break;
 case 'track-errand':trackErrand(id);break;
@@ -1478,6 +1490,7 @@ case 'soldier':{const d=b.dataset;
     containerId:d.container,method:d.method,indices:d.indices===undefined?undefined:d.indices.split(',').map(Number)});
   break;}
 case 'known-service':if(knownServices(state).some(service=>service.id===id))showSoldierPanel(id);break;
+case 'review-kit':if(state?.soldier&&state.phase==='camp')showSoldierPanel('kit');break;
 case 'inspect-kit':inspectKit(true);break;
 case 'close-inspection':inspectKit(false);break;
 case 'saved-outfits':{
@@ -1512,7 +1525,7 @@ case 'rt-spoils':await change(()=>{const body=state.encounter?.realtime?.world.a
   return Game.takeSpoils(state,{bodyId:id,items:b.dataset.item==='*'?[...(body?.loot??[])]:[b.dataset.item]});});break;
 case 'retry-chapter':if(state){loadedArtChapter=0;cachedChapterRequest=0;offlineProgress='';prepareChapterArt({retry:true,allowTitle:true});toast('Retrying '+
   'this chapter’s artwork. Other chapters are optional.');}break;
-case 'home':modal.close();screen='title';loadedArtChapter=0;artRequest++;artProgress='';clearBattleCache();render();break;
+case 'home':modal.close();sessions.home();resetSelection();loadedArtChapter=0;artRequest++;artProgress='';clearBattleCache();render();break;
 case 'new':showNew();break;
 case 'begin':{
   const selectedMode=document.querySelector('input[name="new-play-mode"]:checked')?.value??newGamePlayMode(settings);
@@ -1532,11 +1545,11 @@ case 'begin':{
   break;
 }
 case 'begin-unsaved':if(pendingNew&&!sessionGate.busy){
-  const candidate=pendingNew;pendingNew=null;choosePlayMode(settings,pendingNewMode);pendingNewMode=null;saveSettings();useRestoredState(candidate);memoryOnly=true;lastSaved='';
-  saveProblem='Playing '+
-  'in memory. Export a save code before closing this tab.';render();toast(saveProblem);
+  const candidate=pendingNew;pendingNew=null;choosePlayMode(settings,pendingNewMode);pendingNewMode=null;saveSettings();
+  saves.reset(candidate,{memoryOnly:true,warning:'Playing in memory. Export a save code before closing this tab.'});
+  useRestoredState(candidate);toast(saveProblem);
 }break;
-case 'continue':modal.close();screen='game';render();break;
+case 'continue':modal.close();sessions.resume();render();break;
 case 'map':showMap();break;
 case 'chapter-info':showMap(Number(id));break;
 case 'history':showHistory();break;
@@ -1580,7 +1593,7 @@ case 'launch-skirmish':{
 case 'skirmish-retry':deploySkirmish(((Date.now()&0xfffffff)^275251)>>>0);break;
 case 'exit-skirmish':{
   modal.close();disposeField();
-  screen=skirmish.origin.screen;keptField=skirmish.origin.field;skirmish=null;
+  keptField=sessions.leaveFrontier();
   render();break;
 }
 case 'choose':await change(()=>Game.choose(state,id));break;
@@ -1596,7 +1609,7 @@ case 'specialize-veteran':{
 case 'agreement-demand':
       case 'agreement-counter':if(chamberMode()){await chamberSpeech({kind:'agreement',targetId:id,terms:cmd==='agreement-demand'?'demand':'counteroffer'});break;}
         await change(()=>Game.negotiateAgreement(state,id,cmd==='agreement-demand'?'demand':'counteroffer'),
-        {tone:'agreement',afterRender:()=>{if(uses3D())battleStage.stage?.sound?.cue('agreement',{intensity:.7});}});
+        {record:{kind:'agreement',targetId:id,terms:cmd==='agreement-demand'?'demand':'counteroffer'},tone:()=>{if(uses3D())battleStage.stage?.sound?.cue('agreement',{intensity:.7});}});
         break;
 case 'agreement-honour':
       case 'agreement-break':await change(()=>Game.settleAgreement(state,id,cmd==='agreement-honour'),
@@ -1633,7 +1646,12 @@ case 'allocate':await change(()=>Game.allocate(state,
 case 'route':await change(()=>Game.chooseRoute(state,id));break;
 case 'start':await startCampaignEncounter();break;
 case 'unit':case 'select-unit':selected=id;action=null;target=null;orderDestination=null;focusTile=null;render();break;
-case 'inspect-delegate':if(chamberMode()){if(modal.open)modal.close();field?.runtime?.chamber?.talk(id);break;}{
+case 'inspect-delegate':if(chamberMode()){
+  const records=navigation.overlay==='records';
+  if(records)togglePageOverlay('records');
+  if(modal.open){modalFocusPlaced=true;modal.close();}
+  field?.runtime?.chamber?.talk(id,{origin:records?document.getElementById('members-menu'):null});break;
+}{
   const unit=state?.encounter?.units?.find(u=>u.id===id&&!u.hidden&&u.role==='voter');
   if(unit){
     focusTile={x:unit.x,y:unit.y,unitId:unit.id};action=null;target=null;orderDestination=null;render();if(uses3D())battleStage.focusPoint(focusTile);
@@ -1643,8 +1661,9 @@ case 'inspect-delegate':if(chamberMode()){if(modal.open)modal.close();field?.run
 }
 case 'action':chooseAction(id);break;
 case 'cancel-action':cancelCommand();break;
-case 'undo-move':await change(()=>Game.undoMove(state,selected),{tone:'move',clearSelection:true});break;
-case 'view-3d':settings.battleView=uses3D()?'2d':'3d';failed3D=false;saveSettings();render();break;
+case 'undo-move':await change(()=>Game.undoMove(state,selected),{tone:'move',record:{kind:'undo',unitId:selected},clearSelection:true});break;
+case 'view-3d':await switchView(uses3D()?'2d':'3d');break;
+case 'download-models':await switchView('2d');break;
 case 'camera-home':battleStage.home();break;
 case 'camera-focus':battleStage.focus();break;
 case 'camera-horizon':if(battleStage.stage){battleStage.horizon();announce('Horizon view. Camera only; your orders are unchanged.');}break;
@@ -1658,7 +1677,7 @@ case 'skip-replay':replay.stop();break;
 case 'end-turn':await change(()=>Game.endTurn(state),{tone:'turn',turn:true,command:{action:'endTurn'},clearSelection:true});break;
 case 'retry':if(state?.encounter?.status==='lost')await change(()=>Game.retry(state),{reset:true,tone:'click'});else showRetry();break;
 case 'retry-confirm':modal.close();await change(()=>Game.retry(state),{reset:true});break;
-case 'commit':await change(()=>Game.commitEncounter(state),{reset:true,tone:'promotion'});break;
+case 'commit':await change(()=>library.commit(state,{memoryOnly}),{reset:true,tone:'promotion'});break;
 case 'first-decree':await change(()=>Game.firstDecree(state,id,b.dataset.terms),{tone:'promotion'});break;
 case 'seal-roll':await change(()=>Game.sealPayRoll(state,id),{tone:'promotion'});break;
 case 'advance':await change(()=>Game.advanceChapter(state,{lastChapter:demoLastChapter()}),{reset:true,tone:'promotion'});break;
@@ -1697,9 +1716,8 @@ case 'confirm-discard-unreadable':if(downloadedUnreadable){
   showSettings('saves');
   const message=removed?'The unreadable save data was removed from this device.':'That save data is no longer on this device.';
   // A chronicle the damaged record kept from saving (played in memory, or with a failed save) is saved now.
-  if(removed&&state&&!state.archiveReplay&&!saving&&!saveConflict&&!sessionGate.busy&&(memoryOnly||JSON.stringify(state)!==lastPersisted)){
-    const wasMemory=memoryOnly;memoryOnly=false;
-    const saved=await sessionGate.run(()=>persist()).catch(()=>null);if(!saved?.ok)memoryOnly=wasMemory;render();
+  if(removed&&!saving&&!saveConflict&&!sessionGate.busy&&saves.dirty(state)){
+    const saved=await sessionGate.run(()=>saves.persist(state,{retryMemory:true})).catch(()=>null);render();
     announce(saved?.ok?`${message} Your chronicle is saved.`:`${message} ${saveProblem||'The chronicle could not be saved yet.'}`);
   }else announce(removed&&!state&&pendingNew?`${message} Begin your new game again: it will save.`:message);
 }break;
@@ -1719,6 +1737,23 @@ case 'copy-code':try{
 }catch{document.querySelector('#save-code').select();toast('Select and copy the highlighted save code.');}
   break;
 case 'download-code':download(new Blob([document.querySelector('#save-code').value],{type:'text/plain'}),'imperium-save.txt');break;
+case 'paste-code':{
+  const field=document.querySelector('#restore-code');
+  if(!desktopApp||!field)break;
+  const prior=field.value;
+  try{
+    const text=(await navigator.clipboard.readText()).trim();
+    if(!field.isConnected||!modal.open||field.value!==prior)break;
+    if(!/^SAC1J?\./.test(text)||text.length>3000000){
+      toast('No Imperium save code found. Copy the code from your demo or choose a saved text file.');
+      break;
+    }
+    field.value=text;
+    modal.querySelector('[data-cmd="import-code"]')?.focus();
+    toast('Code pasted. Validate it to review the chronicle before you restore it.');
+  }catch{if(field.isConnected)toast('Clipboard unavailable. Choose a saved text file or paste the code into the box.');}
+  break;
+}
 case 'import-code':try{
   const original=document.querySelector('#restore-code').value;
   const {state:imported,restarted}=await reviewCode(original);
@@ -1734,17 +1769,40 @@ case 'confirm-import':if(pendingImport){
 }break;
 case 'share':await showShare();break;
 case 'download-card':document.querySelector('#reign-card').toBlob(blob=>download(blob,'imperium-reign.png'));break;
+case 'challenge':
+  if(!state?.archiveReplay&&state?.history?.some(h=>h.id===id))showModal('Seeded challenge',challengeForm(id,settings.controlsModel));
+  break;
+case 'copy-challenge':{
+  const input=modal.querySelector('#challenge-code'),code=state?.archiveReplay?.challenge??input?.value;
+  try{
+    if(await library.share(code))toast('Challenge code copied.');
+    else{input?.focus();input?.select();toast('Copy this code to share your start · '+code);}
+  }catch(error){toast(error.message);}
+  break;
+}
+case 'play-challenge':case 'served':case 'turning-point':{
+  if(sessionGate.busy||!state||state.archiveReplay)break;
+  const source=state,encounter=state.encounter;
+  const value=cmd==='turning-point'?document.getElementById('replay-moment')?.value:document.getElementById('challenge-code')?.value;
+  await sessionGate.run(async()=>{
+    try{
+      const sandbox=cmd==='served'?await library.served(source,id):cmd==='turning-point'?await library.branch(source,value):await library.challenge(source,value);
+      if(source!==state||encounter!==state.encounter||screen!=='game'||!b.isConnected)return;
+      enterPractice(sandbox);
+    }catch(error){toast(error.message,{problem:true});}
+  });
+  break;
+}
 case 'practice-escort':
 case 'archive-replay':{
-  const source=archivePrimaryState||state,res=cmd==='practice-escort'?Game.practiceEscort(source):Game.createArchiveReplay(source,id,practiceOptions(source,id));
+  const source=sessions.chronicle(),res=cmd==='practice-escort'?Game.practiceEscort(source):Game.createArchiveReplay(source,id,practiceOptions(source,id));
   if(res.ok){
-    archivePrimaryState??=state;state=res.state;screen='game';selected='hero';action=null;target=null;orderDestination=null;focusTile=null;modal.close();
-    render();toast(res.message);
+    enterPractice(res.state);toast(res.message);
   }else toast(res.message);
   break;
 }
 case 'exit-archive':exitArchive();break;
-case 'invoke-precedent':if(chamberMode()){await chamberSpeech({kind:'precedent',id});break;}await change(()=>Game.invokePrecedent(state,id),{tone:'agreement'});break;
+case 'invoke-precedent':if(chamberMode()){await chamberSpeech({kind:'precedent',id});break;}await change(()=>Game.invokePrecedent(state,id),{tone:'agreement',record:{kind:'precedent',id}});break;
 case 'performance-check':await startPerformanceCheck();break;
 case 'performance-check-save':if(performanceReport)download(new Blob([JSON.stringify(performanceReport,null,2)+'\n'],{type:'application/json'}),
   `imperium-performance-${performanceReport.measuredAt.slice(0,10)}.json`);
@@ -1755,6 +1813,12 @@ case 'performance-check-use':if(performanceReport){
   announce(`Graphics `+
   `quality set to ${performanceReport.recommendation}.`);
 }break;
+case 'play-report':showModal('Live play report',playReportView(playMetrics.report()));break;
+case 'clear-play-report':playMetrics.clear();showModal('Live play report',playReportView(playMetrics.report()));break;
+case 'save-play-report':{
+  const report=playMetrics.report();
+  download(new Blob([JSON.stringify(report,null,2)+'\n'],{type:'application/json'}),'imperium-play-'+report.build.revision+'.json');break;
+}
 case 'render-report':{const report=battleStage.stage?.stats?.();showModal('Current frame report',report?`<p>Current quality: ${esc(report.quality)}. Measured `+
   `in this browser; no claim of physical-device testing.</p>`+
   `<p>Graphics backend: ${esc(report.device?.renderer??'Unavailable')} `+
@@ -1770,26 +1834,26 @@ case 'operational-plan':await change(()=>Game.chooseOperationalPlan(state,id));b
 case 'inspect-case':if(chamberMode())showModal('Inspect a document',documentPreview(state,id));else showModal('Present a documented case',casePreview(state,id));break;
 case 'present-case':if(chamberMode()){await chamberSpeech({kind:'case',id},{afterRender:()=>{if(state.encounter?.commandCampaign?.case===id)modal.close();}});break;}
   await change(()=>Game.presentCase(state,id),
-  {tone:'agreement',afterRender:()=>{if(state.encounter?.commandCampaign?.case===id)modal.close();}});
+  {record:{kind:'case',id},tone:'agreement',afterRender:()=>{if(state.encounter?.commandCampaign?.case===id)modal.close();}});
   break;
 case 'reset-controls':settings.keyBindings={...CONTROL_DEFAULTS};saveSettings();render();showSettings();break;
 case 'rebind':startRebind(id);break;
 case 'restart-realtime':await change(()=>Game.restartInRealtime(state));break;
 case 'help-section':showHelp(id);modal.scrollTop=0;break;
 case 'reset-keys':useKeymap(keymapFrom());showSettings();keysOpen();announce('Every key is back to its default.');modal.querySelector('[data-cmd="reset-keys"]')?.focus();break;
-case 'field-action':await change(()=>Game.fieldAction(state,id),{tone:'brace'});break;
+case 'field-action':await change(()=>Game.fieldAction(state,id),{tone:'brace',record:{kind:'field',id}});break;
 case 'policy-motion':case 'policy-amend':{const terms=cmd==='policy-motion'?'original':'amended';
-  if(chamberMode()){await chamberSpeech({kind:'policy',id,terms});break;}await change(()=>Game.tablePolicy(state,id,terms),{tone:'agreement'});break;}
+  if(chamberMode()){await chamberSpeech({kind:'policy',id,terms});break;}await change(()=>Game.tablePolicy(state,id,terms),{tone:'agreement',record:{kind:'policy',id,terms}});break;}
 case 'invoke-fieldwork':await change(()=>Game.invokeFieldwork(state,id),
-  {tone:'brace',afterRender:()=>{if(uses3D())battleStage.stage?.sound?.cue('fieldwork',{intensity:.75});}});
+  {record:{kind:'fieldwork',id},tone:'brace',afterRender:()=>{if(uses3D())battleStage.stage?.sound?.cue('fieldwork',{intensity:.75});}});
   break;
 case 'apply-archive-mutators':{
-  if(!state.archiveReplay)break;
+  if(!state.archiveReplay||state.archiveReplay.challenge||state.archiveReplay.served||state.archiveReplay.turning)break;
   const opts={difficulty:document.querySelector('#archive-difficulty')?.value,weather:document.querySelector('#archive-weather')?.value,
     timeOfDay:document.querySelector('#archive-time')?.value,route:document.querySelector('#archive-route')?.value,
     doctrine:document.querySelector('#archive-doctrine')?.value,controls:document.querySelector('#archive-controls')?.value},
-    source=archivePrimaryState||state,res=Game.createArchiveReplay(source,state.archiveReplay.encounterId,practiceOptions(source,state.archiveReplay.encounterId,opts));
-  if(res.ok){state=res.state;selected='hero';action=null;target=null;orderDestination=null;focusTile=null;render();toast(res.message);}else toast(res.message);
+    source=sessions.chronicle(),res=Game.createArchiveReplay(source,state.archiveReplay.encounterId,practiceOptions(source,state.archiveReplay.encounterId,opts));
+  if(res.ok){enterPractice(res.state);toast(res.message);}else toast(res.message);
   break;
 }
 case 'scrub-step':{
@@ -1822,6 +1886,7 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('change',async event=>{
   const control=event.target;
+  if(control.id==='challenge-list'){document.getElementById('challenge-code').value=control.value;return;}
   if(control.dataset?.binding){
     const next=remapControl(settings.keyBindings,control.dataset.binding,control.value);
     if(next){settings.keyBindings=next;saveSettings();render();showSettings();document.getElementById(control.id)?.focus();}return;
@@ -1829,6 +1894,12 @@ document.addEventListener('change',async event=>{
   // The pointer's habits, labels, objective markers and floating numbers: stored, and the live field reads them at once.
   if(control.dataset.rtSetting){const key=control.dataset.rtSetting;settings[key]=control.type==='checkbox'?control.checked:!!control.value;saveSettings();
     field?.runtime?.setOption?.(key,settings[key]);return;}
+  if(control.id==='adaptive-quality'){
+    settings.adaptiveQuality=control.checked;
+    if(control.checked){qualityLock?.();qualityLock=null;}
+    else{qualityLock??=graphics.suspendAdaptation();graphics.setMode(graphics.chosen);}
+    settings.quality=graphics.mode;settings.qualityChoice=graphics.chosen;saveSettings();render();return;
+  }
   const toggle=SETTING_TOGGLES[control.id];
   if(toggle){settings[toggle.key]=control.checked;saveSettings();if(toggle.stage)battleStage[toggle.stage](control.checked);if(toggle.render)render();return;}
   if(control.id==='hold-delay'){settings.holdDelay=holdDelay(control.value);saveSettings();render();return;}
@@ -1884,7 +1955,7 @@ document.addEventListener('change',async event=>{
   }
   if(control.id==='desktop-fullscreen'){desktop?.window?.setFullscreen?.(control.checked);}
   if(control.id==='text-size'){settings.textScale=Number(control.value);saveSettings();render();}
-  if(control.id==='battle-view'){settings.battleView=control.value;failed3D=false;saveSettings();render();}
+  if(control.id==='battle-view')await switchView(control.value);
   if(control.id==='graphics-quality'){
     stopMotion();pendingMotion=null;graphics.setMode(control.value);settings.quality=graphics.mode;settings.qualityChoice=graphics.chosen;saveSettings();clearBattleCache();render();
   }
@@ -1935,7 +2006,7 @@ document.addEventListener('keydown',event=>{
   if(next){event.preventDefault();chooseAction(next);return;}
   if(event.key==='Escape'){event.preventDefault();cancelCommand();}
   else if(shortcut==='undo'&&Game.canUndoMove(state,selected).available){
-    event.preventDefault();change(()=>Game.undoMove(state,selected),{tone:'move',clearSelection:true});
+    event.preventDefault();change(()=>Game.undoMove(state,selected),{tone:'move',record:{kind:'undo',unitId:selected},clearSelection:true});
   }
   else if(shortcut==='next'){
     event.preventDefault();selected=nextReadyUnit(state,selected);action=null;target=null;focusTile=null;render();announce(`Selected ${selectedUnit().name}.`);
@@ -1949,12 +2020,12 @@ window.addEventListener('resize',()=>{stopMotion();requestAnimationFrame(()=>{pa
 // player before closing on a chronicle it could not save.
 async function saveBeforeQuit(){
   for(let waited=0;sessionGate.busy&&waited<8000;waited+=100)await new Promise(resolve=>setTimeout(resolve,100));
-  if(!state||state.archiveReplay)return true;
+  const primary=sessions.chronicle();if(!primary)return true;
   if(memoryOnly||saveConflict||sessionGate.busy)return false;
   const snapshot=syncFieldIntoChronicle({pause:true});
   if(!snapshot.ok){toast(snapshot.message,{problem:true});return false;}
-  if(JSON.stringify(state)===lastPersisted&&!saveProblem)return true;
-  try{const result=await sessionGate.run(()=>persist());return !!result?.ok;}catch{return false;}
+  if(!saves.dirty(primary))return true;
+  try{const result=await sessionGate.run(()=>saves.persist(primary));return !!result?.ok;}catch{return false;}
 }
 if(desktop){
   desktop.onQuitRequest?.(async()=>{let saved=false;try{saved=await saveBeforeQuit();}finally{desktop.quitReady?.(saved);}});
@@ -1964,22 +2035,24 @@ if(desktop){
 document.addEventListener('visibilitychange',()=>{
   document.documentElement.dataset.hidden=document.hidden;
   if(document.hidden){
-    stopAudio();stopMotion();pendingMotion=null;replay.stop();
-    if(state&&!state.archiveReplay&&!memoryOnly&&!saving&&!saveConflict&&!sessionGate.busy&&JSON.stringify(state)!==lastPersisted)sessionGate.run(async()=>{
+    playMetrics.interrupt();stopAudio();stopMotion();pendingMotion=null;replay.stop();
+    if(state&&!state.archiveReplay&&!memoryOnly&&!saving&&!saveConflict&&!sessionGate.busy&&saves.dirty(state))sessionGate.run(async()=>{
       await persist();render();
     }).catch(error=>{if(error.code!=='SESSION_BUSY')console.error(error);});
   }else render();
 });
-subscribeSaveChanges(()=>{if(state&&!memoryOnly){saveConflict=true;saveProblem='The chronicle changed in another tab. Load the latest save to continue here, '+
-  'or export this tab’s progress.';lastSaved='';render();announce(saveProblem);}});
-const loaded=await loadLocal();state=loaded.state;if(pastDemo(state,demo)){heldChronicle=state;state=null;}
-saveProblem=loaded.fileProblem||'';lastPersisted=state&&!saveProblem?JSON.stringify(state):'';render();reportAchievements(state);
+subscribeSaveChanges(()=>{if(state&&saves.external()){render();announce(saveProblem);}});
+const loaded=await loadLocal();
+if(pastDemo(loaded.state,demo))heldChronicle=loaded.state;
+sessions.replace(heldChronicle?null:loaded.state,'title');
+saves.reset(state,{warning:loaded.fileProblem||'',initial:true});render();reportAchievements(state);
 // A damaged chronicle is preserved, never deleted: say where it is kept.
 if(loaded.error)toast(loaded.error+' The unreadable data stays on this device; Settings can download it.');
 else if(loaded.fileProblem||loaded.warning)toast(loaded.fileProblem||loaded.warning);
 try{preservedUnreadable=(await listUnreadableSaves()).length;}catch{preservedUnreadable=0;}
 // The web build's offline cache. The desktop app has every file installed and Steam updates it (platform.js).
-if(usesOfflineCache()&&'serviceWorker'in navigator){
+// The source tree has no generated worker or matching inventory.
+if(CONFIG.revision&&usesOfflineCache()&&'serviceWorker'in navigator){
   navigator.serviceWorker.addEventListener('message',event=>{
     const data=event.data;
     if(data?.type==='offline-ready'){offline=true;currentChapterOffline=true;fullDownloadRequested=false;offlineProgress='';}
@@ -1989,7 +2062,10 @@ if(usesOfflineCache()&&'serviceWorker'in navigator){
       if(data.type==='chapter-offline'){
         if(!data.view&&Boolean(data.flat)!==chapterRequest(data.chapter).flat)return;
         currentChapterOffline=data.ready;
-        if(data.ready&&!fullDownloadRequested)offlineProgress='';
+        if(!fullDownloadRequested){
+          if(data.ready)offlineProgress='';
+          else if(!offlineProgress||offlineProgress.startsWith('Downloading chapter '))offlineProgress=`Downloading chapter ${roman(data.chapter)} · ${data.percent}%`;
+        }
       }else if(!data.chapter||!fullDownloadRequested){offlineProgress=data.message;fullDownloadRequested=false;}
     }
     updateLoadingStatus();

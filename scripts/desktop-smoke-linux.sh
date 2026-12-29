@@ -9,6 +9,9 @@ trap 'kill "$imperium_wm_pid" 2>/dev/null || true; wait "$imperium_wm_pid" 2>/de
 for imperium_attempt in {1..100}; do
   if [[ $(xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null) == *"window id #"* ]]; then
     npm run smoke:desktop
+    if [[ ${HANDOVER_FROM_JOB:-} == demo ]]; then
+      HANDOVER_TEST_CLIPBOARD=isolated npm run smoke:handover
+    fi
     exit 0
   fi
   if ! kill -0 "$imperium_wm_pid" 2>/dev/null; then

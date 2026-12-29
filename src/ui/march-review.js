@@ -37,7 +37,7 @@ export function readyToMarch(state){
     ${row('Infirmary',r.wounds,'All fit for duty')}
     ${row('Field reports & leads',r.news,'No outstanding leads')}
     ${row('Open commitments',r.due.map(c=>claimText(state,c)),'No open claims')}</dl>
-    <div class="panel-actions"><button data-cmd="soldier-panel" data-id="kit">Review kit</button>
+    <div class="panel-actions"><button data-cmd="review-kit">Review kit</button>
     <button data-cmd="saved-outfits">Saved outfits</button>
     ${r.services.map(s=>`<button data-cmd="known-service" data-id="${s.id}" title="${esc(s.name)}">${s.label}</button>`).join('')}</div>
     <p class="muted">Visit a merchant’s station once in this camp to open their shop here.</p></details>`;

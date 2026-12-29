@@ -709,6 +709,8 @@ async function campExitDeparture(){
       opened=await page.locator('[data-role="eventMore"]').getAttribute('aria-expanded')==='true';
     }
     assert.ok(opened,`More opens the whole message within three uses of the way out: ${JSON.stringify(await page.evaluate(()=>window.__campExitEventSamples))}`);
+    const disclosure=await page.locator('[data-role="eventMore"]').boundingBox();
+    assert.ok(disclosure?.height>=24&&disclosure.width>=24,'More offers a 24px touch target');
     assert.match(await text(page,'[data-role="eventFullText"]'),/^The gate sentry: “.*”$/,'More opens the whole message');
     await page.click('[data-role="eventMore"]');assert.equal(await page.locator('[data-role="eventFull"]').isHidden(),true,'A second press closes it');
     // Polish after Gate 4, at the owner's request: a message cut short stays while it is held, by More's focus or by the

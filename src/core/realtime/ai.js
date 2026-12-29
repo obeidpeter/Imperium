@@ -1,7 +1,7 @@
 import {ENEMY_AI,ITEMS,PERCEPTION,TIME} from '../../data/realtime-rules.js';
 import {actorById,distanceBetween,hostile,staggered,validate} from './abilities.js';
 import {derivedValues} from './combat.js';
-import {crossesCover,navGrid,span,terrainAtPoint,walkable,clampToMap,nearestWalkable,cellCentre} from './navigation.js';
+import {navGrid,span,terrainAtPoint,walkable,clampToMap,nearestWalkable,cellCentre} from './navigation.js';
 import {helpless,setRoute} from './motion.js';
 import {nextRandom} from './rng-streams.js';
 import {smokeBetween,terrainCover} from './sight.js';
@@ -30,31 +30,52 @@ const difficulty=world=>PERCEPTION.difficulty[world.difficulty]??PERCEPTION.diff
 // `full`, for a meter already full, whose next value asks only whether the rate is
 // above zero, cover is not looked for: every factor is positive, so it cannot say.
 export function noticeRate(world,watcher,target,{full=false}={}){
-  // A watcher on a tower's deck sees further (structures.js).
-  const grid=navGrid(world.map),d=distanceBetween(watcher,target),per=watcher.attributes.per,sight=PERCEPTION.sightBase+per+(onTower(world,watcher)?STRUCTURES.tower.sight:0);
-  const proximity=d<=PERCEPTION.near?1:d>=sight?0:1-(d-PERCEPTION.near)/(sight-PERCEPTION.near);if(proximity<=0)return 0;
-  const firm=!['marsh','ford'].includes(terrainAtPoint(world.map,target.x,target.z));
-  let base=target.moving?target.gait==='run'?PERCEPTION.run:(target.effects?.quietFeet&&firm?PERCEPTION.quietWalk:PERCEPTION.walk):PERCEPTION.stand;
-  if(target.drawn)base+=PERCEPTION.drawn;
-  let visibility=1;
-  if(world.timeOfDay==='night')visibility*=PERCEPTION.darkness;
-  if(world.weather==='mist')visibility*=PERCEPTION.mist;
-  if(!full&&(terrainCover(world,watcher,target)||smokeBetween(world,watcher,target)))visibility*=PERCEPTION.cover;
-  // A dark cloak (the sagum, the birrus) hides its wearer.
-  if(target.kit?.some(id=>ITEMS[id]?.dark))visibility*=PERCEPTION.darkCloak;
-  // Difficulty sharpens or dulls the enemy's eyes only, never the soldier's or his squads'.
-  return base*visibility*proximity*(per/10)*(1-Math.min(.95,target.attributes.field/100))*(watcher.side==='enemy'?difficulty(world).notice:1);
+  return rateFor(world,watcher,range(world,watcher),signature(world,target,{}),!full&&canObscure(world));
 }
+// The weather, clothes and movement read the same for every watcher in
+// this pass. Recompute each tick (even for full meters). Keep the multiply
+// order identical, including the cloak over cover, for old replays.
+const canObscure=world=>!!(world.fortifications||navGrid(world.map).hasCover||
+  world.smokeClouds?.some(c=>c.until>world.tick)||world.objects?.some(o=>o.field&&o.kind==='brazier'&&o.state==='burning'));
+const range=(world,a)=>PERCEPTION.sightBase+a.attributes.per+(onTower(world,a)?STRUCTURES.tower.sight:0);
+function signature(world,target,out){
+  const quiet=target.moving&&target.effects?.quietFeet&&!['marsh','ford'].includes(terrainAtPoint(world.map,target.x,target.z));
+  const base=target.moving?target.gait==='run'?PERCEPTION.run:quiet?PERCEPTION.quietWalk:PERCEPTION.walk:PERCEPTION.stand;
+  let clear=world.timeOfDay==='night'?PERCEPTION.darkness:1;
+  if(world.weather==='mist')clear*=PERCEPTION.mist;
+  let covered=clear*PERCEPTION.cover;
+  if(target.kit?.some(id=>ITEMS[id]?.dark)){clear*=PERCEPTION.darkCloak;covered*=PERCEPTION.darkCloak;}
+  out.actor=target;out.base=base+(target.drawn?PERCEPTION.drawn:0);out.clear=clear;out.covered=covered;
+  out.field=1-Math.min(.95,target.attributes.field/100);
+  return out;
+}
+function rateFor(world,watcher,sight,target,obstacles){
+  const d=distanceBetween(watcher,target.actor);
+  const proximity=d<=PERCEPTION.near?1:d>=sight?0:1-(d-PERCEPTION.near)/(sight-PERCEPTION.near);
+  if(proximity<=0)return 0;
+  const covered=obstacles&&(terrainCover(world,watcher,target.actor)||smokeBetween(world,watcher,target.actor));
+  return target.base*(covered?target.covered:target.clear)*proximity*(watcher.attributes.per/10)*target.field*
+    (watcher.side==='enemy'?difficulty(world).notice:1);
+}
+const signatures=new WeakMap();
 
 // System 7: perception and notice meters.
 export function perceive(world){
   // A war band's temperament makes its men keener or slower to notice (variety.js).
   const keen=TEMPERAMENTS.kinds[world.band?.temperament]?.notice??1;
+  const obstacles=canObscure(world),targets=signatures.get(world)??[];
+  signatures.set(world,targets);
+  let count=0;
+  for(const actor of world.actors)if(standing(actor)){
+    signature(world,actor,targets[count]??={});count++;
+  }
+  targets.length=count;
   for(const enemy of world.actors){
     if(!enemy.ai||!standing(enemy))continue;const ai=enemy.ai,factor=world.band?.members.includes(enemy.id)?keen:1;
-    for(const target of world.actors){
-      if(!standing(target)||!hostile(enemy,target))continue;
-      const rate=noticeRate(world,enemy,target)*factor,before=ai.notice[target.id]??0;
+    const sight=range(world,enemy);
+    for(const item of targets){
+      const target=item.actor;if(!hostile(enemy,target))continue;
+      const rate=rateFor(world,enemy,sight,item,obstacles)*factor,before=ai.notice[target.id]??0;
       const after=rate>0?Math.min(100,before+rate*DT):Math.max(0,before-PERCEPTION.decay*DT);
       if(after!==before){ai.notice[target.id]=after;if(after===0)delete ai.notice[target.id];}
       if(before<100&&after>=100&&ai.state!=='engage'){ai.state='alert';ai.alertAt=world.tick+ticksOf(PERCEPTION.reaction+difficulty(world).reaction);ai.focus=target.id;

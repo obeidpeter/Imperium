@@ -1,3 +1,5 @@
+import {receiptMarkup} from './mission-receipt.js';
+import {practiceResult} from './practice-view.js';
 import * as Game from '../core/game.js';
 import {CHAPTERS} from '../data/campaign.js';
 import {esc,hourly,roman} from './view-helpers.js';
@@ -33,7 +35,8 @@ export function chamberEncounterView({state,saving,lastSaved,saveProblem,saveCon
     ${practiceBanner(state,{chamber:true})}
     ${e.status==='active'?'':chamberResult(state)}
     <div id="rt-host" class="rt-host" data-key="rt-host:${esc(e.id)}"></div>
-    <section class="chamber-records" aria-label="The motion, the members and the record" data-key="chamber-records:${esc(e.id)}">
+    <section id="chamber-records" class="chamber-records" aria-label="The motion, the members and the record" data-key="chamber-records:${esc(e.id)}">
+      <div class="world-services-heading"><h2>Members</h2><button class="ghost" type="button" data-cmd="page-overlay" data-id="records" data-close-page aria-label="Close the member list">Close <kbd>Esc</kbd></button></div>
       ${e.status==='active'?`${commandIntelligence(state)}${expandedPanel(state)}${e.politicsVersion===2?precedentPanel(state):''}`:''}
       <details id="chamber-members" class="command-mission-record"><summary>Motion, members & obligations</summary>
         ${missionBrief(e)}<p>${esc(e.objective)}</p>${coalitionPanel(e,vote,state)}
@@ -61,12 +64,13 @@ export function chamberResult(state){
     <h2 id="chamber-result-title" tabindex="-1">${won?'The motion carries.':'The motion is defeated.'}</h2>
     <div class="panel-actions rt-result-actions">${practice?`<button class="primary" data-cmd="retry">${won?'Practise again':'Retry the checkpoint'}</button><button data-cmd="exit-archive">Return to chronicle →</button>`
       :won?'<button class="primary" data-cmd="commit">Record the result →</button>':'<button class="primary" data-cmd="retry">Retry the checkpoint</button>'}</div>
+    ${practiceResult(state)}${receiptMarkup(state)}
     <p>${esc(hourly(e.log?.at(-1)??''))}</p>
     <details><summary>Vote, rewards and commitments</summary><dl class="result-record">${rows.map(([dt,dd])=>`<div><dt>${esc(dt)}</dt><dd>${esc(dd)}</dd></div>`).join('')}</dl></details>
     ${debrief.distinguished?`<p class="debrief-citation"><strong>Distinguished service:</strong> ${esc(debrief.distinguished.citation)}</p>`:''}
     ${!won&&debrief.diagnostic?`<p class="defeat-diagnostic"><strong>What went wrong:</strong> ${esc(debrief.diagnostic)}</p>`:''}
     ${won?'':defeatPage(e)}
-    <p class="result-save-note">${practice?`Practice is not recorded: ${e.turn} hours in this practice, ${practice.recordedTurns} in your chronicle.`
+    <p class="result-save-note">${practice?.challenge?'No rewards in this challenge.':practice?`Practice is not recorded: ${e.turn} hours in this practice, ${practice.recordedTurns} in your chronicle.`
       :won?'Record the result to keep the rewards, promises and consequences.':'Retry restores the chamber exactly as it began, supplies and promises included.'}</p>
     ${!won&&!e.fallback&&!practice?'<p>A patron can fund another vote: two supplies now, a five-supply debt at accession. The vote must still be won.</p><div class="panel-actions"><button data-cmd="fallback">Accept backing and re-run the vote</button></div>':''}
   </section>`;

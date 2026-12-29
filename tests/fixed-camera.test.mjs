@@ -119,6 +119,62 @@ test('the keys: F, Z, a held H, X and zoom; the turn keys are gone, and a player
 });
 
 function fieldWorld(){return {kind:'field',map:{width:40,height:30},controlled:'hero',actors:[{id:'hero',x:50,z:40,px:50,pz:40,alive:true}]};}
+test('the 2D quality cadence preserves input sampling and ticker updates on skipped paints',()=>{
+  const stage=flatStage(fieldWorld()),original=Object.getOwnPropertyDescriptor(globalThis,'document');
+  let updates=0,paints=0,submitted=0;
+  try{
+    Object.defineProperty(globalThis,'document',{configurable:true,value:{hidden:false}});
+    stage.disposed=false;
+    let studying=true;
+    stage.live.beforeFrame=()=>updates++;stage.live.paused=()=>studying;
+    stage.draw=()=>paints++;stage.onFrame=()=>submitted++;
+    stage.applyQuality('performance');
+    for(let i=0;i<60;i++)stage.tick(i*1000/60);
+    assert.equal(updates,60);
+    assert.ok(paints>=30&&paints<=31,'30 paints plus an immediate first draw');
+    assert.equal(submitted,paints);
+    const first=paints;
+    studying=false;
+    for(let i=60;i<120;i++)stage.tick(i*1000/60);
+    assert.equal(updates,120);assert.equal(submitted,first+60);
+    studying=true;stage.applyQuality('high');
+    for(let i=120;i<180;i++)stage.tick(i*1000/60);
+    assert.equal(updates,180);assert.equal(submitted,first+120);
+    stage.setPaused(true);stage.tick(3000);
+    assert.equal(updates,180);assert.equal(submitted,first+120);
+  }finally{
+    if(original)Object.defineProperty(globalThis,'document',original);else delete globalThis.document;
+  }
+});
+test('the tactical camera only reuses ground at rest, all figures draw every frame, and oversize sheets stay uncached',()=>{
+  const world=fieldWorld(),stage=flatStage(world);
+  const original=Object.getOwnPropertyDescriptor(globalThis,'document'),ratio=Object.getOwnPropertyDescriptor(globalThis,'devicePixelRatio');
+  let direct=0,composites=0,copied=0,figures=0,created=0;
+  const ground={},painter=counter=>({setTransform(){},drawImage(image){if(image===ground)counter();else copied++;},fillRect(){}});
+  let image={origin:{x:0,y:0},canvas:ground,ratio:1};
+  stage.terrainImage=()=>image;stage.ctx=painter(()=>direct++);
+  stage.live.draw=()=>figures++;
+  try{
+    Object.defineProperty(globalThis,'devicePixelRatio',{configurable:true,value:1});
+    Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement(tag){
+      assert.equal(tag,'canvas');created++;return {getContext:()=>painter(()=>composites++)};
+    }}});
+    stage.draw(0);stage.draw(1);stage.draw(2);
+    assert.deepEqual([direct,composites,copied,figures,created],[1,1,2,3,1]);
+    stage.pan(4,3);stage.draw(3);stage.pan(4,3);stage.draw(4);
+    assert.deepEqual([direct,composites,copied],[3,1,2]);
+    stage.draw(5);assert.deepEqual([composites,copied,created],[2,3,1]);
+    image={...image};stage.draw(6);stage.draw(7);
+    assert.deepEqual([direct,composites,copied,created],[4,3,4,2]);
+    Object.defineProperty(globalThis,'devicePixelRatio',{configurable:true,value:2});
+    stage.draw(8);stage.draw(9);
+    assert.deepEqual([direct,composites,copied,figures,created],[6,3,4,10,2]);
+    assert.equal(stage.background.source,null);
+  }finally{
+    if(original)Object.defineProperty(globalThis,'document',original);else delete globalThis.document;
+    if(ratio)Object.defineProperty(globalThis,'devicePixelRatio',ratio);else delete globalThis.devicePixelRatio;
+  }
+});
 function flatStage(world){
   globalThis.ResizeObserver??=class{observe(){}disconnect(){}};globalThis.requestAnimationFrame??=()=>0;globalThis.cancelAnimationFrame??=()=>{};
   const canvas={getContext:()=>({}),getBoundingClientRect:()=>({left:0,top:0,width:1280,height:720})},stage=new FlatStage(canvas);

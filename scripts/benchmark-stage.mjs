@@ -170,7 +170,7 @@ const browser=await chromium.launch({...(executablePath?{executablePath}:{}),arg
 const pkg=JSON.parse(await readFile(resolve(repo,'package.json'),'utf8'));
 const revision=dist?JSON.parse(await readFile(resolve(root,'build-report.json'),'utf8')).revision:null;
 const report={revision,tool:'scripts/benchmark-stage.mjs',version:pkg.version,source:dist?'production dist':'source tree',browser:`Chromium ${browser.version()}`,
-  conditions:{rendering:'SwiftShader software WebGL (not a device measurement)',viewport:VIEWPORT,deviceScaleFactor:1,adaptiveResolution:false,reducedMotion:false},
+  conditions:{rendering:'WebGL, renderer unavailable',viewport:VIEWPORT,deviceScaleFactor:1,adaptiveResolution:false,reducedMotion:false},
   gpuMemoryMethod:SCENE_MEMORY_METHOD,
   method:'Legal command-campaign checkpoints (feature edition 35); the encounter started and its turns ended through the rules API until the enemy strikes; mounted with the game\'s battle-stage controller; that exchange played, then the follow, horizon and overview cameras.',
   started:new Date().toISOString(),runs:[]};
@@ -182,6 +182,12 @@ try{
   }
 }finally{await browser.close();server.close();}
 report.completed=new Date().toISOString();
+// Chromium launchers may select a different ANGLE backend. Record what the
+// scene actually used, including a software fallback or a change between runs.
+const renderers=new Set(report.runs.map(({device})=>device?.identity==='unmasked'
+  ? (device.software?'Software WebGL — ':'WebGL — ')+device.renderer
+  :'WebGL, renderer unavailable'));
+report.conditions.rendering=[...renderers].join(' / ')||report.conditions.rendering;
 if(reportPath){const out=resolve(repo,reportPath);await mkdir(dirname(out),{recursive:true});await writeFile(out,JSON.stringify(report,null,2)+'\n');console.log(`Report: ${relative(repo,out)}`);}
 // Regression ceilings on the deterministic counts, per scene and quality.
 const COUNTED=['calls','triangles','programs'];

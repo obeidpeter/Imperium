@@ -1,5 +1,6 @@
 // A fresh browser profile with an earlier collection. All changes after
 // installation go through the same controls as a player, including downloads.
+import {engine,mobile,openBrowser} from './playtest-browser.mjs';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -8,13 +9,12 @@ import {serveRequest} from './serve.mjs';
 import {menuCommand,passStory,closePanel} from './ui-smoke-navigation.mjs';
 import * as Game from '../src/core/game.js';
 import {writeSlot} from '../src/ui/save-slots.js';
-const mod=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const server=http.createServer((req,res)=>serveRequest(req,res,resolve('dist')));
-const browser=await (mod.chromium||mod.default.chromium).launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH,args:['--no-sandbox']});
+const browser=await openBrowser();
 try{
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
-  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
-  page.setDefaultTimeout(10000);
+  const page=await browser.newPage({viewport:{width:390,height:844},...mobile});
+  page.setDefaultTimeout(30000);
   const errors=[];
   page.on('pageerror',e=>{console.error(e);errors.push(e.message);});
   const state=Game.newGame('Aurelius Marcellus',280,{featureEdition:35,progression:true});
@@ -64,5 +64,5 @@ try{
   assert.equal(await download(slot('export',2)),Game.serialize(state));
   assert.ok(await slot('load',3).isDisabled());
   assert.deepEqual(errors,[]);
-  console.log('PASS · Chromium IndexedDB migration, recovery, overwrite, export, delete, new career, restore and reload at 390 × 844');
+  console.log('PASS · '+engine+' IndexedDB migration, recovery, overwrite, export, delete, new career, restore and reload at 390 × 844');
 }finally{await browser.close();server.close();}

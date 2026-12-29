@@ -1,18 +1,21 @@
 // Real UI operations on legally earned checkpoints. No simulation patching.
 // Emulated touch, gamepad readings and the browser accessibility tree cover
 // different paths. Human screen reader and physical device checks remain.
+import {engine,mobile,openBrowser} from './playtest-browser.mjs';
+import {GAMEPAD_BUTTONS as B} from '../src/ui/gamepad.js';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {revealControl,settingsCommand,closedBy,fieldPanel,closePanel,menuCommand} from './ui-smoke-navigation.mjs';
+import {revealControl,settingsCommand,closedBy,fieldPanel,closePanel,menuCommand,textContrast} from './ui-smoke-navigation.mjs';
 import {runCommandCampaign} from './command-autoplay.mjs';
 import * as G from '../src/core/game.js';
-const dist=fileURLToPath(new URL('../dist/',import.meta.url)),out=fileURLToPath(new URL('../tests/visual-results/access/',import.meta.url));
-const module=await import(process.env.PLAYWRIGHT_MODULE||'playwright'),chrome=module.chromium??module.default.chromium;
-const report={build:JSON.parse(await readFile(dist+'build-report.json','utf8')).revision,hardware:false,checks:[],errors:[]};
-const cases=new Set(['ch2-marsh','ch4-gate','ch5-mine','ch7-council']),checkpoints={},stop=new Error('earned');
+import {CONFIG} from '../src/config.js';
+import {TIME} from '../src/data/realtime-rules.js';
+const dist=fileURLToPath(new URL('../dist/',import.meta.url)),out=fileURLToPath(new URL('../tests/visual-results/access'+(engine==='chromium'?'':'-'+engine)+'/',import.meta.url));
+const report={engine,build:JSON.parse(await readFile(dist+'build-report.json','utf8')).revision,hardware:false,checks:[],errors:[]};
+const cases=new Set(['ch1-road','ch2-marsh','ch4-gate','ch5-mine','ch7-council']),checkpoints={},stop=new Error('earned');
 try{
   runCommandCampaign({featureEdition:35,missions:true,onCheckpoint:s=>{
     const id=G.getChapter(s).encounters[s.encounterIndex]?.id;
@@ -25,30 +28,29 @@ await mkdir(out,{recursive:true});
 const server=http.createServer((req,res)=>serveRequest(req,res,dist));
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const url='http://127.0.0.1:'+server.address().port+'/?dev';
-const browser=await chrome.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,
-  args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const browser=await openBrowser({webgl:true});
 let page;
 const record=(text,data={})=>{console.log('ok - '+text);report.checks.push({text,...data});};
 const role=id=>page.locator('[data-role="'+id+'"]');
 const screenshot=label=>page.screenshot({path:out+label+'.png',timeout:30000});
-async function start(id,{width=390,height=844,textScale=1,guide=false,camp=false}={}){
+async function start(id,{width=390,height=844,textScale=1,guide=false,camp=false,turns=false,highContrast=true}={}){
   if(page)await page.context().close();
-  page=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
+  page=await browser.newPage({viewport:{width,height},...mobile});
   page.setDefaultTimeout(30000);page.on('pageerror',e=>{report.errors.push(e.message);console.error(e);});
   await page.addInitScript(settings=>localStorage.setItem('sacramentum.settings',JSON.stringify(settings)),{
-    controlsModel:'realtime',controlsChosen:true,battleView:'2d',quality:'performance',qualityChoice:'performance',coach:false,guide,
-    highContrast:true,reducedMotion:true,storyScenes:false,textScale,paceChosen:true,
+    controlsModel:turns?'turns':'realtime',controlsChosen:true,battleView:'2d',quality:'performance',qualityChoice:'performance',coach:false,guide,
+    highContrast,reducedMotion:true,storyScenes:false,textScale,paceChosen:true,
     pauseSighted:false,pauseHurt:false,pauseSquad:false,pauseObjective:false,pauseOrder:false
   });
   await page.goto(url);await settingsCommand(page,'restore');await page.fill('#restore-code',checkpoints[id]);
   await page.click('[data-cmd="import-code"]');await closedBy(page,()=>page.click('[data-cmd="confirm-import"]'));
-  await page.waitForSelector('.camp-page .rt-scene[data-ready="true"]');
+  await page.waitForSelector(turns?'.camp-page:not(.realtime-camp)':'.camp-page .rt-scene[data-ready="true"]');
   if(!camp){
     await (await revealControl(page,'[data-cmd="start"]')).tap();
-    await page.waitForSelector('.rt-field:not([data-kind="camp"]) .rt-scene[data-ready="true"]');
+    await page.waitForSelector(turns?'#battle-board':'.rt-field:not([data-kind="camp"]) .rt-scene[data-ready="true"]');
   }
   assert.equal(await page.locator('html').getAttribute('data-text-scale'),String(textScale));
-  assert.equal(await page.locator('html').getAttribute('data-contrast'),'high');
+  assert.equal(await page.locator('html').getAttribute('data-contrast'),highContrast?'high':'standard');
 }
 const snapshot=()=>page.evaluate(()=>JSON.stringify(window.__realtime.world()));
 async function keyboard(button){await button.focus();await page.keyboard.press('Enter');}
@@ -68,19 +70,171 @@ async function controller(){
   };
 }
 async function seek(pad,selector){
+  const path=[];
   for(let i=0;i<100;i++){
-    if(await page.evaluate(s=>!!document.activeElement?.matches(s),selector))return;
-    await pad(13);
+    const current=await page.evaluate(s=>{
+      const n=document.activeElement;
+      return n?.matches(s)?true:n?.dataset?.role||n?.dataset?.cmd||n?.id||n?.getAttribute('aria-label')||n?.textContent?.trim().slice(0,20);
+    },selector);
+    if(current===true)return;
+    path.push(current);await pad(B.DPAD_DOWN);
   }
-  throw Error('The D-pad could not reach '+selector);
+  throw Error('The D-pad could not reach '+selector+' via '+path.slice(-28).join(', '));
+}
+async function padControls(){
+  const pad=await controller();
+  const choose=async selector=>{await seek(pad,selector);await pad(B.A);};
+  const enter=async()=>pad(B.LB,B.DPAD_UP);
+  await enter();
+  return {pad,choose,enter};
+}
+// Stall only the browser's write lock. Pause, resume and pause again
+// through the real keys while the first checkpoint is still in flight.
+async function checkpoint(){
+  await start('ch1-road');
+  const board=page.locator('#rt-board');
+  const resume=async()=>{
+    const tick=JSON.parse(await snapshot()).tick;
+    await board.focus();await page.keyboard.press('p');
+    await page.waitForFunction(t=>!window.__realtime.paused()&&window.__realtime.world().tick>t+2,tick);
+  };
+  const pause=async()=>{
+    await page.keyboard.press('p');await page.waitForFunction(()=>window.__realtime.paused());
+    return JSON.parse(await snapshot()).tick;
+  };
+  const saved=()=>page.waitForFunction(()=>document.querySelector('.save-status').textContent==='Saved');
+  const read=async()=>G.deserialize(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).payload,CONFIG.saveKey)).encounter.realtime;
+  const reopen=async tick=>{
+    await page.reload();await page.locator('[data-cmd="continue"]').first().click();
+    await page.waitForSelector('.rt-field .rt-scene[data-ready="true"]');
+    assert.equal(await page.evaluate(()=>window.__realtime.paused()),true);
+    assert.equal(JSON.parse(await snapshot()).tick,tick);
+  };
+  if(await page.evaluate(()=>window.__realtime.paused()))await resume();
+  await page.evaluate(()=>new Promise(held=>{
+    navigator.locks.request('sacramentum-save',()=>new Promise(release=>{window.releaseSave=release;held();}));
+  }));
+  let first,latest;
+  try{
+    first=await pause();
+    await page.waitForFunction(()=>document.querySelector('.save-status').textContent==='Saving…');
+    await resume();latest=await pause();assert.ok(latest>first);
+  }finally{await page.evaluate(()=>window.releaseSave());}
+  await saved();assert.equal((await read()).resume.tick,latest);
+  await reopen(latest);
+  await board.focus();await page.keyboard.press('n');
+  await page.waitForFunction(t=>window.__realtime.world().tick>t&&window.__realtime.paused(),latest,{timeout:90000});
+  await saved();
+  const afterRound=latest+TIME.roundTicks;
+  assert.equal((await read()).resume.tick,afterRound);await reopen(afterRound);
+  await resume();await saved();assert.equal((await read()).resume,undefined);
+  record('Keyboard · a slow save keeps the latest pause, a single round and the consumed resume point',{first,latest,afterRound});
+}
+async function padOrder(){
+  await start('ch5-mine',{textScale:2});
+  const initial=JSON.parse(await snapshot());
+  const {pad,choose}=await padControls();
+  await choose('[data-role="rosterButton"]');await choose('.rt-standard:not(:disabled)');
+  await choose('[data-role="planButton"]');
+  await choose('[data-role="planRight"]');await choose('[data-role="planAhead"]');
+  assert.match(await role('planReadout').textContent(),/Face .*m wide.*Command/);
+  await pad(B.B);await role('orderPlan').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'planButton');
+  assert.deepEqual(JSON.parse(await snapshot()),initial);
+  await pad(B.A);await choose('[data-role="planAhead"]');await choose('[data-role="planConfirm"]');
+  assert.ok(JSON.parse(await snapshot()).queue.some(c=>c.kind==='order'));
+  await choose('[data-role="orderReviewButton"]');await choose('[data-review-action="cancel"]:enabled');
+  const restored=JSON.parse(await snapshot());
+  assert.equal(restored.command.left,initial.command.left);
+  assert.deepEqual(restored.queue,initial.queue);assert.equal(restored.tick,initial.tick);
+  record('Controller only at 200% · select a squad, cancel placement, commit and refund a formation order');
+}
+async function padCouncil(){
+  await start('ch7-council',{width:580,height:700});
+  const {pad,choose}=await padControls();
+  await choose('[data-role="speechToggle"]');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.speech),'persuade');
+  await pad(B.B);
+  assert.equal(await role('speechToggle').getAttribute('aria-expanded'),'false');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'speechToggle');
+  await choose('#members-menu');await choose('#chamber-members > summary');
+  await choose('.delegate-list [data-cmd="inspect-delegate"]');
+  await role('conversation').waitFor({state:'visible'});
+  await page.locator('#chamber-records').waitFor({state:'hidden'});
+  await pad(B.B);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'members-menu');
+  await choose('[data-role="coalitionDetails"] > summary');
+  const seats=page.locator('[data-role="coalition"] .rt-seat');
+  let member;
+  for(const seat of await seats.all()){
+    const id=await seat.getAttribute('data-person');
+    await choose('.rt-seat[data-person="'+id+'"]');
+    await role('conversation').waitFor({state:'visible'});
+    if(await role('conversation').locator('[data-walk]').count()){member=id;break;}
+    await pad(B.B);
+  }
+  assert.ok(member,'Found a delegate within walking distance');
+  const stance=()=>page.evaluate(id=>window.__chamber.unit(id).stance,member);
+  const before=await stance();
+  await choose('[data-ask]');assert.equal(await stance(),before);
+  await choose('[data-walk]');await page.waitForFunction(()=>window.__chamber.pending()===0);
+  await choose('[data-speak="persuade"]');await page.waitForFunction(()=>window.__chamber.pending()===0);
+  assert.ok(await stance()>before);
+  await pad(B.B);assert.equal(await page.evaluate(()=>document.activeElement.dataset.person),member);
+  await pad(B.B);await choose('[data-role="yieldButton"]');
+  await page.waitForFunction(()=>/^Hour 2/.test(document.querySelector('[data-role=roundLabel]').textContent));
+  record('Controller only · open and close member records, ask, approach and persuade a named voter, then hear the reply');
+}
+async function padSave(){
+  await start('ch5-mine',{camp:true});
+  const {pad,choose}=await padControls();
+  await choose('#march-menu');await choose('#march-review > summary');
+  await pad(B.B);await pad(B.B);
+  await page.locator('#camp-services').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),'march-menu');
+  await choose('[data-role="menuButton"]');await choose('#modal [data-cmd="saves"]');
+  const slot=action=>'[data-cmd="slot-'+action+'"][data-id="1"]:enabled';
+  await page.waitForSelector(slot('save'));await choose(slot('save'));
+  await page.waitForSelector(slot('load'));await choose(slot('load'));await choose('[data-cmd="confirm-slot"]');
+  await page.waitForSelector('dialog[open]',{state:'hidden'});await page.waitForSelector('.camp-page .rt-scene[data-ready="true"]');
+  await page.waitForSelector('#march-menu');
+  assert.equal(JSON.parse(await snapshot()).queue.length,0);
+  record('Controller only · review camp, return to the march button, save and reload without a stray action');
+}
+async function turnOrders(){
+  for(const highContrast of [false,true]){
+    await start('ch5-mine',{turns:true,highContrast,textScale:highContrast?2:1});
+    const selected='.command-roster button[aria-pressed="true"]';
+    await page.locator(selected).waitFor();
+    const readings=[];
+    for(const selector of ['#command-camera-options > summary',selected+' small',selected+' .roster-mark']){
+      readings.push(await textContrast(page,selector));
+    }
+    const group=page.getByRole('group',{name:'Select a unit',exact:true});
+    await group.getByRole('button',{pressed:true}).waitFor();
+    record('Turn-based camera and selected unit · '+(highContrast?'high contrast at 200%':'standard'),{readings});
+  }
 }
 async function formation(){
   await start('ch5-mine',{width:320,height:640,textScale:2});
   assert.ok(await page.getByRole('button',{name:/Roster/}).isVisible());
   const initial=await snapshot();await screenshot('200-percent');
   await role('rosterButton').tap();await page.locator('.rt-standard').first().tap();await role('planButton').tap();
+  const beforeMove=await role('planReadout').textContent();
+  await page.keyboard.press('ArrowRight');
+  assert.notEqual(await role('planReadout').textContent(),beforeMove,'the marker responds while a plan button has focus');
+  await page.keyboard.press('ArrowLeft');
   await role('planRight').tap();await role('planAhead').tap();
   assert.match(await role('planReadout').textContent(),/Face .*m wide.*Command/);
+  const clipped=await role('orderPlan').evaluate(plan=>{
+    const box=plan.getBoundingClientRect();
+    return [...plan.querySelectorAll('button,[data-role=planReadout]')].filter(n=>{
+      const r=n.getBoundingClientRect();
+      return r.top<Math.max(0,box.top)-1||r.left<0||r.right>innerWidth+1||r.bottom>Math.min(innerHeight,box.bottom)+1||
+        n.matches('button')&&(r.height<44||r.width<44);
+    }).map(n=>n.dataset.role);
+  });
+  assert.deepEqual(clipped,[],'cost, facing and all six touch controls fit together');
   await screenshot('plan');await role('planCancel').tap();
   assert.equal(await snapshot(),initial);assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'planButton');
   await keyboard(role('planButton'));await keyboard(role('planAhead'));await keyboard(role('planConfirm'));
@@ -100,7 +254,9 @@ async function formation(){
   for(const size of [{width:320,height:640},{width:390,height:844},{width:580,height:700},{width:844,height:390}]){
     await page.setViewportSize(size);await role('listButton').tap();await role('closeListButton').tap();
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'listButton');
-    await role('rosterButton').tap();await page.locator('[data-close-roster]').tap();
+    await role('rosterButton').tap();
+    await page.getByRole('group',{name:'Choose your unit',exact:true}).waitFor();
+    await page.locator('[data-close-roster]').tap();
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'rosterButton');
   }
   record('All actions and the roster restore focus in enlarged portrait and landscape views');
@@ -121,7 +277,7 @@ async function rescue(){
   await seek(pad,'button[aria-label="Use: Bind wounds: Wounded Lucan"]');await pad(0);
   const q=JSON.parse(await snapshot()).queue;assert.ok(q.some(c=>c.payload?.abilityId==='bind_wounds'));
   await pad(1);await role('commandList').waitFor({state:'hidden'});await pad(1);
-  await role('pauseButton').tap();
+  await pad(B.RT);
   await page.waitForFunction(()=>window.__realtime.world().actors.some(a=>a.escort?.wounded&&a.escort.escorted)||window.__realtime.world().used.includes('assist'),null,{timeout:60000});
   assert.equal(JSON.parse(await snapshot()).used.includes('assist'),true);
   record('Controller list navigation selects Lucan by name and binding his wounds makes him able to travel');
@@ -169,7 +325,7 @@ async function outfit(){
   record('Touch full-size inspection, keyboard return, saving a kit plan and controller confirmation of a slot load');
 }
 try{
-  for(const run of [formation,firstOrder,rescue,vote,outfit]){
+  for(const run of [formation,firstOrder,rescue,vote,outfit,padOrder,padCouncil,padSave,checkpoint,turnOrders]){
     if(process.env.ACCESS_CASE&&!process.env.ACCESS_CASE.split(',').includes(run.name))continue;
     console.log('Running '+run.name);await run();
   }

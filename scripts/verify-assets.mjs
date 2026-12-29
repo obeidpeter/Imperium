@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
-import {createHash} from 'node:crypto';
+import {createHash,webcrypto} from 'node:crypto';
 import vm from 'node:vm';
 import {PRESENTATION_BUDGET as budget} from '../src/ui/presentation-budget.js';
 import {CONFIG} from '../src/config.js';
@@ -28,6 +28,8 @@ assert.equal(builtConfig.version,build.version);
 assert.ok(build.initialGzipBytes<=budget.initialGzipBytes&&build.chapterOneGzipBytes<=budget.chapterOneGzipBytes&&build.completeGzipBytes<=budget.completeGzipBytes);
 assert.equal(Object.keys(build.chapterDownloadGzipBytes).length,12);
 for(const [chapter,sizes]of Object.entries(build.chapterDownloadGzipBytes)){
+  assert.ok(sizes.light2D>0&&sizes.light2D<sizes.view2D,'Chapter '+chapter+' lightweight pack saves bytes');
+  if(chapter==='1')assert.ok(sizes.light2D<=budget.chapterOneLightGzipBytes);
   assert.ok(sizes.view3D<=sizes.painted3D&&sizes.view2D<sizes.painted3D&&sizes.painted3D<=budget.chapterGroupGzipBytes,'Chapter '+chapter+' download '+JSON.stringify(sizes));
   if(chapter==='1')assert.equal(sizes.view3D,build.chapterOneGzipBytes,'Chapter I as the budget counts it');
 }
@@ -50,9 +52,19 @@ assert.ok(!build.chapterAssets[1].includes('./assets/audio/music-council.mp3'));
 console.log('PASS complete audio provenance, deferred installation and chapter-specific soundscape groups');
 const base='https://imperium.test/',handlers={},stores=new Map(),messages=[];
 const normalize=p=>new URL(typeof p==='string'?p:p.url,base).href;
-const cacheName='imperium-'+build.revision;
+const cacheName='imperium:'+base+':'+build.revision;
 let failing=null,offline=false;
-const fetcher=async p=>{const url=normalize(p);if(offline||url===failing)throw Error('network unavailable');return new Response('current:'+url,{status:200});};
+const bytesFor=path=>readFile(new URL('../dist/'+path,import.meta.url));
+const fetcher=async p=>{
+  const url=normalize(p);
+  if(offline||url===failing)throw Error('network unavailable');
+  assert.ok(url.startsWith(base));
+  return new Response(await bytesFor(url.slice(base.length)),{status:200});
+};
+async function checkFile(response,path){
+  const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+  assert.equal(sha(new Uint8Array(await response.arrayBuffer())),sha(await bytesFor(path)),path);
+}
 function cache(name){
   if(!stores.has(name))stores.set(name,new Map());const map=stores.get(name);
   return {match:async p=>map.get(normalize(p))?.clone(),put:async(p,r)=>map.set(normalize(p),r.clone()),add:async p=>{const r=await fetcher(p);map.set(normalize(p),r)},addAll:async ps=>{for(const p of ps){const r=await fetcher(p);map.set(normalize(p),r)}},keys:async()=>[...map.keys()]};
@@ -60,7 +72,7 @@ function cache(name){
 const caches={open:async n=>cache(n),keys:async()=>[...stores.keys()],delete:async n=>stores.delete(n)};
 const client={postMessage:m=>messages.push(m)};
 const self={registration:{scope:base},location:{origin:new URL(base).origin},clients:{matchAll:async()=>[client],claim:async()=>{}},addEventListener:(n,f)=>handlers[n]=f};
-vm.runInNewContext(code,{self,caches,fetch:fetcher,URL,Request,Response,console});
+vm.runInNewContext(code,{self,crypto:webcrypto,caches,fetch:fetcher,URL,Request,Response,console});
 async function event(name,data={}){let promise;handlers[name]({...data,waitUntil:p=>{promise=p},respondWith:p=>{promise=p}});return promise;}
 await event('install');
 assert.equal(stores.get(cacheName).size,build.initialFiles);
@@ -164,15 +176,16 @@ for(const path of shared3D)assert.ok(stores.get(cacheName).has(normalize(path)),
 assert.ok(!stores.get(cacheName).has(normalize(retiredCharacterAtlas)),'Chapter I must not fetch historical character artwork');
 for(const path of build.showcaseAssets.filter(standalone))assert.ok(!stores.get(cacheName).has(normalize(path)),'Chapter I downloaded standalone study page: '+path);
 offline=true;
-for(const path of shared3D){const resource=await event('fetch',{request:{method:'GET',url:normalize(path),mode:'cors'}});assert.equal(await resource.text(),'current:'+normalize(path));}
+for(const path of shared3D){const resource=await event('fetch',{request:{method:'GET',url:normalize(path),mode:'cors'}});await checkFile(resource,path);}
 offline=false;
 const studyPage=await event('fetch',{request:{method:'GET',url:normalize('./showcase/index.html'),mode:'navigate'}});
-assert.equal(await studyPage.text(),'current:'+normalize('./showcase/index.html'));
+await checkFile(studyPage,'./showcase/index.html');
 console.log('PASS chapter-cached shared 3D dependencies survive offline reads; standalone page stays deferred until requested');
 
-await cache('sacramentum-old').put('./assets/portraits/hero-emperor.webp',new Response('OLD ART'));
+await cache('sacramentum-5c7fa4c3da91').put('./index.html',new Response('OLD TITLE'));
+await cache('sacramentum-5c7fa4c3da91').put('./assets/portraits/hero-emperor.webp',new Response('OLD ART'));
 const fresh=await event('fetch',{request:{method:'GET',url:normalize('./assets/portraits/hero-emperor.webp'),mode:'cors'}});
-assert.ok((await fresh.text()).startsWith('current:'));
+await checkFile(fresh,'./assets/portraits/hero-emperor.webp');
 console.log('PASS version-scoped lookup ignores old artwork');
 
 failing=normalize(build.deferredAssets.find(p=>p.startsWith('./assets/')&&!stores.get(cacheName).has(normalize(p))));
@@ -189,20 +202,20 @@ console.log('PASS retry completes all deferred assets and reports readiness');
 
 offline=true;
 const response=await event('fetch',{request:{method:'GET',url:base,mode:'navigate'}});
-assert.ok((await response.text()).includes('index.html'));
+await checkFile(response,'./index.html');
 for(const path of build.showcaseAssets)assert.ok(stores.get(cacheName).has(normalize(path)),'Complete download omitted 3D dependency: '+path);
 const historicalAtlas=await event('fetch',{request:{method:'GET',url:normalize(retiredCharacterAtlas),mode:'cors'}});
-assert.equal(await historicalAtlas.text(),'current:'+normalize(retiredCharacterAtlas),'Explicit complete download retains server-unavailable access to the historical atlas');
-for(const path of audioPaths){const audio=await event('fetch',{request:{method:'GET',url:normalize(path),mode:'cors'}});assert.equal(await audio.text(),'current:'+normalize(path),'Server-unavailable audio: '+path);}
+await checkFile(historicalAtlas,retiredCharacterAtlas);
+for(const path of audioPaths){const audio=await event('fetch',{request:{method:'GET',url:normalize(path),mode:'cors'}});await checkFile(audio,path);}
 const offlineStudy=await event('fetch',{request:{method:'GET',url:normalize('./showcase/'),mode:'navigate'}});
-assert.equal(await offlineStudy.text(),'current:'+normalize('./showcase/index.html'));
+await checkFile(offlineStudy,'./showcase/index.html');
 console.log('PASS server-unavailable navigation uses current shell cache');
 
 assert.ok(!code.includes('skipWaiting('));await event('activate');
-assert.ok(!stores.has('sacramentum-old'));
-await cache('imperium-old').put('./index.html',new Response('OLD IMPERIUM'));
+assert.ok(!stores.has('sacramentum-5c7fa4c3da91'));
+await cache('imperium-5c7fa4c3da91').put('./index.html',new Response('OLD IMPERIUM'));
 await cache('unrelated-game').put('./index.html',new Response('UNRELATED'));
 const currentCount=stores.get(cacheName).size;await event('activate');
-assert.ok(!stores.has('imperium-old'));assert.equal(stores.get(cacheName).size,currentCount);
+assert.ok(!stores.has('imperium-5c7fa4c3da91'));assert.equal(stores.get(cacheName).size,currentCount);
 assert.equal(await(await cache('unrelated-game').match('./index.html')).text(),'UNRELATED');
 console.log('PASS both-brand activation cleanup preserves the current edition and unrelated caches; no forced skipWaiting');

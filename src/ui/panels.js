@@ -1,3 +1,4 @@
+import {lightPack} from './light-pack.js';
 import {settingsView} from './settings-view.js';
 import {newGamePlayMode} from './settings.js';
 import {relationshipLedger} from './progression-views.js';
@@ -34,7 +35,7 @@ export function createPanels(context){
       `<label class="difficulty-choice"><input type="radio" name="new-play-mode" value="realtime"${playMode==='realtime'?' checked':''}><span><strong>Real-time with pause</strong><small>Recommended for a new player. Walk through the camps and battles. Pause whenever you want to plan and give orders.</small></span></label>`+
       `<label class="difficulty-choice"><input type="radio" name="new-play-mode" value="turns"${playMode==='turns'?' checked':''}><span><strong>Turn-based</strong><small>Move and act in turns on the tactical board. Time advances when you end your turn.</small></span></label>`+
       `<p class="settings-description">Both modes follow the same twelve-chapter chronicle. You can switch in camp through Settings → Controls.</p></fieldset>`+
-      `${difficultyChoices({brief:true})}<details class="recruit-customize"><summary>Customize training, cloak and challenge rules</summary>${recruitChoices()}<label class="setting" for="iron-discipline"><span>Iron discipline<small class="muted">No saving inside `+
+      `${difficultyChoices({brief:true})}<details class="recruit-customize"><summary>Customize training, cloak and challenge rules</summary>${recruitChoices({light:lightPack(settings)})}<label class="setting" for="iron-discipline"><span>Iron discipline<small class="muted">No saving inside `+
       `encounters, by quick save or by name; a save code copied mid-encounter carries only its checkpoint. It can be lifted later, never taken up again.</small>`+
       `</span><input id="iron-discipline" type="checkbox"></label></details><p class="settings-description">Your default training is Legionary. Varro will teach movement, defence and combat in a short drill.</p><label class="setting" for="new-soundscape">`+
       `<span>Enable the soundscape<small class="muted">Music, environmental sound and optional voiced briefings. You can adjust each in Settings.</small>`+
@@ -61,7 +62,7 @@ export function createPanels(context){
       ['province','Dacia Aureliana',[10],'Provincial grain convoys, land tenure judgments, and tribunal votes.'],
       ['rome','Rome & the Curia',[11,12],'Senatorial accounts, adlection, and the final succession confrontation.'],
     ];
-    const dossiers=`<div class="tabula-dossiers" aria-label="Imperial theatre dossiers">${theatres.map(([slug,title,chIds,summary])=>{
+    const dossiers=`<div class="tabula-dossiers" role="group" aria-label="Imperial theatre dossiers">${theatres.map(([slug,title,chIds,summary])=>{
       const isHere=chIds.includes(current),isDone=chIds.every(n=>completed.includes(n)),someDone=chIds.some(n=>completed.includes(n));
       const status=isHere?'Active theatre':isDone?'Pacified':someDone?'Visited':'Unreached';
       const records=history.filter(h=>chIds.includes(h.chapter));
@@ -342,6 +343,7 @@ export function createPanels(context){
       (desktopApp?'<p>Played in the browser, or the free demo? There, open Menu → Settings → Saves &amp; offline → Export save code, then paste the code here. The chronicle continues from where you left it.</p>':'')+`</div>`+
       `<div class="panel-form"><label for="restore-file">Choose a saved text file</label>`+
       `<input id="restore-file" type="file" accept=".txt,.json,text/plain,application/json"><label for="restore-code">Or paste your save code</label>`+
+      (desktopApp?'<button type="button" data-cmd="paste-code" aria-describedby="restore-hint">Paste save code from clipboard</button>':'')+
       `<textarea id="restore-code" spellcheck="false" placeholder="SAC1.…" aria-describedby="restore-hint"></textarea>`+
       `<p id="restore-hint" class="settings-description">Codes include your chosen name, game decisions, and current encounter checkpoint. They are checked `+
       `locally.</p></div><p class="panel-note">A confirmed import replaces the local campaign. Export the current save first if you `+
@@ -408,10 +410,10 @@ export function createPanels(context){
       'Zstandard’s BSD licence</a>). The standalone skirmish keeps a separate in-memory session and does not change your campaign save.</p>'+
       (desktopApp?'<p>The desktop app runs on Electron and Chromium. Their licences are in the game’s install folder, in LICENSE.electron.txt and LICENSES.chromium.html. It reaches Steam through steamworks.js (MIT licence, in the install folder’s resources) and Valve’s Steamworks API.</p>':'')+
       '<p>Interface typography uses system fonts with local fallbacks. No external font service or icon package is required. Images, game code, and offline '+
-      'content are served with the game; there are no compulsory accounts.</p>')}${section('Music, ambience & voices','<p>Fourteen original recordings '+
-      'provide optional music, environmental ambience, combat foley and four fictional voiced moments. They were generated for Imperium using Lyria and '+
-      'ElevenLabs through Runway and bundled locally. No real person’s voice was requested or imitated. Exact spoken text remains available on screen.</p>'+
-      '<p>Source documentation records the generation prompts and file hashes; no exclusive copyright ownership is asserted for generated media.</p>')}${section('History & fiction','<p>The military and political journey condenses a turbulent third-century setting '+
+      'content are served with the game; there are no compulsory accounts.</p>')}${section('Music, ambience & voices','<p>Eighteen original recordings '+
+      'provide optional music, environmental ambience, combat foley and eight fictional voice lines. The original fourteen use Runway, including Lyria and '+
+      'ElevenLabs. The oath and three additional lines use OpenAI Sound library voices. No personal voice sample was supplied. Exact spoken text remains available on screen.</p>'+
+      '<p>The asset manifest and recording ledger document their sources and editing. The project claims no exclusive ownership of generated media.</p>')}${section('History & fiction','<p>The military and political journey condenses a turbulent third-century setting '+
       'into twelve chapters. Names, dialogue, and the protagonist’s career are fictionalised. Historical notes identify the public events and the campaign’s '+
       'deliberate divergence.</p>')}${actions('<button data-cmd="history">Read historical notes</button>'+
       '<button data-cmd="privacy">Privacy & local data</button><button data-cmd="close-modal">Close credits</button>')}`);

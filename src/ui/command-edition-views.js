@@ -1,3 +1,4 @@
+import {practiceChoices} from './practice-view.js';
 import {rollCard} from './hearing-views.js';
 import * as Game from '../core/game.js';
 import {esc} from './view-helpers.js';
@@ -34,5 +35,5 @@ export function commandRecord(state){
 
 export function practicePanel(state){
   const archive=Game.archiveEncounters(state);if(!archive.length)return '';
-  return `<details class="progression-panel practice-library"><summary>Practice your completed encounters · ${archive.length} available</summary><p>Try another approach in an isolated practice session, played as your campaign plays: in real time on the live field or in the chamber, or on the turn-based board. Your active chronicle, supplies and appointments remain saved, and nothing in practice is. Weather, difficulty and later succession routes can be changed inside practice.</p><div class="practice-grid">${archive.map(e=>`<article><span class="eyebrow">CHAPTER ${e.chapter} · ${e.kind==='contest'?'DEBATE':'FIELD'}</span><h4>${esc(e.title)}</h4><p>${e.recordedTurns} turns · ${e.recordedLosses} withdrawn in your chronicle</p><button data-cmd="archive-replay" data-id="${esc(e.id)}">Practice this encounter</button></article>`).join('')}</div></details>`;
+  return `<details class="progression-panel practice-library"><summary>Practice your completed encounters · ${archive.length} available</summary><p>Try another approach in an isolated practice session, played as your campaign plays: in real time on the live field or in the chamber, or on the turn-based board. Your chronicle stays untouched. Free practice lets you change weather, difficulty and succession routes. As served restores equipment and injuries from a departure recorded on this device. Challenge scores are local.</p><div class="practice-grid">${archive.map(e=>`<article><span class="eyebrow">CHAPTER ${e.chapter} · ${e.kind==='contest'?'DEBATE':'FIELD'}</span><h4>${esc(e.title)}</h4><p>${e.recordedTurns} turns · ${e.recordedLosses} withdrawn in your chronicle</p><button data-cmd="archive-replay" data-id="${esc(e.id)}">Practice this encounter</button>${practiceChoices(state,e.id)}</article>`).join('')}</div></details>`;
 }

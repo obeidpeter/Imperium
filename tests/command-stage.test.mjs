@@ -21,6 +21,10 @@ function render(state, extra = {}) {
   assert.equal(Game.serialize(state), before, 'Rendering and previewing must not spend actions, alter state, or advance the seed.');
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, 'Control IDs must remain unique.');
+  assert.match(html,/<section class="command-mission" aria-label="Current tactical objective">/);
+  for(const [tag] of html.matchAll(/<div\b[^>]*\saria-label="[^"]+"[^>]*>/g)){
+    assert.match(tag,/\srole="/,'Named controls and information groups need an accessible role');
+  }
   return html;
 }
 const inspector = html => html.split('<div class="command-inspection"')[1].split('<div class="command-commit"')[0];

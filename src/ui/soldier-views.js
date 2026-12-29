@@ -1,3 +1,5 @@
+import {missionBriefing} from '../core/mission-contracts.js';
+import {stillPortrait} from './light-pack.js';
 import {present} from '../data/campaign.js';
 import {esc,roman} from './view-helpers.js';
 import {TP,COURSES,TRAINERS,DECORATIONS,TITLES,COMPANIONS,APPEARANCE,PATHS} from '../data/soldier.js';
@@ -29,7 +31,8 @@ const inCamp=state=>state.phase!=='encounter';
 const disclosure=(id,label,body)=>`<details id="${esc(id)}" class="soldier-details"><summary>${esc(label)}</summary>${body}</details>`;
 // The page's figure of the soldier (a profile, a ceremony) says what its canvas is doing: the page passes what it last
 // said, so a render that patches the page in place keeps the caption of a figure already drawn.
-export const figurePreview=(status='Preparing the model…')=>`<figure class="soldier-model"><canvas data-soldier-preview tabindex="0" role="img" aria-label="Your soldier wearing his current kit. Drag or use left and right arrows to rotate."></canvas>`+
+export const figurePreview=(status='Preparing the model…',rank=null,recruit=false)=>rank?
+  '<figure class="soldier-model">'+stillPortrait(rank,{recruit})+'</figure>':`<figure class="soldier-model"><canvas data-soldier-preview tabindex="0" role="img" aria-label="Your soldier wearing his current kit. Drag or use left and right arrows to rotate."></canvas>`+
   `<figcaption><strong>Current equipped kit</strong><span data-preview-status>${esc(status)}</span></figcaption>`+
   `<div class="soldier-model-controls"><button type="button" data-preview-turn="-1" aria-label="Turn model left">←</button><button type="button" data-preview-reset>Full kit</button><button type="button" data-preview-detail>Face</button><button type="button" data-preview-turn="1" aria-label="Turn model right">→</button></div></figure>`;
 
@@ -41,7 +44,7 @@ export function soldierValues(state){
 // I: the inventory (release 13, inventory-views.js): what the soldier wears around his figure, his pack grid,
 // the ground strip here, and his character sheet or what he is trading or taking.
 export function kitPanel(state,options={}){
-  if(!state.soldier)return adoptPanel(state);
+  if(!state.soldier)return adoptPanel(state,options);
   return inventoryScreen(state,options);
 }
 
@@ -157,28 +160,28 @@ export const trainerName=(state,id)=>id==='campidoctor'&&(state.chapter>=6||!pre
 // Only the cloak's colour is chosen: the generated bodies have their own hair, beard and tunic. The soldier's
 // record keeps all four (data/soldier.js), as saved, for the procedural figure where no body loads.
 const APPEARANCE_CHOICES={cloak:'Cloak'};
-export function recruitChoices({grants=null}={}){
+export function recruitChoices({grants=null,light=false}={}){
   const mods=id=>Object.entries(TRAINING_PATHS[id].mods).map(([k,v])=>`${signed(v)} ${ATTRIBUTE_NAMES[k]}`).join(', ');
   return `<fieldset class="recruit-training"><legend>Training</legend>${PATHS.map((id,i)=>`<label class="difficulty-choice"><input type="radio" `+
     `name="recruit-path" value="${id}" ${i===0?'checked':''}><span><strong>${esc(TRAINING_PATHS[id].name)}</strong> <small>${esc(mods(id))}`+
     `${grants?` · ${grants[id]} training points for the service already done`:''}</small></span></label>`).join('')}</fieldset>`+
-    `<div class="recruit-look">${figurePreview()}<fieldset class="recruit-appearance"><legend>Appearance</legend>${Object.entries(APPEARANCE_CHOICES).map(([key,label])=>`<label class="setting" `+
+    `<div class="recruit-look">${figurePreview(undefined,light?'Tiro':null,true)}<fieldset class="recruit-appearance"><legend>Appearance</legend>${Object.entries(APPEARANCE_CHOICES).map(([key,label])=>`<label class="setting" `+
     `for="recruit-${key}"><span>${label}</span><select id="recruit-${key}" data-appearance="${key}">${APPEARANCE[key].map((name,i)=>`<option `+
     `value="${i}">${esc(name)}</option>`).join('')}</select></label>`).join('')}<p class="settings-description">Your outfit changes as you earn and equip new armour. `+
     `The preview shows your chosen cloak colour; the quartermaster sells a cloak `+
     `from Chapter I.</p></fieldset></div>`;
 }
-export function adoptPanel(state,{grants=null}={}){
+export function adoptPanel(state,{grants=null,light=false}={}){
   return `<div class="adopt-panel"><p>This chronicle began before soldiers trained in their own way. Choose his training and appearance once; your `+
     `record is kept. Training sets his starting attributes, and training points raise them later. Choosing also grants the training points the campaign `+
-    `could have given him through the chapters you have completed.</p>${recruitChoices({grants})}`+
+    `could have given him through the chapters you have completed.</p>${recruitChoices({grants,light})}`+
     `<div class="panel-actions"><button class="primary" data-cmd="adopt-soldier">Choose this training</button></div></div>`;
 }
 
 // Q: the mission's orders — the objective and its progress, the capabilities still to demonstrate, and errands.
 export function missionOrdersPanel(state,{world=null,requirements='',trackedErrand=null}={}){
   const chapter=CHAPTERS.find(c=>c.id===state.chapter),e=state.encounter,m=world?.mission;
-  const objective=m?.objective??m?.label??e?.objective??chapter?.objective??'';
+  const objective=e?missionBriefing(e,m??e.mission).objective:chapter?.objective??'';
   const errands=errandGuidanceList(state).filter(e=>e.stage!=='done'),current=errands.filter(e=>e.status!=='past'),past=errands.filter(e=>e.status==='past');
   const inCamp=state.phase==='camp'&&!state.archiveReplay;
   return `<div class="mission-orders"><p class="eyebrow">Chapter ${roman(state.chapter)} · ${esc(chapter?.year??'')}</p>

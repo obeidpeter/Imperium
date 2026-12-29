@@ -1,3 +1,4 @@
+import {objectiveReached,missingAbilities} from './mission-contracts.js';
 import {advanceFieldApproach} from './field-approaches.js';
 import {expandedCombat,expandedHit,advanceExpandedBattle,coordinatedAssignment,moveProtectedColumn} from './expanded-campaign.js';
 import {fieldBlocked,fieldMoveCost} from './field-geometry.js';
@@ -255,10 +256,16 @@ export function planBattleUnit(e,unit,{orderAction=null,destination=null,style='
 }
 export function refreshBattleIntents(e){if(e.combatVersion!==2)return;for(const u of e.units)if(alive(u)&&!u.hidden&&['ally','enemy'].includes(u.side))u.intent=planBattleUnit(e,{...u,moved:false,acted:false}).intent;}
 const withdrawalShock=(e,unit)=>{for(const u of companions(e,unit).filter(u=>distance(u,unit)<=2))u.morale=clamp(u.morale-B.withdrawalShock);};
+// Count the soldier and named veterans who actually forced a withdrawal.
+// Defection, general attrition and the training partner earn no credit.
+function creditWithdrawal(e,attacker,target){
+ if(e.contractEdition!==1||target.side!=='enemy'||target.role==='trainer'||alive(target)||target.defeatedBy!==undefined)return;
+ if(attacker.id==='hero'||attacker.side==='ally'&&attacker.veteranId)target.defeatedBy=attacker.id;
+}
 function resolveHit(e,attacker,target,ranged=false){const hit=combatBreakdown(e,attacker,target,ranged),wasAlive=alive(target);target.hp=Math.max(0,target.hp-hit.damage);expandedHit(e,target,ranged);
- if(hit.counterDamage){attacker.hp=Math.max(0,attacker.hp-hit.counterDamage);target.reactionTurn=e.turn;note(e,`${target.name} answers the frontal mounted charge: ${hit.counterDamage} damage to ${attacker.name}.`);if(!alive(attacker))withdrawalShock(e,attacker);}
+ if(hit.counterDamage){attacker.hp=Math.max(0,attacker.hp-hit.counterDamage);target.reactionTurn=e.turn;note(e,`${target.name} answers the frontal mounted charge: ${hit.counterDamage} damage to ${attacker.name}.`);if(!alive(attacker)){creditWithdrawal(e,target,attacker);withdrawalShock(e,attacker);}}
  const loss=Math.max(1,B.hitMorale+(hit.aspect==='flank'?B.flankMorale:0)-(target.formation==='line'?FORMATION_RULES.line.morale:0)-(target.moraleResistance??0));target.morale=clamp(target.morale-loss);
- if(wasAlive&&!alive(target))withdrawalShock(e,target);
+ if(wasAlive&&!alive(target)){creditWithdrawal(e,attacker,target);withdrawalShock(e,target);}
  return hit.damage;
 }
 function executeBattlePlan(e,unit,plan){if(!alive(unit)||unit.moved&&unit.acted)return;
@@ -295,25 +302,23 @@ export function endBattleTurn(state){if(!state.encounter.mission)return Legacy.e
 }
 export function checkBattle(state,atTurnEnd=false){if(!state.encounter.mission)return Legacy.checkBattle(state,atTurnEnd);const e=state.encounter,hero=e.units.find(u=>u.id==='hero');if(e.status!=='active')return;
  if(!alive(hero)||e.defence<=0){e.status='lost';note(e,!alive(hero)?'The commander falls.':'The defended line breaks.');return;}
- const required=e.requiredAbility,used=a=>e.usedAbilities.includes(a)||(['prepare','stratagem','allocate','negotiate','judge'].includes(a)&&state.chapterCapabilities[state.chapter]?.includes(a)),capable=(!required||used(required))&&(e.requiredAbilities??[]).every(used),m=e.mission,nearGoal=distance(hero,e.goal)<=1;
- if(m?.escortIds.some(id=>!alive(e.units.find(u=>u.id===id)))){e.status='lost';note(e,'A protected column was lost. Retry the evacuation checkpoint.');return;}
- let objective=false;
- if(!m)objective=e.type==='training'?['move','strike','brace','throw'].every(used):['defend','siege'].includes(e.type)?e.defence>0:foes(e).length===0;
- else if(m.mode==='training')objective=['move','strike','brace','throw'].every(used);
- else if(m.mode==='clear')objective=foes(e).length===0&&m.waves.every(w=>w.arrived);
- else if(m.mode==='recover')objective=used('scout')&&nearGoal;
- else if(m.mode==='extract')objective=m.escortIds.every(id=>{const u=e.units.find(v=>v.id===id);return u.escorted&&distance(u,e.goal)<=1;})&&nearGoal&&m.holdProgress>=m.holdRequired;
- else if(m.mode==='hold')objective=(m.holdProgress>=m.holdRequired||e.operation&&nearGoal&&foes(e).length===0&&m.waves.every(w=>w.arrived))&&!foes(e).some(u=>distance(u,e.goal)<=1);
- else if(m.mode==='capture'||m.mode==='supply')objective=m.points.every(p=>p.secured)&&e.defence>0;
- else if(m.mode==='defection')objective=(e.defections??0)>=Math.min(3,e.units.filter(u=>u.id.startsWith('enemy')).length)||foes(e).length===0;
- else if(m.mode==='settlement')objective=m.envoyProgress>=2;
- else if(m.mode==='surrender')objective=m.points.every(p=>p.secured)&&nearGoal;
- const lure=operationPhaseSpec(e)?.lure;if(lure)objective=foes(e).some(u=>u.role===lure&&distance(u,e.goal)<=1)||!foes(e).some(u=>u.role===lure);
- const gathering=operationGather(e);if(gathering)objective=gathering.complete;
+ const m=e.mission,missing=missingAbilities(state,e),capable=!missing.length;
+ if(m.escortIds.some(id=>!alive(e.units.find(u=>u.id===id)))){e.status='lost';note(e,'A protected column was lost. Retry the evacuation checkpoint.');return;}
+ const nearGoal=distance(hero,e.goal)<=1,lure=operationPhaseSpec(e)?.lure,gather=operationGather(e);
+ const objective=objectiveReached(m.mode,{
+   special:gather?gather.complete:lure?foes(e).some(u=>u.role===lure&&distance(u,e.goal)<=1)||!foes(e).some(u=>u.role===lure):undefined,
+   used:e.usedAbilities,commanderHere:nearGoal,recovered:nearGoal,held:m.holdProgress>=m.holdRequired,
+   get noEnemies(){return foes(e).length===0;},get allWaves(){return m.waves.every(w=>w.arrived);},
+   get escortsSafe(){return m.escortIds.every(id=>{const u=e.units.find(v=>v.id===id);return u.escorted&&distance(u,e.goal)<=1;});},
+   get approachCleared(){return !!e.operation&&nearGoal&&this.noEnemies&&this.allWaves;},
+   get uncontested(){return !foes(e).some(u=>distance(u,e.goal)<=1);},
+   get pointsSecured(){return m.points.every(p=>p.secured);},defence:e.defence,
+   defections:e.defections,get rivals(){return e.units.filter(u=>u.id.startsWith('enemy')).length;},meeting:m.envoyProgress
+ });
  updateBattleProgress(e);
  if(objective&&operationQualified(e)&&advanceOperation(e)){updateBattleProgress(e);if(atTurnEnd&&e.turn>=e.turnLimit){e.status='lost';note(e,'Deadline: the next operation phase is still unfinished. Retry the complete checkpoint.');}return;}
  if(objective&&operationQualified(e)&&capable){e.status='won';note(e,'The chapter objective is secured.');}
- else if(atTurnEnd&&e.turn>=e.turnLimit){e.status='lost';note(e,!capable?`Deadline: demonstrate ${(e.requiredAbilities??[]).concat(required??[]).join(', ')}.`:`Deadline: ${e.objectiveProgress}.`);}
+ else if(atTurnEnd&&e.turn>=e.turnLimit){e.status='lost';note(e,!capable?`Deadline: demonstrate ${missing.join(', ')}.`:`Deadline: ${e.objectiveProgress}.`);}
 }
 export function allyDestinations(state,unitId){const e=state?.encounter,u=e?.units?.find(x=>x.id===unitId);return e?.kind==='battle'&&e.combatVersion===2&&u&&u.side==='ally'&&alive(u)?reachable(e,u):[];}
 export const FIELDWORK_TYPES=[

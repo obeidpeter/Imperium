@@ -83,6 +83,21 @@ test('Mute or hide during a pending resume cannot reopen the mixer or allocate a
   }
 });
 
+test('an output device that never resumes leaves the printed witness statement available, with no late playback',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const p=platform(),s=p.sound;s.configure({voices:true});await s.unlock();
+  const c=p.contexts[0],resume=c.resume.bind(c),wait=deferred();
+  c.state='suspended';c.resume=async()=>{await wait.promise;await resume();};
+  const result=s.speak('lucan');
+  await settle();t.mock.timers.tick(8001);
+  assert.equal(await result,false);
+  wait.resolve();await settle();
+  assert.equal(s.stats().voice,false);assert.ok(!p.calls.some(r=>r.id==='voice-lucan'));
+  assert.equal(p.captions.at(-1),null);
+  assert.ok(await s.speak('lucan'));assert.equal(p.captions.at(-1),VOICE_LINES.lucan);
+  s.dispose();
+});
+
 test('Only the latest requested scene starts after out-of-order downloads',async()=>{
   const p=platform(),s=p.sound;for(const id of ['music-battle','ambience-frontier'])p.held.set(id,deferred());
   s.configure({music:true,ambience:true});s.update(field());await s.unlock();s.update(court());await settle();

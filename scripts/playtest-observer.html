@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Imperium · Playtest notebook</title>
+<style>
+:root{color-scheme:light;--paper:#f2eadb;--ink:#34281e;--red:#822c26;--faint:#c8b99e;--cool:#23574e}
+*{box-sizing:border-box}body{margin:auto;max-width:72rem;background:var(--paper);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+header{padding:1.5rem 3vw 1rem;border-top:8px solid var(--red);border-bottom:1px solid var(--ink)}
+small,.mark{color:var(--red);letter-spacing:.115em;text-transform:uppercase;font-weight:bold;font-size:.77rem}
+h1,h2,h3{font-family:Georgia,serif;font-weight:normal;line-height:1.15;margin:.45em 0}
+h1{font-size:clamp(2rem,4vw,3.2rem)}h2{font-size:1.7rem}p{margin:.5rem 0;max-width:74ch}
+main{padding:0 3vw 4rem}section,details{margin-top:1.25rem;border-bottom:1px solid var(--faint);padding-bottom:1.2rem}
+summary{cursor:pointer;font-weight:700}button,select,input,textarea{max-width:100%;font:inherit;padding:.55rem .8rem;border:1px solid #887159;border-radius:4px;color:inherit;background:#fffaf1;min-height:44px}
+button,select{cursor:pointer}button:disabled,select:disabled{color:#665c51;background:#ece5db;cursor:default}
+button[aria-pressed=true],button.primary{background:var(--red);border-color:var(--red);color:white}
+button:enabled:hover{background:var(--cool);color:white}button:focus-visible,:focus-visible{outline:3px solid #1e5862;outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;margin:.65rem 0}
+.split{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:2rem}
+label{display:block}label select{display:block;margin-top:.35em}.row label{flex:1 0 10rem}
+.check{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.6rem 0;border-bottom:1px dotted var(--faint)}
+.check select{margin:0;flex:none}#clock{font:2.1rem Georgia,serif;font-variant-numeric:tabular-nums;min-width:5.5rem}
+#status,.result{color:var(--cool);font-weight:600}#status{min-height:1.6em}
+aside{background:#faf5ea;padding:1rem 1.2rem;border-left:4px solid #967335}textarea{width:100%;resize:vertical;min-height:5rem}
+#results{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}td,th{border-bottom:1px solid var(--faint);padding:.5rem .3rem}
+td:last-child{text-align:right}.danger{color:var(--red);font-weight:bold}a{color:var(--red)}
+@media(max-width:47em){.split{grid-template-columns:1fr;gap:1rem}.check{flex-wrap:wrap}.check select{width:100%}section{margin-top:.9rem}}
+@media(forced-colors:active){button[aria-pressed=true]{outline:3px solid Highlight}}
+</style>
+</head>
+<body><header>
+<small id="release"></small>
+<h1>Playtest notebook</h1>
+<p>Ask permission first. Use a fresh game profile for each player. Observe the first 20 minutes without coaching. Load later scenes separately. Keep this sheet on the observer’s screen.</p>
+</header><main>
+<section>
+<div class="row">
+<label>Player<select id="slot"></select></label>
+<label>Input<select id="input"><option>Unspecified</option><option>Keyboard</option><option>Pointer</option><option>Touch</option><option>Controller</option><option>Mixed</option></select></label>
+<label>Session<select id="part"><option>Opening</option><option>Mine</option><option>Witness trail</option><option>Save and return</option><option>Story career</option><option>Standard career</option></select></label>
+</div>
+<p>Use one timer at a time. Switch activities as play changes. Stop before changing player or session. The clock continues when the tab is hidden.</p>
+<div class="row"><output id="clock" aria-live="off">0:00</output><span id="timing"></span><button id="stop">Stop</button><button id="action">Mark first meaningful action</button></div>
+<div id="activities" class="row"></div>
+<div id="events" class="row"></div>
+<div id="totals"></div>
+</section>
+<section class="split">
+<div>
+<h2>What happened?</h2>
+<p>Score unassisted tasks. Leave unobserved results open. Record every unexpected change of progress.</p>
+<div id="checks"></div>
+<label for="note">Optional anonymous observations</label>
+<textarea id="note" maxlength="1200" placeholder="What did the player expect? Which chapter felt slow? Exclude names and private information."></textarea>
+</div>
+<aside><span class="mark">Observer only</span><h2>Earned checkpoints</h2>
+<p>Restore each code from Settings in a separate full game test profile. Review the import before confirming. It replaces the active chronicle.</p>
+<label>Scene<select id="checkpoint"></select></label>
+<div class="row"><button id="copy">Copy save code</button></div>
+<textarea id="code" aria-label="Save code" readonly spellcheck="false"></textarea>
+<p>Each scene resumes a fixed example career. It cannot reflect choices made by this player in a different session.</p>
+<details><summary>Facilitator prompts</summary>
+<p>At the mine ask which group is threatened and how they would reposition it. At the inquiry ask who signed, what changed, and what the rival reply could do to the vote.</p>
+<p>The example uses a second seal. Lucan gave public evidence in Milan. Use the actual forecast on this floor to check the prediction.</p>
+<p>Have them save, leave and resume. Ask where they expect to return before loading. Check the restored orders, location and equipment.</p>
+</details></aside></section>
+<section><h2>Group results</h2>
+<div id="results" tabindex="0" role="region" aria-label="Group results"></div>
+<p>Results cover up to eight anonymous slots. Any unexpected rollback needs investigation. A small playtest cannot establish demand.</p></section>
+<section>
+<h2>Keep the notes</h2>
+<p>This page works offline. It keeps notes in memory until you close or reload the page. Save a local file before leaving. It contains the observations you entered and excludes the campaign codes. Nothing is sent.</p>
+<div class="row"><button id="export" class="primary">Save observations</button><button id="discard">Clear this player</button></div>
+<div id="status" role="status"></div>
+</section>
+</main>
+<script type="module">
+const kit=/*data*/;
+/*observer*/
+</script></body></html>

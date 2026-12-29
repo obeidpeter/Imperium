@@ -96,6 +96,7 @@ test('every campaign mission family keeps its required conditions in compact sta
   }
   assert.ok(council);const before=G.serialize(council),votes=compactChamberReadout(council);
   assert.match(votes.votes,/\d+\/13 support · 7 needed/);assert.match(votes.projection,/projected if you change nothing/);assert.match(votes.deadline,/hours to vote/);
+  assert.equal(votes.estimate,`After rivals ≈ ${votes.projection.match(/\d+\/13/)[0]}`);
   assert.equal(G.serialize(council),before);
   // The compact clock must refresh even if the delegate DOM happens to be
   // identical across two hours; changed forecasts must still refresh it too.
@@ -108,6 +109,7 @@ test('every campaign mission family keeps its required conditions in compact sta
   for(let count=0;council.encounter.status==='active'&&count<30;count++)assert.ok(yieldFloor(council).ok);
   assert.notEqual(chamberReadoutKey(council,markup),activeKey);
   assert.equal(compactChamberReadout(council).deadline,'Vote complete');
+  assert.equal(compactChamberReadout(council).estimate,'');
 });
 
 test('help, mission details and logs start collapsed; required warnings and primary pause remain outside them',()=>{

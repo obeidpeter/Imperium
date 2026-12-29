@@ -1,13 +1,13 @@
 {
   "version": 35,
-  "sourceDigest": "ec202a4be28e45377960f0d944bce06ef05d0442c3c38f6f5d4f2c9be02c3f54",
+  "sourceDigest": "baceb4f626fd7e75ea69fe890fccf0139284388dd0609ebd2ff01df3bc60ccec",
   "method": "Code-authored garments and performances over MakeHuman CC0 anatomy; self-contained editable glTF 2.0; no purchased or commissioned assets.",
   "characters": [
     {
       "id": "marcellus",
       "path": "art-source/characters/marcellus-v035.glb",
-      "bytes": 6549820,
-      "sha256": "151788d9986c70957a817c93897702f34416ce771267c84c410e6366a833bf58",
+      "bytes": 6549808,
+      "sha256": "963130a6dad4d6618cac619087471e5c027f510014143143e0dc0710b6a4398b",
       "meshes": 22,
       "skins": 15,
       "joints": 35,
@@ -35,8 +35,8 @@
     {
       "id": "lucan",
       "path": "art-source/characters/lucan-v035.glb",
-      "bytes": 6373872,
-      "sha256": "f3d0f38b9a41927f60710b656ec0707f580bac17fc65726f2caf696fa274dbdf",
+      "bytes": 6373860,
+      "sha256": "eb27ef363d94f678f3959ca651fb4c879fccf74ac4ff7de68b538097d8f7aee6",
       "meshes": 22,
       "skins": 15,
       "joints": 34,
@@ -64,8 +64,8 @@
     {
       "id": "persian-guard",
       "path": "art-source/characters/persian-guard-v035.glb",
-      "bytes": 8871552,
-      "sha256": "860b8020bdaa80baf1dd07ebc3acf0e95101f4e504a0abf5567d009d5a61ad06",
+      "bytes": 8871544,
+      "sha256": "d3b6c4e1be3ac21c66ea97648907d1962a84688034682f2b5e0820a5a031139c",
       "meshes": 22,
       "skins": 15,
       "joints": 31,

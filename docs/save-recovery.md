@@ -8,6 +8,20 @@ A checkpoint boundary changes when chapter, phase, encounter index/status, a rec
 
 Current and history envelopes are written together as one record in IndexedDB and one mirrored localStorage value. Historical entries do not recursively contain older history. Each payload retains its own checksum and must pass the same game-state validation as a normal load. A corrupt current payload can leave usable history, but recovery is never silently applied. If the whole browser record or site data is deleted, the history may be lost too; keep an exported save independently.
 
+## Quick save and five named slots
+
+Manual saves stay on this device. They use their own versioned records in IndexedDB with a local storage fallback. The browser reads the older shared collection, copies only missing records, reads them back and retains the original. A malformed collection blocks replacement. Individual damaged entries can be downloaded unchanged. Intact slots can still be exported if migration runs out of room. A confirmed deletion leaves a marker when necessary to prevent a retained original from restoring the deleted slot.
+
+Open Saves to export a slot, inspect the proposed load, or explicitly remove an unwanted copy. Save payloads take precedence over thumbnails when storage is short. Download the old collection before discarding it. Review a migrated slot in the game first. Neither a portable code nor the desktop chronicle backup includes the manual library. Use the individual exports to retain it when moving devices.
+
+The separate local Archive can retain three successful departures per encounter. A library failure leaves the main chronicle intact. Turning points are held only while that encounter is in memory. Starting practice or a Frontier session leaves Continue and Export pointing at the real chronicle.
+
+## Returning to a live encounter
+
+Pause and wait for **Saved** before leaving. **Continue your chronicle** restores that point with the clock stopped. Playing a single round saves again at the end of the round. When you resume ordinary play, the first active tick consumes the previous resume point. Until the next pause, reloading starts the encounter again. Exact retry always uses the original encounter start.
+
+If an earlier write is still pending, the save indicator stays busy until the latest pause for that campaign has been stored. A conflict with another tab interrupts this process. Export the progress you want to keep before deciding which copy to load.
+
 ## Concurrency and durability
 
 IndexedDB reads the latest record, checks the expected sequence, increments that sequence, and writes current state plus history in **one readwrite transaction**. IndexedDB serializes transactions on that store across tabs. This compare-and-write is still enforced when Web Locks is absent and when localStorage is disabled.
@@ -37,7 +51,9 @@ The default production database remains `sacramentum`, store `saves`, record `ca
 
 ## Verification and isolated browser harness
 
-`node --test tests/storage.test.mjs` currently passes **25 targeted tests**. These import the actual storage module and use transactional platform doubles. They verify transaction completion, mirrored/fallback stores, concurrent stale-write rejection without Web Locks, a denied Web Locks request, unsafe fallback refusal, bounded history, non-mutating preview, explicit restore and sequence checks, current/history corruption, takeover notifications, and legacy portable formats. They are not evidence of physical devices or browser eviction.
+Run `node --test tests/storage.test.mjs tests/session-boundaries.test.mjs` to check storage and save coordination. The tests use the production modules with simulated platform services. They cover transaction completion, mirrors and fallback, stale writes, unavailable Web Locks, a delayed checkpoint, bounded history, preview and restore, corruption, takeover notifications and older save codes.
+
+After building the game, run `ACCESS_CASE=checkpoint npm run smoke:access` in a POSIX shell for a browser test with a real Web Lock. It records two pauses before releasing the lock, reloads, plays one round and checks the next reload. See [campaign validation](campaign-validation.md) for the complete input checks. Browser eviction and device shutdown still need separate checks.
 
 Serve the source project and open:
 

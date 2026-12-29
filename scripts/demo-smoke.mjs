@@ -24,6 +24,8 @@ const output=fileURLToPath(new URL('../tests/visual-results/demo/',import.meta.u
 await access(join(dist,'index.html')).catch(()=>{throw new Error('Build the demo first: npm run build:demo');});
 const build=JSON.parse(await readFile(join(dist,'build-report.json'),'utf8'));
 assert.equal(build.edition,'demo','This check is for the demo build');
+const cards=await import(pathToFileURL(join(dist,'src/data/practice-cards.js')));
+assert.deepEqual(cards.PRACTICE_CARDS,{},'No late-game practice starts are packaged with the demo');
 let playwright;
 for(const specifier of [process.env.PLAYWRIGHT_MODULE,'playwright'].filter(Boolean)){
   try{const m=await import(isAbsolute(specifier)?pathToFileURL(specifier).href:specifier);playwright=m.chromium?m:m.default;break;}catch{}
@@ -88,8 +90,15 @@ try{
   assert.ok(/The full game is coming to Steam\./.test(end)||await page.locator('.demo-store').count()===1,'the full game is named');
   assert.equal(await page.locator('[data-cmd="advance"]').count(),0,'No appointment to accept in the demo');
   await page.locator('.ceremony-advance').scrollIntoViewIfNeeded();await page.locator('.ceremony-advance').screenshot({path:join(output,'end-of-demo.png')});
+  const filing=Game.payHearing(told);assert.ok(filing);
+  await page.locator('[data-cmd="seal-roll"][data-id="witness"]').click();
+  assert.ok(Game.sealPayRoll(told,'witness').ok);
+  await page.locator('.pay-receipt').first().waitFor();
+  assert.match(await page.locator('.pay-receipt').first().innerText(),new RegExp(filing.witness));
+  await page.locator('.pay-receipt').first().screenshot({path:join(output,'signed-receipt.png')});
+  record('the surviving witness signs the missing watch into the demo record');
   await page.locator('.demo-end [data-cmd="export"]').click();await page.locator('#modal[open] #save-code').waitFor();
-  const kept=await restoreCode(await page.locator('#save-code').inputValue());
+  const exported=await page.locator('#save-code').inputValue(),kept=await restoreCode(exported);
   assert.equal(Game.serialize(kept),Game.serialize(told),'The kept code is the same chronicle, its closing told, ready for the full game');
   const full=Game.deserialize(Game.serialize(kept));assert.ok(Game.advanceChapter(full).ok);assert.equal(full.chapter,4);
   record('Chapter III’s promotion is the End of the demo; Keep a save code gives the same chronicle, which the full game advances');
@@ -97,6 +106,9 @@ try{
   assert.deepEqual(report.failedRequests,[],'No request failed: the demo asks for nothing its build left out');
   assert.deepEqual(report.errors,[],'No page errors');
   record('no request failed and no page error');
+  // Only the test player's earned code. A separate run imports these exact
+  // bytes into a clean packaged app without access to this profile.
+  await writeFile(join(output,'handover.json'),JSON.stringify({revision:build.revision,code:exported}));
 }finally{
   await browser.close();server.close();
   await writeFile(join(output,'report.json'),JSON.stringify(report,null,2));

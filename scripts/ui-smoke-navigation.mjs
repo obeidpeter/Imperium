@@ -199,3 +199,20 @@ export async function openRoster(page){
   await page.locator('[data-role="roster"]').waitFor({state:'visible'});
   return true;
 }
+
+// Composite translucent backgrounds under the text using the browser’s resolved colours.
+export async function textContrast(page,selector){
+  const measured=await page.locator(selector).first().evaluate(el=>{
+    const rgba=value=>{const n=value.match(/[\d.]+/g)?.map(Number)??[];if(n.length<3)throw new Error(`Unsupported computed color: ${value}`);return [...n.slice(0,3),n[3]??1];};
+    const over=(fg,bg)=>fg.slice(0,3).map((c,i)=>c*fg[3]+bg[i]*(1-fg[3]));
+    const ancestors=[];for(let n=el;n;n=n.parentElement)ancestors.unshift(n);
+    let background=[255,255,255];const images=[];
+    for(const n of ancestors){const s=getComputedStyle(n);background=over(rgba(s.backgroundColor),background);if(s.backgroundImage!=='none')images.push({element:n.id||n.className||n.tagName,image:s.backgroundImage});}
+    const foreground=over(rgba(getComputedStyle(el).color),background);
+    const luminance=rgb=>rgb.map(c=>{const v=c/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+    const f=luminance(foreground),b=luminance(background);
+    return {foreground,background,ratio:(Math.max(f,b)+.05)/(Math.min(f,b)+.05),backgroundImages:images};
+  });
+  assert.ok(measured.ratio>=4.5,`${selector}: text must reach 4.5:1 against its computed background ${JSON.stringify(measured)}`);
+  return {selector,...measured};
+}

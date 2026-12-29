@@ -104,13 +104,15 @@ export function chapterOfflineAssets(chapter,availableFiles=[],{desktop}={}) {
   return [...new Set([...chapterAssets(chapter).filter(path=>!isFlatArt(path)),...shared3D,...chapterAudioAssets(chapter)])];
 }
 export const chapterFlatAssets=chapter=>chapterAssets(chapter).filter(isFlatArt);
-// Only catalogued 3D scenery can be left out of a tactical download. Both
-// views still get the dynamic modules, character previews and shared textures.
+// Regular tactical play retains 3D kit inspection. The optional light
+// download keeps the same scripts, rules, portraits, 2D art and audio, but
+// no sculpted models, material maps or renderer-only textures.
 export function splitChapterPack(paths){
   const models=new Set(worldFiles().filter(file=>file.endsWith('.glb')).map(file=>'./'+file));
   const shared=[],scenery=[];
   for(const path of paths)(models.has(path)?scenery:shared).push(path);
-  return {shared,scenery};
+  const light=shared.filter(path=>!/^\.\/assets\/(models|textures|showcase)\//.test(path));
+  return {shared,scenery,light};
 }
 let chapterRequest=0;
 // Atlases only the 2D tactical view draws, never painted 3D figures.

@@ -69,12 +69,14 @@ The ground textures and the tree kits' bark and plant textures come from **Poly 
 
 ## Audio
 
-Fourteen original AI-generated MP3s are bundled locally, all made through the connected Runway tool without reference recordings:
+Imperium includes eighteen local AI-generated MP3s. The first fourteen were made through the connected Runway tool without reference recordings.
 - **Three music beds:** Google's Lyria 3 (`lyria-3-clip`).
 - **Four environmental ambiences and three combat and footstep sounds:** Runway's sound-effects workflow.
 - **Four fictional characters' voice lines:** ElevenLabs v3 (`eleven_v3`), with the provider's catalogue voices Elias, Kirk, Clint and Marlene. No real person's voice was requested or imitated.
 
 The manifest and the [generation record](graphics-prompts/presentation-v015.json) keep the exact prompts, models, voices and task IDs. The music was later re-encoded smaller.
+
+Four additional speech files for the oath, Lucan, Sabinus and the veteran instructor use OpenAI Sound library voices. The [recording ledger](voices-and-sound.md) and [asset manifest](asset-manifest.json) identify the lines, edits and files. Commercial use of generated audio requires review of the terms applicable to each source at the time of generation.
 
 On the web the recordings are left out of the first download and come with the chapter downloads, or with the explicit complete download. The desktop app installs them all. No temporary signed media URL is shipped. The interface's short sound cues are synthesized by the game's code.
 

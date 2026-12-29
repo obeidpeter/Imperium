@@ -6,10 +6,10 @@ const CAMP_COMMANDS = new Set([
   'operation-choice', 'specialize-veteran', 'operational-plan', 'field-approach',
   'expanded-upgrade', 'command-upgrade', 'approach-upgrade',
   'company-package', 'company-up', 'company-down',
-  'reply',
+  'reply', 'first-decree', 'seal-roll', 'advance', 'send-relief', 'withdraw-escort',
   'agreement-honour', 'agreement-break', 'settle-honour', 'settle-break',
   'soldier', 'adopt-soldier', 'orders-save', 'squad-orders-save', 'soldier-party',
-  'end-iron', 'archive-replay', 'replay'
+  'end-iron', 'archive-replay', 'replay', 'served', 'turning-point', 'play-challenge'
 ]);
 const EDITOR_COMMANDS = new Set(['orders-edit', 'squad-orders-edit']);
 

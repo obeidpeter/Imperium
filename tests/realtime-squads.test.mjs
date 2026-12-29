@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorld,queueCommand,step,snapshotWorld,restoreWorld,worldHash} from '../src/core/realtime/simulation.js';
 import {formationGroup,orderDelayTicks,reservedCommand} from '../src/core/realtime/command.js';
-import {exchangeSpread,memberFell,membersOf,squadModifiers,squadById,singleWard} from '../src/core/realtime/squads.js';
+import {exchangeSpread,memberFell,membersOf,squadModifiers,squadById,singleWard,moveSquads,routeSquad} from '../src/core/realtime/squads.js';
 import {splitStreams} from '../src/core/realtime/rng-streams.js';
 import {combatBreakdown} from '../src/core/battle.js';
 import {makeUnit} from '../src/core/shared.js';
@@ -24,6 +24,30 @@ const gothic=(id,at,over={})=>({id,name:`${id} band`,side:'enemy',role:'infantry
 const world=(squads,{command=3,chapter=5,actors=[hero()],seed=9,map=grass()}={})=>createWorld({map,seed,actors,squads,command,chapter});
 const order=(w,squads,o)=>queueCommand(w,{actorId:'hero',kind:'order',payload:{squads,order:o}});
 const run=(w,n)=>{for(let i=0;i<n;i++)step(w);};
+
+test('the standard waits for stragglers and re-forms around the men standing on each step',()=>{
+  const w=world([roman('a',[32,30]),gothic('far',[95,50])]),a=squadById(w,'a');
+  routeSquad(w,a,{x:65,z:30},{run:true});
+  const start=a.x;
+  a.members.reverse();
+  const order=[...a.members],men=membersOf(w,a).sort((l,r)=>l.slot-r.slot);
+  assert.ok(men.length>=3);
+  const stragglers=men.slice(1);
+  for(const m of stragglers)m.x-=20;
+  moveSquads(w);
+  assert.equal(a.x,start);assert.deepEqual(a.members,order);
+  assert.deepEqual(men.map(m=>m.slotIndex),men.map((_,i)=>i));
+  for(const m of stragglers)m.down=true;
+  moveSquads(w);
+  assert.ok(a.x>start,'a downed soldier cannot hold up the march');
+  const resumed=a.x;
+  men[0].carriedBy='hero';
+  moveSquads(w);assert.equal(a.x,resumed);assert.equal(a.moving,false);
+  men[0].carriedBy=null;
+  for(const m of stragglers)m.down=false;
+  moveSquads(w);assert.equal(a.x,resumed,'the rejoining soldiers must catch up again');
+  assert.deepEqual(a.members,order);
+});
 
 test('E25: Command capacity, refill at each round boundary, one point a squad and one for a formation of up to three',()=>{
   const w=world([roman('a',[20,30]),roman('b',[20,36]),roman('c',[20,42]),gothic('far',[95,50])],{command:3});

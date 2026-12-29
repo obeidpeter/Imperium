@@ -166,9 +166,13 @@ export function squadCentre(world,squad,anyone=false){
 // The squad's front centre follows its path at the pace of its slowest man,
 // times its formation's march (a shield wall half); marsh slows all but a line.
 export function squadSpeed(world,squad){
-  const men=membersOf(world,squad);if(!men.length)return 0;
+  return paceOf(world,squad,membersOf(world,squad));
+}
+function paceOf(world,squad,men){
+  if(!men.length)return 0;
   const run=squad.gait==='run'&&!squad.formation?.includes?.('shield');
-  const pace=Math.min(...men.map(m=>run?derivedValues(m).run:MOVEMENT.walk));
+  let pace=MOVEMENT.walk;
+  if(run){pace=Infinity;for(const m of men)pace=Math.min(pace,derivedValues(m).run);}
   const grid=navGrid(world.map),terrain=terrainAtPoint(world.map,squad.x,squad.z);
   const ground=terrain==='marsh'&&squad.formation==='line'?FORMATIONS.line.marsh:speedFactor(grid,squad.x,squad.z);
   const mounted=['cavalry','heavy'].includes(squad.role),bonus=mounted?(['marsh','ford','rubble'].includes(terrain)?MOUNTED_PACE.rough:run?MOUNTED_PACE.run:MOUNTED_PACE.walk):1;
@@ -186,10 +190,14 @@ const STRAGGLE=12;
 export function moveSquads(world){
   const grid=navGrid(world.map);
   for(const squad of squadsOf(world)){
-    if(!fielded(world,squad)){squad.moving=false;continue;}
+    // Men can fall or be carried between steps, never during this march. Keep
+    // one local slot order for both the straggler check and actual movement.
+    const men=squad.strength>0?membersOf(world,squad):[];
+    if(!men.length){squad.moving=false;continue;}
+    men.sort((a,b)=>a.slot-b.slot);
     let moved=0;
-    if(squad.path.length&&!straggling(world,squad)){
-      let budget=squadSpeed(world,squad)*DT;
+    if(squad.path.length&&!straggling(squad,men)){
+      let budget=paceOf(world,squad,men)*DT;
       while(budget>1e-9&&squad.path.length){
         const next=squad.path[0],dx=next.x-squad.x,dz=next.z-squad.z,d=span(dx,dz);
         const arriving=d<=budget+MOVEMENT.arrive,point=arriving?next:{x:squad.x+dx/d*budget,z:squad.z+dz/d*budget};
@@ -202,7 +210,7 @@ export function moveSquads(world){
       if(!squad.path.length)squad.gait=null;
     }
     // A run-up for a charge: metres covered in a straight line on firm ground.
-    const firm=!['marsh','ford'].includes(terrainAtPoint(world.map,squad.x,squad.z));
+    const firm=moved>0&&!['marsh','ford'].includes(terrainAtPoint(world.map,squad.x,squad.z));
     squad.runUp=moved>0&&firm?squad.runUp+moved:moved>0?0:Math.max(0,squad.runUp-MOVEMENT.walk*DT*4);
     squad.moving=moved>0;
     if(moved>0){squad.stillSince=world.tick;if(squad.braced){squad.braced=false;emit(world,{kind:'squad-unbraced',squadId:squad.id});}}
@@ -213,16 +221,17 @@ export function moveSquads(world){
       squad.fx=squad.order.fx;squad.fz=squad.order.fz;
     }
     // The men keep their places: each walks (or runs, to catch up) to his slot.
-    const men=membersOf(world,squad),marching=squad.path.length>0&&span(squad.goal.x-squad.x,squad.goal.z-squad.z)>12&&!squad.contact;
+    const marching=squad.path.length>0&&span(squad.goal.x-squad.x,squad.goal.z-squad.z)>12&&!squad.contact;
     const slots=formationSlots(shapeOf(squad,{marching}),men.length);
-    men.sort((a,b)=>a.slot-b.slot);
-    // The squad's pace is the same for every man this tick (it reads only the squad and which men stand): found once.
+    // The standard may have crossed a terrain edge or stopped running.
+    // Recompute pace once at its new position if anyone needs it.
     let walkPace=null;
-    men.forEach((m,i)=>{
+    for(let i=0;i<men.length;i++){
+      const m=men[i];
       m.slotIndex=i;
-      if(m.action||m.order||m.staggerUntil>world.tick)return;
+      if(m.action||m.order||m.staggerUntil>world.tick)continue;
       const target=slotPoint(squad,slots[i]),d=span(target.x-m.x,target.z-m.z);
-      if(d<.05){m.moving=false;m.gait=null;m.slotPath=null;turnToward(m,squad.fx,squad.fz);return;}
+      if(d<.05){m.moving=false;m.gait=null;m.slotPath=null;turnToward(m,squad.fx,squad.fz);continue;}
       // Ground between a man and his place (a wall, a rock): he goes round by a route, found when the
       // straight way is blocked and dropped once his place has moved on from its end.
       let aim=target;
@@ -232,21 +241,24 @@ export function moveSquads(world){
         else{while(m.slotPath.length>1&&span(m.slotPath[0].x-m.x,m.slotPath[0].z-m.z)<.3)m.slotPath.shift();aim=m.slotPath.length>1?m.slotPath[0]:target;}
       }
       const dx=aim.x-m.x,dz=aim.z-m.z,da=span(dx,dz)||1;
-      const run=d>2.5,rough=['marsh','ford','rubble'].includes(terrainAtPoint(world.map,m.x,m.z)),mounted=m.mounted?(rough?MOUNTED_PACE.rough:MOUNTED_PACE.run):1;
-      const pace=(run?derivedValues(m).run*mounted:walkPace??=Math.max(MOVEMENT.walk,squadSpeed(world,squad)))*speedFactor(grid,m.x,m.z)*DT,step=Math.min(da,pace);
+      const run=d>2.5,rough=run&&m.mounted&&['marsh','ford','rubble'].includes(terrainAtPoint(world.map,m.x,m.z)),mounted=m.mounted?(rough?MOUNTED_PACE.rough:MOUNTED_PACE.run):1;
+      const pace=(run?derivedValues(m).run*mounted:walkPace??=Math.max(MOVEMENT.walk,paceOf(world,squad,men)))*speedFactor(grid,m.x,m.z)*DT,step=Math.min(da,pace);
       const nx=m.x+dx/da*step,nz=m.z+dz/da*step;
       if(walkable(grid,nx,nz)&&traversableStep(grid,m,{x:nx,z:nz})){m.x=nx;m.z=nz;m.moving=step>1e-6;m.gait=run?'run':'walk';m.walked+=step;turnToward(m,dx,dz);}
       else{m.moving=false;m.gait=null;if(!m.slotPath){const route=findRoute(grid,m,target);m.slotPath=route.points.length?route.points:null;}}
-    });
+    }
   }
 }
 // Most of the squad's men far from their places: the standard waits for them.
-function straggling(world,squad){
-  const men=membersOf(world,squad);if(men.length<2)return false;
+function straggling(squad,men){
+  if(men.length<2)return false;
   const marching=squad.path.length>0&&span(squad.goal.x-squad.x,squad.goal.z-squad.z)>12&&!squad.contact;
   const slots=formationSlots(shapeOf(squad,{marching}),men.length);let far=0;
-  [...men].sort((a,b)=>a.slot-b.slot).forEach((m,i)=>{const p=slotPoint(squad,slots[i]);if(span(p.x-m.x,p.z-m.z)>STRAGGLE)far++;});
-  return far*2>men.length;
+  for(let i=0;i<men.length;i++){
+    const m=men[i],p=slotPoint(squad,slots[i]);
+    if(span(p.x-m.x,p.z-m.z)>STRAGGLE&&++far*2>men.length)return true;
+  }
+  return false;
 }
 function turnToward(actor,dx,dz){const d=span(dx,dz);if(d<1e-6)return;actor.fx=dx/d;actor.fz=dz/d;}
 

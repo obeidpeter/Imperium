@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {fileURLToPath} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {menuCommand,revealControl,closePanel,storyScenesOff} from './ui-smoke-navigation.mjs';
+import {menuCommand,revealControl,closePanel,storyScenesOff,textContrast} from './ui-smoke-navigation.mjs';
 import {CONFIG} from '../src/config.js';
 import * as Game from '../src/core/game.js';
 
@@ -27,6 +27,10 @@ async function pause(value){
 }
 
 async function launch(){
+  const launcher='.site-landing button[data-cmd="skirmish-setup"]';
+  if(await page.locator(launcher).isVisible()){
+    await textContrast(page,launcher);await page.hover(launcher);await textContrast(page,launcher);
+  }
   await menuCommand(page,'skirmish-setup');
   await page.selectOption('#skirmish-mode','duel');
   await page.selectOption('#skirmish-difficulty','veteran');

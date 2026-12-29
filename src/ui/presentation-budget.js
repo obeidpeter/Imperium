@@ -9,6 +9,7 @@ export const PRESENTATION_BUDGET=Object.freeze({
   // worlds and gameplay plan raised it from 12 MB for regional ground, trees and landmarks.
   // The owner raised it from 16 MB on 4 November 2026, when #74's restored faces left 32 KB.
   chapterOneGzipBytes:18_000_000,
+  chapterOneLightGzipBytes:14_750_000,
   // The shell plus any one chapter with its 2D art: a device's first visit there.
   // 26 MB accommodated the five restored face atlases and seam-safe distant
   // heads (+1.8 MB across the full asset inventory); the owner raised it to

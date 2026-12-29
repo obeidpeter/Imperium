@@ -66,6 +66,27 @@ test('Milan closes the unused option. Rome charges differently for an open, priv
     assert.equal(s.encounter.staged.supplies+cost,0);intact(s);
   }
 });
+test('a pre-hearing save keeps the original four sittings on Retry, while future departures get the new docket',()=>{
+  for(const id of ['ch7-council','ch10-tribunal','ch11-accounts','ch11-adlection']){
+    const camp=checkpoint(id);
+    // Recreate the older schema at the same legally earned departure.
+    delete camp.payRoll;delete camp.contractEdition;
+    const s=intact(camp);ok(G.startEncounter(s));
+    const e=s.encounter,brief=G.hearingBrief(s);
+    assert.ok(brief);assert.equal(e.commandCampaign.hearing,1);
+    assert.equal(e.log.pop(),brief);delete e.commandCampaign.hearing;
+    const old=G.serialize(s),options=G.caseOptions(s);
+    const restored=G.deserialize(old);ok(G.endTurn(restored));
+    ok(G.retry(restored));
+    assert.equal(G.serialize(restored),old,id);
+    assert.equal(G.hearingBrief(restored),'');
+    assert.deepEqual(G.caseOptions(restored),options);
+    assert.equal(G.coalitionWhipForecast(restored).early,null);
+    const fresh=intact(camp);ok(G.startEncounter(fresh));
+    assert.equal(G.hearingBrief(fresh),brief);
+    const start=G.serialize(fresh);ok(G.retry(fresh));assert.equal(G.serialize(fresh),start);
+  }
+});
 test('pivotal delegates, early hearings, and a full legitimacy vote follow the visible reply',()=>{
   for(const id of ['ch10-tribunal','ch11-accounts','ch11-adlection','ch12-legitimacy']){
     const s=checkpoint(id);ok(G.startEncounter(s));const e=s.encounter;

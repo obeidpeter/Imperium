@@ -53,12 +53,18 @@ function companionWitness(state){
 }
 // A battle's opportunity pair: its own under release 7's missions (data/mission-operations.js), else its chapter's.
 const opportunityPair=(state,id)=>(state.missionsVersion===1?MISSION_OPPORTUNITIES[id]:null)??definition(state).opportunities;
-export function initializeCommandCampaign(state){
+export function initializeCommandCampaign(state,record=null){
   if(!enabled(state))return;
   const e=state.encounter;e.campaignEdition=34;
   const witness=companionWitness(state);
   e.commandCampaign={plan:e.kind==='battle'&&e.type!=='training'?state.commandCampaign.plan:'balanced',opportunity:null,case:null,escortPace:2,cavalryDenied:false,witness:witness?.id??null};
-  if(e.kind==='contest'){openHearing(state,e);return;}
+  if(e.kind==='contest'){
+    // In-progress older hearings have no docket. Adding one on retry
+    // changes cases, costs and the earliest legal vote. Only a new
+    // departure or a recorded hearing uses the new rules.
+    if(!record||record.hearing===1)openHearing(state,e);
+    return;
+  }
   const chapter=definition(state),pair=opportunityPair(state,e.id);
   for(const [i,id]of ['stores','signal'].entries()){const o=e.field?.objects.find(o=>o.id===id);if(o)o.label=pair[i].label;}
   if(e.type==='training')return;

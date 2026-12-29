@@ -128,9 +128,23 @@ export function createSoundscape({AudioContext:Context=globalThis.AudioContext??
     if(direction.ambienceOverride)next.ambience=direction.ambienceOverride;
     if(key!==sceneKey){stopVoice();sceneKey=key;}if(next.music!==scene.music||next.ambience!==scene.ambience){generation++;scene=next;}sync();
   }
+  // A missing output device can leave AudioContext.resume() pending forever.
+  // Let the existing printed-line fallback take over, and never play the
+  // timed-out line later if the user plugs in headphones. Decoding may
+  // continue to populate the bounded cache for a deliberate second attempt.
   async function speak(id){
     if(!Object.hasOwn(VOICE_LINES,id)||!settings.voices||!speechGain())return false;stopVoice();const request=++voiceRequest;
-    if(!await unlock()||request!==voiceRequest)return false;const decoded=await buffer('voice-'+id);
+    let timer;
+    const ready=async()=>{
+      if(!await unlock()||request!==voiceRequest||!active())return null;
+      return buffer('voice-'+id);
+    };
+    let decoded;
+    try{
+      const limit=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),8000);});
+      decoded=await Promise.race([ready(),limit]);
+    }finally{clearTimeout(timer);}
+    if(!decoded&&request===voiceRequest)voiceRequest++;
     if(!decoded||request!==voiceRequest||!settings.voices||!speechGain()||!active())return false;
     voice=make(decoded,{id:'voice-'+id,volume:speechGain()});if(!voice)return false;const spoken=voice;
     const cleanup=voice.source.onended;voice.source.onended=()=>{cleanup();if(voice===spoken){voice=null;onCaption(null);retuneBeds(.6);syncAdaptive();}};

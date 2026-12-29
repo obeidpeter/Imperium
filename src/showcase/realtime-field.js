@@ -9,6 +9,7 @@ import {actorById,liftable,validate} from '../core/realtime/abilities.js';
 import {objectById} from '../core/realtime/motion.js';
 import {ABILITIES,FIELD_BAR,FIELD_ORDER,REASONS,TIME,capabilityTasks} from '../data/realtime-rules.js';
 import {createFieldAlerts} from '../ui/field-alerts.js';
+import {movementSubmitted} from '../ui/live-performance.js';
 import {CARD} from '../data/realtime-squads.js';
 import {createLivePresenter,simPoint,stageEncounter,stageTile} from './live-figures.js';
 import {createFlatPresenter} from './flat-stage.js';
@@ -79,8 +80,26 @@ const shownKey=world=>world.actors.filter(a=>!a.hidden||a.side!=='enemy').map(a=
   '|'+(world.mission?`${world.mission.phase??0}:${(world.mission.points??[]).map(p=>p.secured?1:0).join('')}:${(world.mission.waves??[]).filter(w=>w.arrived).length}`:'')+
   `|${world.map.rev??0}:${world.fortifications?.revision??0}`;
 
-export function createRealtimeField({dom,world:initial,base:initialBase,options={},keymap=DEFAULT_KEYMAP,holdDelay=()=>450,callbacks={},kind='field',appearance=()=>null}){
+export function createRealtimeField({dom,world:initial,base:initialBase,options={},keymap=DEFAULT_KEYMAP,holdDelay=()=>450,callbacks={},kind='field',appearance=()=>null,recorder=null}){
   let world=initial,base=initialBase,stage=null,presenter=null,input=null,disposed=false;
+  let recording=callbacks.tape?.(world);
+  function queue(c,at){
+    const response=queueCommand(world,c);
+    if(response.ok){
+      recording?.accepted(c);
+      if(!['setOptions','setWalk','stop'].includes(c.kind))recorder?.order();
+      if(c.kind==='move'&&c.actorId===world.controlled&&(!clock.paused||stepping(clock))){
+        const h=me(),now=performance.now();
+        // Keep the initial press of a held arrow, finger or stick. A fresh
+        // click replaces a pending destination. A pause is never timed.
+        if(h&&(!metrics.pending||at!=null)){
+          if(metrics.pending)recorder?.discard();
+          metrics.pending={id:h.id,time:at>0&&at<=now?at:now,frame:metrics.frames,x:h.x,z:h.z};
+        }
+      }else if(['control','stop'].includes(c.kind))cancelMeasurement();
+    }
+    return response;
+  }
   const clock=createClock({speed:SPEEDS.includes(Number(options.gameSpeed))?Number(options.gameSpeed):1});
   let ability='strike',keyTarget=null,hoverPoint=null,hoverDirty=false,pressMove=false,force=false,armed=null,ranges=false,arrows=new Set();
   let logShown=0,eventMessage=null,lastNow=0,hudKey='',partyKey='',barKey='',pausedFor=null,interrupted=false,ended=world.status!=='active',shown=shownKey(world);
@@ -92,8 +111,30 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   const seen={paused:false,slowed:false};
   const metrics={ticks:[],clicks:[],clickFrames:[],frames:0,pending:null,moved:null};
   const canvas=dom.canvas;
+  function beginVisit(){
+    recorder?.begin(world.encounterId??base?.id??world.map?.id??kind,kind);
+  }
+  function cancelMeasurement(){
+    if(metrics.pending||metrics.moved)recorder?.discard();
+    metrics.pending=metrics.moved=null;
+  }
+  beginVisit();
+  let hudTick=-1,hudPaused=null,hudStamp='',sampleIndex=0;
   const hudRoot=canvas.closest('.rt-field'),unbindDisclosures=bindHudDisclosures(canvas.closest('.realtime-frame')??hudRoot);let coalitionSummaryKey='';
   const roster=fieldRoster(hudRoot,dom),labelSpace=fieldLabelSpace(canvas,hudRoot);
+  const hudListeners=new AbortController();
+  function speeches(open,focus=false){
+    if(!dom.speechToggle)return;
+    const compact=(open||focus)&&dom.speechToggle.getClientRects().length>0;
+    dom.speechToggle.setAttribute('aria-expanded',String(open&&compact));
+    if(!focus)return;
+    if(open){
+      const buttons=[...dom.abilityBar.querySelectorAll('[data-speech]')];
+      const active=buttons.find(b=>b.getAttribute('aria-pressed')==='true')??buttons[0];
+      for(const button of buttons)button.tabIndex=button===active?0:-1;
+      active?.focus();
+    }else if(compact)dom.speechToggle.focus();
+  }
   const me=()=>actorById(world,world.controlled);
   let lastGamepadMove=-Infinity;
   const gamepad=createGamepadController({
@@ -111,7 +152,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       const pointing=squads&&(squads.active||deploying(world));
       if(stopped){
         lastGamepadMove=-Infinity;
-        if(!pointing)queueCommand(world,{actorId:world.controlled,kind:'stop'});
+        if(!pointing)queue({actorId:world.controlled,kind:'stop'});
         return;
       }
       const now=performance.now();if(now-lastGamepadMove<110)return;lastGamepadMove=now;
@@ -119,9 +160,9 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       const dx=rx*x-fx*y,dz=rz*x-fz*y,d=Math.hypot(dx,dz);if(d<1e-4)return;
       if(pointing){squads.moveMarker(dx/d*2,dz/d*2);return;}
       stage?.springBack?.();
-      if(h.walkMode!==walk)queueCommand(world,{actorId:world.controlled,kind:'setWalk',payload:{walk}});
+      if(h.walkMode!==walk)queue({actorId:world.controlled,kind:'setWalk',payload:{walk}});
       const dist=walk?2.2:10;
-      queueCommand(world,{actorId:world.controlled,kind:'move',payload:{x:h.x+dx/d*dist,z:h.z+dz/d*dist}});
+      queue({actorId:world.controlled,kind:'move',payload:{x:h.x+dx/d*dist,z:h.z+dz/d*dist}});
     },
     onAction:(actionName,detail)=>{
       if(actionName==='menu'){callbacks.onMenu?.();return;}
@@ -272,15 +313,29 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   let squads=null;
   // A chamber (from Chapter VII): the Curia's hours, speeches and conversations (chamber-control.js) take
   // the pointer, the keys and the HUD; the battle's controls are not shown.
-  const makeChamber=()=>kind==='chamber'?createChamberControl({world:()=>world,dom,say,message,presenter:()=>presenter,canvas,keymap,rules:callbacks.chamber,
+  async function applyChamber(op){
+    // Board commands are applied before the asynchronous save. Begin the
+    // walk when the destination is legal. Do not unlock a second command.
+    const h=me(),initiator=world;
+    const start=op.kind==='walk'&&h&&op.unitId===h.id&&!clock.paused
+      ?{id:h.id,time:performance.now(),frame:metrics.frames,x:h.x,z:h.z}:null;
+    return callbacks.chamber.apply(op,()=>{
+      if(world!==initiator||disposed)return;
+      chamber.sync();
+      if(start&&!clock.paused){
+        cancelMeasurement();metrics.pending=start;
+      }
+    });
+  }
+  const makeChamber=()=>kind==='chamber'?createChamberControl({world:()=>world,dom,say,message,presenter:()=>presenter,canvas,keymap,rules:{...callbacks.chamber,apply:applyChamber},
     takeControl:id=>takeControl(id),pick:p=>pickAt(p),paused:()=>clock.paused&&!stepping(clock),announce:text=>{if(dom.announcer)dom.announcer.textContent=text;}}):null;
   let chamber=null;
   const orderReview=createOrderReview({dom,world:()=>world,paused:()=>clock.paused&&!stepping(clock),issue:command=>issue(command),say,
     opening:()=>{if(listOpen)toggleList(false);},
     replace:id=>{squads?.select({squadId:id});toggleList(true,id);},
     changed:()=>{squads?.update(true);readoutAt=-Infinity;saveResume('orders');}});
-  function issue(command){
-    const outcome=queueCommand(world,command);
+  function issue(command,at){
+    const outcome=queue(command,at);
     if(!outcome.ok){
       const reason=REASONS[outcome.reason]??'That cannot be done now.';
       if(command.kind==='order')alerts.refused(reason);else say(reason,{warning:true});
@@ -303,20 +358,30 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     const dt=lastNow?now-lastNow:0;lastNow=now;metrics.frames++;if(!world||disposed)return;
     if(menuOwnsPad())gamepad.suspend();
     else if(gamepad.poll(now).connected)wakeMenuPad();
-    const ticks=ended?0:advanceClock(clock,dt);interrupted=false;
+    const playingRound=stepping(clock),ticks=ended?0:advanceClock(clock,dt);interrupted=false;
     for(let i=0;i<ticks;i++){
-      const start=performance.now();step(world);metrics.ticks.push(performance.now()-start);if(metrics.ticks.length>2400)metrics.ticks.shift();
+      const start=performance.now();step(world);const cost=performance.now()-start;
+      if(recorder)recorder.step(cost,world.events);
+      else if(metrics.ticks.length<2400)metrics.ticks.push(cost);
+      else metrics.ticks[sampleIndex++%2400]=cost;
+      recording?.advanced();
       if(resumePending){resumePending=false;callbacks.onResume?.();}
       presenter?.onEvents(world.events);handleEvents(world.events);
       // An auto-pause stops the world at once: this frame's other ticks are dropped.
       if(interrupted)break;
     }
+    if(playingRound&&!stepping(clock)&&!interrupted&&!ended)saveResume('round');
     const nowShown=shownKey(world);if(nowShown!==shown){shown=nowShown;stage?.sync(sceneEncounter());}
-    if(metrics.pending){const h=me();if(h&&(h.x!==metrics.pending.x||h.z!==metrics.pending.z)){metrics.moved=metrics.pending;metrics.pending=null;}}
+    if(metrics.pending){
+      const h=me(),p=metrics.pending;
+      if(!h||h.id!==p.id||performance.now()-p.time>5000)cancelMeasurement();
+      else if(movementSubmitted(p,h,clockAlpha(clock))){metrics.moved=p;metrics.pending=null;}
+    }
     if(ticks)showPlanned();
     if(hoverPoint&&(hoverDirty||metrics.frames%6===0))readPointer();
     if(edge&&options.edgeScroll)edgeScroll(dt);
-    updateHud(now);
+    const hudStart=recorder?performance.now():0;
+    updateHud(now);if(recorder)recorder.hud(performance.now()-hudStart);
   }
   // Edge scrolling (a setting): the pointer at the scene's edge slides the view over the ground, about the
   // scene's height a second, as a drag would (stage pan); it springs back when the soldier moves or F is pressed.
@@ -328,8 +393,21 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     if(e.pointerType&&e.pointerType!=='mouse'){edge=null;return;}const r=canvas.getBoundingClientRect(),m=16;
     const x=e.clientX<r.left+m?-1:e.clientX>r.right-m?1:0,y=e.clientY<r.top+m?-1:e.clientY>r.bottom-m?1:0;edge=x||y?{x,y}:null;if(edge&&options.edgeScroll)stage?.wake?.();
   }
-  function frameDone(){
-    if(!metrics.moved)return;metrics.clicks.push(performance.now()-metrics.moved.time);metrics.clickFrames.push(metrics.frames-metrics.moved.frame);
+  function resourceSample(){
+    const info=stage?.renderer?.info;
+    return info?{...info.memory,calls:info.render.calls,triangles:info.render.triangles,shadows:stage.shadowUpdates}:null;
+  }
+  function frameDone(cost,{tier='balanced',visible=true}={}){
+    const active=visible&&!ended&&(!clock.paused||stepping(clock))&&!deploying(world);
+    if(recorder&&stage){
+      recorder.frame({tier,cost,active,controllable:visible&&!ended&&stage.revealed!==false,
+        width:canvas.width,height:canvas.height,view:stage.flat?'2d':'3d',
+        camera:stage.cameraView??'follow',resources:resourceSample});
+    }
+    if(!active){cancelMeasurement();return;}
+    if(!metrics.moved)return;
+    const latency=performance.now()-metrics.moved.time;
+    recorder?.movement(latency);metrics.clicks.push(latency);metrics.clickFrames.push(metrics.frames-metrics.moved.frame);
     if(metrics.clicks.length>50){metrics.clicks.shift();metrics.clickFrames.shift();}metrics.moved=null;
   }
   const nameOf=id=>actorById(world,id)?.name??'Someone';
@@ -486,13 +564,25 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       // The chamber's HUD is its own (the hour, the speakers, the speeches and the coalition); Pause still stops its walks.
       const paused=clock.paused&&!stepping(clock);expireEvent(now);
       chamber.update(now);
-      const chamberState=callbacks.chamber.state(),coalitionKey=chamberReadoutKey(chamberState,dom.coalition?.innerHTML??'');
-      if(coalitionKey!==coalitionSummaryKey){coalitionSummaryKey=coalitionKey;const c=compactChamberReadout(chamberState);
-        write(dom.voteSummary,c.votes);write(dom.voteProjection,c.projection);write(dom.deadlineBadge,c.deadline);}
-      if(dom.pauseButton){dom.pauseButton.textContent=paused?'Resume':'Pause';dom.pauseButton.setAttribute('aria-pressed',String(paused));}
-      if(dom.pausedBand)dom.pausedBand.hidden=!paused;if(listOpen&&metrics.frames%30===0)renderList();return;
+      const chamberState=callbacks.chamber.state(),coalitionKey=chamberReadoutKey(chamberState,chamber.coalitionRevision);
+      if(coalitionKey!==coalitionSummaryKey){coalitionSummaryKey=coalitionKey;const c=compactChamberReadout(chamberState,chamber.coalition);
+        write(dom.voteSummary,c.votes);write(dom.voteProjection,c.projection);write(dom.voteEstimate,c.estimate);write(dom.deadlineBadge,c.deadline);}
+      if(dom.pauseButton){
+        write(dom.pauseButton,paused?'Resume':'Pause');
+        if(dom.pauseButton.getAttribute?.('aria-pressed')!==String(paused))dom.pauseButton.setAttribute('aria-pressed',String(paused));
+      }
+      if(dom.pausedBand&&dom.pausedBand.hidden===paused)dom.pausedBand.hidden=!paused;if(listOpen&&metrics.frames%30===0)renderList();return;
     }
     const h=me(),paused=clock.paused&&!stepping(clock),round=roundOf(world),progress=world.tick%TIME.roundTicks/TIME.roundTicks;
+    // The clock advances at 20 Hz. Between ticks preserve immediate order,
+    // target and pause feedback without rebuilding team and ability lists.
+    const stamp=[world.controlled,keyTarget,armed,ability,ranges,force,clock.speed,clock.slow,world.queue.length,world.status,world.command?.left,listOpen].join('|');
+    if(hudKey&&hudTick===world.tick&&hudPaused===paused&&stamp===hudStamp){
+      expireEvent(now);squads?.update();showThreat();
+      if(listOpen&&metrics.frames%10===0)renderList();
+      return;
+    }
+    hudTick=world.tick;hudPaused=paused;hudStamp=stamp;
     hudRoot?.toggleAttribute('data-command-pause',paused&&kind==='field');
     const intel=kind==='field'?commandPauseIntel(world):null;
     if(dom.fieldIntelligence&&intel){
@@ -564,10 +654,13 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       if(hudRoot)write(dom.swordsButton,h.drawn?'Sheathe weapon':'Draw weapon');
       if(dom.healthText)dom.healthText.textContent=`${h.hp} / ${h.maxHp}`;
     }
-    if(dom.pauseButton){dom.pauseButton.textContent=paused?'Resume':'Pause';dom.pauseButton.setAttribute('aria-pressed',String(paused));}
+    if(dom.pauseButton){
+        write(dom.pauseButton,paused?'Resume':'Pause');
+        if(dom.pauseButton.getAttribute?.('aria-pressed')!==String(paused))dom.pauseButton.setAttribute('aria-pressed',String(paused));
+      }
     dom.slowButton?.setAttribute('aria-pressed',String(clock.slow));if(dom.stepButton)dom.stepButton.disabled=!paused||world.status!=='active';
     if(dom.speedState)dom.speedState.hidden=!clock.slow;
-    if(dom.pausedBand)dom.pausedBand.hidden=!paused;if(dom.roundLabel)dom.roundLabel.textContent=kind==='camp'?'Camp':`Round ${round}`;
+    if(dom.pausedBand&&dom.pausedBand.hidden===paused)dom.pausedBand.hidden=!paused;if(dom.roundLabel)dom.roundLabel.textContent=kind==='camp'?'Camp':`Round ${round}`;
     if(dom.clockTime)dom.clockTime.textContent=clockText(world.tick);dom.clockRing?.setAttribute('stroke-dasharray',`${Math.round(progress*100)} 100`);
     if(dom.currentAbility)dom.currentAbility.textContent=ABILITIES[ability]?.name??'Strike';dom.forceButton?.setAttribute('aria-pressed',String(force));
     dom.rangesButton?.setAttribute('aria-pressed',String(ranges));
@@ -619,7 +712,11 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     if(focused){const row=[...dom.listOptions.querySelectorAll('[data-option]')].find(r=>r.querySelector('span')?.textContent===focused);row?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});}
   }
   function useOption(o){
-    if(chamber){if(chamber.use(o.command)){listKey='';}return;}
+    if(chamber){
+      if(o.command.kind==='talk')toggleList(false);
+      if(chamber.use(o.command))listKey='';
+      return;
+    }
     if(o.command.kind==='control'){takeControl(o.command.actorId);return;}
     const outcome=issue(o.command);if(outcome.ok){say(`${o.label}.`,{announce:true});listKey='';renderList();}
   }
@@ -684,7 +781,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     const p=at??(pointer?pickAt(pointer):null);if(!p||!Number.isFinite(p.x))return false;
     const who=id??squads?.selection[0]??world.controlled,r=deploy(world,{id:who,x:p.x,z:p.z});
     const name=world.squads?.find(q=>q.id===who)?.name??actorById(world,who)?.name??'He';
-    if(r.ok){say(`${name} stands there.`,{announce:true});stage?.sync(sceneEncounter());hudKey='';}else say(REASONS[r.reason]??'Not there.',{warning:true});
+    if(r.ok){recorder?.order();recording?.accepted({kind:'place',id:who,x:p.x,z:p.z});say(`${name} stands there.`,{announce:true});stage?.sync(sceneEncounter());hudKey='';}else say(REASONS[r.reason]??'Not there.',{warning:true});
     return r.ok;
   }
   // When the first press was made (null: not armed). A page loaded under five seconds ago is no confirmation.
@@ -698,14 +795,18 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   // Sound the advance once it is confirmed (a second press within five seconds).
   function advance(){
     if(!deploying(world))return;const now=performance.now();
+    if(world.mission?.required?.includes('deploy')&&!world.used.includes('deploy')){
+      disarmAdvance();say('Place your soldier, a companion or a squad inside the deployment zone first.',{warning:true,announce:true});return;
+    }
     if(advanceArmed===null||now-advanceArmed>5000){advanceArmed=now;if(dom.advanceButton){dom.advanceButton.dataset.confirm='true';dom.advanceButton.textContent='Confirm: sound the advance';}
       say('Press again to sound the advance and start the battle.',{announce:true});return;}
     disarmAdvance();
     if(soundTheAdvance(world).ok){
+      recorder?.order();recording?.accepted({kind:'advance'});
       // Deployment commits outside step(); its signal would otherwise be
       // cleared before handleEvents sees the next tick's events.
       if(stage?.sound?.cue('order-advance',{intensity:.8})){signalWorld=world;signalTick=world.tick;stage.cuesPlayed++;}
-      showDeployment();setPaused(clock,false);say('The advance sounds. The battle begins.',{announce:true});squads?.clear();hoverDirty=true;}
+      showDeployment();setPaused(clock,false);resumePending=true;say('The advance sounds. The battle begins.',{announce:true});squads?.clear();hoverDirty=true;}
   }
   function press(p){
     stage?.sound?.unlock();if(document.activeElement!==canvas)canvas.focus({preventScroll:true});if(!world||world.status!=='active')return;
@@ -724,15 +825,15 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     }
     const button=p.touch&&armed?'right':p.button,it=intentAt(p,button,armed??ability);if(!it)return;
     if(it.command){
-      const h=me(),outcome=issue(it.command);
-      if(outcome.ok&&it.command.kind==='move'){pressMove=true;metrics.pending={time:p.time||performance.now(),frame:metrics.frames,x:h.x,z:h.z};}
+      const outcome=issue(it.command,p.time??performance.now());
+      if(outcome.ok&&it.command.kind==='move')pressMove=true;
       if(outcome.ok&&button==='right'&&ABILITIES[armed??ability])say(`${ABILITIES[armed??ability].name}.`);
     }else if(it.message)say(it.message,{warning:!!it.reason});
     armed=null;force=false;hover(p);readPointer();
   }
   function hold(p){
     if(chamber||!pressMove||options.holdToMove===false||!world)return;const pick=pickAt(p);
-    if(pick&&Number.isFinite(pick.x)&&!pick.actorId&&!pick.objectId)queueCommand(world,{actorId:world.controlled,kind:'move',payload:{x:pick.x,z:pick.z}});
+    if(pick&&Number.isFinite(pick.x)&&!pick.actorId&&!pick.objectId)queue({actorId:world.controlled,kind:'move',payload:{x:pick.x,z:pick.z}});
   }
   // The ability buttons and number keys follow one rule (intents.js abilityKey).
   function chooseAbility(id,{touch=false}={}){
@@ -758,7 +859,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     if(chamber&&!chamber.canControl(id)){say(`${a.name} has withdrawn: at 0 Resolve he cannot speak, but his vote still counts.`,{warning:true});return;}
     squads?.clear();keyTarget=null;targetState='';armed=null;ability='strike';readoutAt=-Infinity;
     if(id===world.controlled){refreshReadouts(performance.now());follow();say(`${a.name}. The view follows him.`);return;}
-    const outcome=queueCommand(world,{actorId:id,kind:'control'});
+    const outcome=queue({actorId:id,kind:'control'});
     if(outcome.ok){hurryClock(clock);step0(()=>{follow();buildAbilityBar();});say(`You control ${a.name}.`,{announce:true});}
   }
   // Run a callback once the queued command has been applied.
@@ -774,7 +875,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     const yaw=stage?.orbit.yaw??0,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);let dx=0,dz=0;
     for(const a of arrows){const [sx,sy]=ARROWS[a];dx+=rx*sx-fx*sy;dz+=rz*sx-fz*sy;}
     const d=Math.hypot(dx,dz);if(d<1e-6)return;
-    queueCommand(world,{actorId:world.controlled,kind:'move',payload:{x:h.x+dx/d*1.6,z:h.z+dz/d*1.6}});
+    queue({actorId:world.controlled,kind:'move',payload:{x:h.x+dx/d*1.6,z:h.z+dz/d*1.6}});
   }
   function announceStop(){
     const h=me();if(!h)return;
@@ -821,7 +922,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     switch(action){
       case 'pause':togglePause();return true;
       case 'slow_time':if(kind==='camp')return true;setSlow(clock,!clock.slow);if(clock.slow)seen.slowed=true;say(clock.slow?'Slow time: half speed.':'Normal time.');return true;
-      case 'step_round':if(kind==='camp')return true;if(deploying(world)){say(REASONS.DEPLOYING,{warning:true});return true;}if(clock.paused){pausedFor=null;stepRound(clock);say('Playing one round…');}else say(`Pause first (${firstKeyLabel('pause',keymap)}) to play one round.`);return true;
+      case 'step_round':if(kind==='camp')return true;if(deploying(world)){say(REASONS.DEPLOYING,{warning:true});return true;}if(clock.paused&&!stepping(clock)){pausedFor=null;stepRound(clock);resumePending=true;say('Playing one round…');}else say(`Pause first (${firstKeyLabel('pause',keymap)}) to play one round.`);return true;
       case 'combat_toggle':if(h)issue({actorId:h.id,kind:'setDrawn',payload:{drawn:!pendingDrawn()}});return true;
       case 'walk_toggle':if(h){issue({actorId:h.id,kind:'setWalk',payload:{walk:!h.walkMode}});say(!h.walkMode?`Walking everywhere (${firstKeyLabel('walk_toggle',keymap)}).`:'Running again on far clicks.');}return true;
       case 'target_next_enemy':case 'target_next_friend':{
@@ -854,7 +955,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       case 'help':callbacks.onPanel?.('help');return true;
       case 'ability_bar':
         if(squads?.active&&!deploying(world))dom.commandCard?.querySelector('button')?.focus({preventScroll:true});
-        else if(kind==='chamber')dom.abilityBar?.querySelector('[tabindex="0"]')?.focus();
+        else if(kind==='chamber')speeches(true,true);
         else revealAbility(dom.abilityBar,ability,{focus:true});return true;
       default:
         if(action.startsWith('panel_')||action==='map_overlay'){callbacks.onPanel?.(action.replace('panel_',''));return true;}
@@ -896,6 +997,13 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   function firstView(){if(kind!=='chamber'){follow();return;}if(!stage)return;stage.selected=world.controlled;stage.home();stage.wake?.();}
   function onKey(e){
     gamepad.notifyKeyboardOrMouse();
+    // While placing a line, arrows belong to the marker even when a
+    // rotation button has focus. Enter and Space still press that button.
+    if(squads?.planning&&dom.orderPlan?.contains(e.target)&&e.key.startsWith('Arrow')&&
+        !e.defaultPrevented&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!document.querySelector('dialog[open],[aria-modal="true"]')){
+      const move=actionFor(e,keymap);
+      if(ARROWS[move]){e.preventDefault();act(move);return;}
+    }
     if(!fieldShortcutAllowed(e,{canvas,root:canvas.closest('.rt-field'),modalOpen:!!document.querySelector('dialog[open],[aria-modal="true"]')}))return;
     // A held arrow walks a soldier on; in a chamber each press is one step to the next place.
     learnKey(e);if(e.repeat&&(!e.key.startsWith('Arrow')||chamber))return;const action=actionFor(e,keymap);if(!action||!world||!stage)return;
@@ -906,17 +1014,17 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     // Releasing an arrow stops it even if Ctrl/Alt/Shift was pressed while it
     // was held. Those modifiers must not strand a movement order.
     const move=Object.keys(ARROWS).find(a=>keymap[a]?.includes(e.code));
-    if(move&&!chamber&&arrows.delete(move)){if(!arrows.size){queueCommand(world,{actorId:world.controlled,kind:'stop'});announceStop();}}
+    if(move&&!chamber&&arrows.delete(move)){if(!arrows.size){queue({actorId:world.controlled,kind:'stop'});announceStop();}}
     if(action==='show_usable'||keymap.show_usable?.some(binding=>binding.split('+').at(-1)===e.code)){if(!options.labelsAlways)document.body.classList.remove('labels-full');if(intentionsShown){intentionsShown=false;presenter?.setIntentions?.(null);}chamber?.hideRivals?.();}
     // Letting H go ends the glance, whatever else was held with it.
     if(glancing&&(action==='camera_horizon'||keymap.camera_horizon?.some(binding=>binding.split('+').at(-1)===e.code)))glance(false);
   }
-  function onBlur(){glance(false);if(arrows.size){arrows.clear();queueCommand(world,{actorId:world.controlled,kind:'stop'});}}
+  function onBlur(){glance(false);if(arrows.size){arrows.clear();queue({actorId:world.controlled,kind:'stop'});}}
   // The window losing the focus (another window, another tab) takes the keyups of held keys with it: U lets go, so its
   // labels, a battle's intentions and the chamber's plans do not stay on until U is pressed again.
   function onWindowBlur(){onBlur();if(!options.labelsAlways)document.body.classList.remove('labels-full');if(intentionsShown){intentionsShown=false;presenter?.setIntentions?.(null);}chamber?.hideRivals?.();}
   function onLeave(){edge=null;}
-  function onHidden(){if(document.hidden){glance(false);if(!clock.paused){setPaused(clock,true);say('Paused while the page was hidden.');}saveResume('hide');}}
+  function onHidden(){if(document.hidden){cancelMeasurement();recorder?.interrupt();glance(false);if(!clock.paused||stepping(clock)){setPaused(clock,true);say('Paused while the page was hidden.');}saveResume('hide');}}
 
   function bind(){
     const click=(el,fn)=>{if(el)el.onclick=()=>{fn();canvas.focus({preventScroll:true});};};
@@ -956,7 +1064,10 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
         if(!clock.paused||stepping(clock))togglePause();
         if(listOpen)toggleList(false);
         orderReview.close({focus:false});keyTarget=null;
-        if(squads.openPlan())dom.planLeft.focus({preventScroll:true});
+        if(squads.openPlan()){
+          dom.orderPlan.scrollTop=0;dom.planLeft.focus({preventScroll:true});
+          dom.planLeft.scrollIntoView({block:'nearest',inline:'nearest'});
+        }
       };
       dom.planLeft.onclick=()=>squads.turn(-1);dom.planRight.onclick=()=>squads.turn(1);
       dom.planAhead.onclick=()=>squads.advanceBy(2);dom.planBack.onclick=()=>squads.advanceBy(-2);
@@ -979,16 +1090,34 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     if(dom.menuButton&&!dom.menuButton.dataset.cmd)dom.menuButton.onclick=()=>callbacks.onMenu?.();
     // The bar's panel buttons (release 12): each opens its panel as its key does. On a phone they fold into Panels.
     const foldPanels=()=>{dom.panels?.removeAttribute('data-open');dom.panelsToggle?.setAttribute('aria-expanded','false');};
+    if(dom.speechToggle){
+      const signal=hudListeners.signal;
+      const expanded=()=>dom.speechToggle.getAttribute('aria-expanded')==='true';
+      dom.speechToggle.addEventListener('click',()=>{foldPanels();speeches(!expanded(),true);},{signal});
+      // Use capture so a speech can return focus to the canvas, even
+      // when the selected speaker changes the list during the click.
+      hudRoot.addEventListener('click',e=>{
+        if(expanded()&&!dom.speechToggle.contains(e.target))speeches(false);
+      },{capture:true,signal});
+      hudRoot.addEventListener('focusin',e=>{
+        if(expanded()&&!dom.speechToggle.contains(e.target)&&!dom.abilityBar.contains(e.target))speeches(false);
+      },{signal});
+      hudRoot.addEventListener('keydown',e=>{
+        if(e.key==='Escape'&&expanded()){
+          e.preventDefault();e.stopPropagation();speeches(false,true);
+        }
+      },{signal});
+    }
     for(const b of hudRoot?.querySelectorAll('[data-panel]')??[])b.onclick=()=>{foldPanels();callbacks.onPanel?.(b.dataset.panel);};
     if(dom.panelsToggle)dom.panelsToggle.onclick=()=>{const open=!dom.panels.hasAttribute('data-open');dom.panels.toggleAttribute('data-open',open);
       dom.panelsToggle.setAttribute('aria-expanded',String(open));if(open)dom.panelList?.querySelector('button')?.focus({preventScroll:true});};
-    dom.panelList?.addEventListener('keydown',e=>{if(e.key==='Escape'&&dom.panels?.hasAttribute('data-open')){e.stopPropagation();foldPanels();dom.panelsToggle?.focus({preventScroll:true});}});
+    dom.panelList?.addEventListener('keydown',e=>{if(e.key==='Escape'&&dom.panels?.hasAttribute('data-open')){e.stopPropagation();foldPanels();dom.panelsToggle?.focus({preventScroll:true});}},{signal:hudListeners.signal});
     dom.abilityBar?.addEventListener('keydown',e=>{
       if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
       const group=e.target.closest('[data-ability-group]')??dom.abilityBar;
       const list=[...group.querySelectorAll('[data-ability],button.ability')],i=list.indexOf(document.activeElement);if(i<0)return;
       e.preventDefault();const next=list[(i+(e.key==='ArrowRight'?1:list.length-1))%list.length];list.forEach(b=>b.tabIndex=b===next?0:-1);next.focus();
-    });
+    },{signal:hudListeners.signal});
     document.addEventListener('keydown',onKey);document.addEventListener('keyup',onKeyUp);canvas.addEventListener('blur',onBlur);window.addEventListener('blur',onWindowBlur);
     canvas.addEventListener('pointermove',onEdge);canvas.addEventListener('pointerleave',onLeave);
     // Labels always (a setting): every figure keeps its name, as while U is held.
@@ -1010,7 +1139,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   // The player's draw-to-attack and keep-fighting choices reach the world as a command.
   function applyOptions(){
     const wanted={drawToAttack:options.drawToAttack!==false,keepFighting:!!options.keepFighting};
-    if(world.status==='active'&&Object.entries(wanted).some(([k,v])=>world.options[k]!==v))queueCommand(world,{actorId:world.heroId,kind:'setOptions',payload:wanted});
+    if(world.status==='active'&&Object.entries(wanted).some(([k,v])=>world.options[k]!==v))queue({actorId:world.heroId,kind:'setOptions',payload:wanted});
   }
   function resetPresenter(){
     presenter?.dispose();if(!stage)return;
@@ -1044,7 +1173,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     stageView:sceneEncounter,
     // A different fight in the same place (a retry or a load): the HUD, log and figures start again from it.
     load(next,nextBase=base){
-      world=next;base=nextBase;
+      cancelMeasurement();world=next;base=nextBase;recording=callbacks.tape?.(world);beginVisit();
       ended=world.status!=='active';shown=shownKey(world);logShown=0;hudKey='';partyKey='';barKey='';keyTarget=null;armed=null;force=false;noticeUntil=0;noticeAt=0;noticeLevel=0;noticeReading=false;guidance=null;guidanceKey='null';listFilter='';if(dom.actionSearch)dom.actionSearch.value='';if(dom.notice)dom.notice.hidden=true;
       eventMessage=null;hoverPoint=null;hoverDirty=false;hoverEnemy=null;pressMove=false;edge=null;arrows.clear();ability='strike';targetState='';readoutAt=-Infinity;missionWarningKey='';warnedAt.clear();
       pausedFor=null;resumePending=false;lastNow=0;lessonKey=null;listKey='';listActor=null;threatKey='';intentionsShown=false;marks={};marksKey='{}';wayOut=null;wayOutKey='null';seen.paused=false;seen.slowed=false;
@@ -1055,7 +1184,9 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       if(stage){stage.sync(sceneEncounter());stage.rebuildRemains?.();resetPresenter();firstView();}updateHud(performance.now());resumeResult();
     },
     // A panel, conversation or dialog pauses the world (Pause in panels), and gives it back.
-    pauseFor(reason){glance(false);if(!clock.paused){setPaused(clock,true);pausedFor=reason;saveResume('pause');}},
+    pauseFor(reason){cancelMeasurement();recorder?.interrupt();glance(false);if(!clock.paused||stepping(clock)){
+      pausedFor=stepping(clock)?null:reason;setPaused(clock,true);saveResume('pause');
+    }},
     release(reason,{focus=true}={}){if(pausedFor&&(!reason||pausedFor===reason)){pausedFor=null;if(!ended&&!deploying(world)){setPaused(clock,false);resumePending=true;}}if(!ended&&focus)canvas.focus({preventScroll:true});},
     get paused(){return clock.paused&&!stepping(clock);},
     // A pause the player chose (P), not one a panel holds: the page carries it into a field built again (app.js).
@@ -1076,7 +1207,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     setGuidance(next){const key=JSON.stringify(next??null);if(key===guidanceKey)return;guidanceKey=key;guidance=next??null;updateWayfinders();stage?.wake?.();},
     snapshot:()=>snapshotWorld(world),
     dispose(){
-      labelSpace?.dispose();roster?.dispose();unbindDisclosures();orderReview.dispose();gamepad.dispose();
+      cancelMeasurement();recorder?.end();labelSpace?.dispose();roster?.dispose();unbindDisclosures();hudListeners.abort();orderReview.dispose();gamepad.dispose();
       disposed=true;chamber?.dispose();input?.dispose();presenter?.dispose();stage?.setLive(null);
       document.removeEventListener('keydown',onKey);document.removeEventListener('keyup',onKeyUp);canvas.removeEventListener('blur',onBlur);window.removeEventListener('blur',onWindowBlur);
       canvas.removeEventListener('pointermove',onEdge);canvas.removeEventListener('pointerleave',onLeave);document.body.classList.remove('labels-full');

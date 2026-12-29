@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {createHash,webcrypto} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readdir,readFile} from 'node:fs/promises';
 import {chapterAssets,chapterAudioAssets,chapterFlatAssets,chapterOfflineAssets,isFlatArt,splitChapterPack,viewDecodes} from '../src/ui/art.js';
@@ -92,8 +93,9 @@ test('A cold restored Senate chapter retries missing 3D code, works offline and 
   const fetcher=async p=>{const url=normal(p);fetches.push(url);if(offline||url===failed)throw Error('offline');return new Response('current:'+url);};
   const client={postMessage:m=>messages.push(m)},self={registration:{scope:base},location:{origin:new URL(base).origin},clients:{matchAll:async()=>[client],claim:async()=>{}},addEventListener:(k,v)=>handlers[k]=v};
   const packs=Object.fromEntries(Object.entries(groups).map(([chapter,paths])=>[chapter,splitChapterPack(paths)]));
-  const code=template.replaceAll('__REVISION__','campaign-3d').replace('__ALL_FILES__',JSON.stringify(all)).replace('__INITIAL_FILES__',JSON.stringify(initial)).replace('__CHAPTER_FILES__',JSON.stringify(packs)).replace('__CHAPTER_FLAT_FILES__',JSON.stringify(Object.fromEntries(Array.from({length:12},(_,i)=>[i+1,chapterFlatAssets(i+1)]))));
-  vm.runInNewContext(code,{self,caches:{open:async n=>cache(n),keys:async()=>[...stores.keys()],delete:async n=>stores.delete(n)},fetch:fetcher,URL,Request,Response,console});
+  const inventory=Object.fromEntries(all.map(p=>[p,createHash('sha256').update('current:'+normal(p)).digest('hex')]));
+  const code=template.replaceAll('__REVISION__','campaign-3d').replace('__ALL_FILES__',JSON.stringify(inventory)).replace('__INITIAL_FILES__',JSON.stringify(initial)).replace('__CHAPTER_FILES__',JSON.stringify(packs)).replace('__CHAPTER_FLAT_FILES__',JSON.stringify(Object.fromEntries(Array.from({length:12},(_,i)=>[i+1,chapterFlatAssets(i+1)]))));
+  vm.runInNewContext(code,{self,crypto:webcrypto,caches:{open:async n=>cache(n),keys:async()=>[...stores.keys()],delete:async n=>stores.delete(n)},fetch:fetcher,URL,Request,Response,console});
   const fire=async(type,data={})=>{let p;handlers[type]({...data,waitUntil:v=>p=v,respondWith:v=>p=v});return p;};
   await fire('install');assert.deepEqual(fetches,initial.map(normal),'Initial installation must not fetch Three or shared scenes');
   await fire('message',{data:{type:'cache-chapter',chapter:11},source:client});

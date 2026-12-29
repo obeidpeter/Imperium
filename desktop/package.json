@@ -1,7 +1,7 @@
 {
   "name": "imperium-desktop",
   "productName": "Imperium",
-  "version": "0.38.1",
+  "version": "0.40.0",
   "private": true,
   "description": "Imperium's desktop app for Steam: one window around the game built by npm run build:desktop (docs/desktop.md).",
   "main": "main.cjs",
@@ -55,6 +55,12 @@
       "target": "dir",
       "icon": "../icons/icon-512.png",
       "files": [
+        "main.cjs",
+        "preload.cjs",
+        "steam.cjs",
+        "saves.cjs",
+        "package.json",
+        "!steam/**",
         "!node_modules/steamworks.js/dist/linux64/**"
       ]
     },
@@ -64,6 +70,12 @@
       "category": "Game",
       "executableName": "imperium",
       "files": [
+        "main.cjs",
+        "preload.cjs",
+        "steam.cjs",
+        "saves.cjs",
+        "package.json",
+        "!steam/**",
         "!node_modules/steamworks.js/dist/win64/**"
       ]
     },

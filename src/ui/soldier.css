@@ -4,7 +4,9 @@
 .kit-protection caption{text-align:start;font-weight:650;padding-block-end:.2rem}
 .kit-protection th,.kit-protection td{padding:.15rem .6rem;text-align:start;border-block-end:1px solid var(--line,#ddd)}
 .cinematic-page .soldier-model{margin:0;inline-size:100%}.cinematic-page .soldier-model canvas{block-size:340px}
-.ceremony-record>summary,.legacy-chapter>summary{cursor:pointer;min-block-size:2.75rem;padding:.7rem;font-weight:650;color:var(--bronze,#b08a3c)}
+.ceremony-record>summary,.legacy-chapter>summary{cursor:pointer;min-block-size:2.75rem;padding:.7rem;font-weight:650}
+.ceremony-record>summary{color:#ead3a5}
+.legacy-chapter>summary{color:var(--bronze-text)}
 .legacy-chapter{border-block-end:1px solid #b5a078;padding:1rem}.legacy-chapter p{max-inline-size:70ch;line-height:1.7}
 .kit-actions{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-block:.5rem}.kit-actions p{flex-basis:100%;margin:0}
 .attribute-table{border-collapse:collapse;inline-size:100%;max-inline-size:34rem}
@@ -82,3 +84,9 @@
 .return-brief dd{flex:1 1 12rem;margin:0;overflow-wrap:anywhere}
 .relief-story,.dispatch-effect{display:block;border-inline-start:3px solid #af8e4e;margin-block:.6rem;padding:.4rem .75rem}
 .relief-story h4,.relief-story p{margin:.25rem 0}
+/* Still portraits keep the same place in the paper doll and on promotion. */
+.kit-portrait{display:grid;place-items:center;inline-size:100%;min-block-size:0;flex:1}
+.kit-portrait img{display:block;inline-size:100%;max-inline-size:24rem;block-size:auto;object-fit:contain;border-radius:.3rem}
+.soldier-model>[data-cmd="download-models"]{color:var(--ink);background:var(--pale);white-space:normal;max-inline-size:100%;margin:.3rem auto}
+.soldier-model>[data-cmd="download-models"]:hover{background:#e9dec5}
+.inventory[data-inspecting] .kit-portrait img{max-block-size:54dvh;max-inline-size:100%}

@@ -62,3 +62,55 @@ test('2D profile selection and the drawn terrain follow the same map as movement
   map.terrain[0][1]='road';invalidateGrid(map);
   assert.equal(terrainMark(map,1,0).solid,false);
 });
+
+test('the 2D field reuses still profiles, mirrors the ink and never caches a hit or a changed kit as the old pose',async()=>{
+  const {figureCache,paintFieldFigure}=await import('../src/showcase/flat-figures.js');
+  let paints=0;
+  const noop=()=>{},drawn=[],brush=new Proxy({},{get:(o,k)=>o[k]??noop});
+  const context={...brush,save:noop,restore:noop,translate:noop,scale:noop,drawImage:source=>drawn.push(source)};
+  const cache=figureCache(()=>({id:++paints,getContext:()=>brush}));
+  const actor={alive:true,role:'infantry',kit:['spear'],fx:1,side:'ally',lastHitTick:-10};
+  const run=(changes={},target=context)=>paintFieldFigure(target,{...actor,...changes},null,{x:5,y:4},{th:21},{cache,tick:9});
+  run();run({fx:-1});run({kit:['bow']});run({braceUntil:10});run({side:'enemy'});
+  assert.deepEqual(drawn.map(s=>s.id),[1,1,2,3,4]);
+  for(const pose of [{moving:true,walked:4},{lastHitTick:8},{action:{kind:'attack',start:7,end:11}},{down:true}]){
+    run(pose,brush);
+  }
+  assert.equal(paints,4);
+  cache.clear();run();assert.equal(paints,5);
+});
+test('ink limits evict old poses and fall back to vectors on oversized zoom',async()=>{
+  const {figureCache}=await import('../src/showcase/flat-figures.js');
+  const noop=()=>{};
+  let creates=0;
+  const cache=figureCache(()=>({id:++creates,getContext:()=>({scale:noop})}),64*68*8);
+  const c={save:noop,restore:noop,translate:noop,scale:noop,drawImage:noop};
+  const run=(k,s=.5)=>cache.draw(c,k,s,1,{x:0,y:0},noop);
+  for(let i=0;i<9;i++)assert.ok(run(i));
+  assert.ok(run(0));assert.equal(creates,10);
+  assert.equal(run(11,4),false);assert.equal(creates,10);
+});
+
+test('only idle background figures share poses between frames and a changed pose always draws',async()=>{
+  const {createActor}=await import('../src/showcase/actors.js');
+  const a=createActor({id:'reserve',role:'infantry',side:'ally'},{quality:'performance'});
+  await a.ready;
+  const g=a.group,update=g.updateMatrixWorld;
+  let calls=0;
+  g.updateMatrixWorld=function(force){calls++;return update.call(this,force);};
+  const idle={motion:'idle',time:1,dt:.016,direction:0,detailDistance:22,relaxIdle:true};
+  const drawn=changes=>{const n=calls;a.update({...idle,...changes});return calls>n;};
+  try{
+    assert.ok(drawn({}));assert.equal(drawn({time:1.0001}),false);
+    assert.ok(drawn({time:1.06}));
+    for(const changes of [{braced:true},{},{morale:.4},{gazePitch:.04},{reducedMotion:true},{resetPose:true},
+      {selected:true},{active:true},{detailDistance:13},{detailDistance:15},{relaxIdle:false},{relaxIdle:false}]){
+      assert.ok(drawn(changes),JSON.stringify(changes));
+    }
+    assert.ok(drawn({}));assert.equal(drawn({}),false);
+    g.position.z++;assert.ok(drawn({}));assert.equal(drawn({}),false);
+    assert.ok(drawn({direction:1}));assert.ok(drawn({direction:1}),'turn in progress');
+    assert.ok(drawn({motion:'hit',phase:.25}));assert.ok(drawn({motion:'hit',phase:.26}));
+    assert.ok(drawn({}));assert.ok(drawn({}),'recovery');
+  }finally{a.dispose();}
+});

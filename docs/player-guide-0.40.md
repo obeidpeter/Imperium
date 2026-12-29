@@ -337,8 +337,10 @@ Backing.
 
 ## In camp
 
-Before leaving, open **Ready to march** for changed equipment, wounded
-companions, field reports, unfinished errands and approaching debts.
+Once the required preparations are done, **Ready to march →** at the top
+of camp opens the departure orders. Expand the review underneath for changed
+equipment, wounded companions, field reports, unfinished errands and approaching debts.
+You can also find the review under **Menu → Camp** while still preparing.
 Once you have visited a service in this camp, you can return from here.
 The Chapter X district report lets you see who receives relief before
 committing the stores.
@@ -423,13 +425,31 @@ of this table.
   standing, and its **obligations ledger** records what you promised, to
   whom and when it is due.
 
-- **Practice completed encounters** replays a finished battle or
-  Contest, with weather, time and difficulty variations, without
-  touching your chronicle or awarding progress. It plays as your
-  campaign plays: in real time a battle opens on the live field and a
-  Contest in the chamber (where only the difficulty changes). Nothing in
-  practice is saved, and **Return to chronicle** brings you back to camp
-  as you left it.
+- **Practice completed encounters** opens a separate exercise. In free
+  practice you can vary conditions, including the difficulty. A chamber
+  lets you change only the difficulty. Practice gives no rewards. Choose
+  **Return to chronicle** to go back to the point you left.
+
+- **As served · original kit** returns you to the departure you recorded,
+  with the same equipment, injuries, decisions, preparations, rules and
+  control mode. The Archive keeps up to three starts per encounter on
+  this device, separately from save codes, desktop backups and named
+  slots. Earlier or imported records may offer free practice only.
+
+- At the Chapter VIII ferry and the Chapter XI accounts hearing, open
+  **Try another order** from the result. Pick a recent turn, hour or
+  moment before an order. The game checks the recorded orders before
+  opening a copy. Change the outcome, then return to your original
+  result. These moments stay in memory while that result is open.
+  Reloading clears them. Iron discipline excludes this option.
+
+- After a win at either of those encounters, choose **Seeded challenge**.
+  Send a friend the short code, for example **I1-FORD-275-T**. They must
+  have won that encounter too. T uses turns and R uses live controls.
+  Each code sets the same Standard start for both players. A victory
+  awards up to 600 points for survival, 250 for speed and 150 for
+  supplies after pledges. Compare scores for the same code. The best
+  score stays on this device.
 
 - **Errands** are optional and offered in every chapter: in Chapters
   I–III one to three each (some only for one training path), from
@@ -967,6 +987,12 @@ in Combat and Fieldcraft, before his training.
   Assist or escort the entire convoy for four. Keep the line intact in
   a holding action for three. A negotiated settlement or surrender at
   Rome earns six. Leadership counts first. An encounter pays only once.
+  In a new campaign, a victory in turns also recognises the enemies your
+  soldier and named veterans force to withdraw. Training partners,
+  defections and losses earn no combat points. Returning with every
+  deployed companion standing earns two points. Finishing with at
+  least half your health earns one. Review the exact changes under
+  **When recorded** before you commit the result.
 
 - Spend them in the character panel: click the arrow beside an attribute
   to raise it by one. A point costs **4** training points while the
@@ -1693,6 +1719,13 @@ the rest. An earlier payment or refusal always stands.
 
 ## Reading the chamber
 
+- On a small screen, **Speeches** opens your speaker’s choices and
+  shows how far each one reaches. Press **S** from the floor to focus
+  the selected speech. Move through the choices with Left and Right.
+  Escape or the controller’s B button returns to **Speeches**. On
+  touchscreens, tap the speech and then the person. **List** gives
+  you a text alternative. **Agenda** opens the policy motion.
+
 - One row above the floor counts your support and projects the vote
   after the rivals' hour. **Votes & delegates** drops the coalition
   panel down over the chamber; **Members** opens the motion, the
@@ -1929,10 +1962,13 @@ In the real-time final battle, two clean reconnaissance operations intercept one
   moment. A fight that ends while a save is being written is recorded as
   soon as that save is done.
 
-- It also keeps a **resume point** whenever you pause or leave the tab,
-  so a phone browser that closes the page cannot lose a fight.
-  **Continue your chronicle** returns you to that moment, and the resume
-  point is discarded as soon as play resumes.
+- A **resume point** records the real-time battle when you pause, finish
+  a single round or leave the tab. If a write is still in progress,
+  the game saves the latest pause before showing **Saved**. Wait for
+  that confirmation before closing the page. **Continue your chronicle**
+  returns to the saved moment with time paused. When play resumes,
+  the first tick consumes the resume point. Until the next pause, a
+  reload returns to the start of the encounter.
 
 - **Quick save** (**F2**, or **Menu → Save & load → Quick save**) saves at once,
   anywhere except in a conversation, and **Menu → Save & load** restores it.
@@ -1940,7 +1976,7 @@ In the real-time final battle, two clean reconnaissance operations intercept one
   save or by name.
 
 - **Menu → Save & load** keeps up to five named saves of your chronicle, each
-  with a picture of the moment. A save records everything, including
+  with a picture when space permits. A save records your progress, including
   battle time, recoveries and the random seed, so a loaded fight
   continues exactly as it was.
 
@@ -1992,17 +2028,31 @@ downloaded and discarded it, your chronicle saves again.
 
 ## Playing offline
 
-- Each chapter downloads the artwork for your current view. The 2D view
-  skips the chapter's 3D scenery. Switching views can require additional
-  files. To use both views offline, open each while connected and wait
-  for **This chapter is ready offline**, or download all chapters.
+- Your web game downloads the current chapter and view. Choose
+  **Settings → Graphics → Game view → 2D lightweight** for a smaller
+  download with a still rank portrait. You can still choose your
+  appearance, inspect the inventory and equip items. To see the
+  equipment on the model, reconnect and choose **Download 3D inspection**
+  in the inventory. Keep the lightweight view until the download finishes.
+
+- **2D with 3D inspection** includes character models and leaves out the
+  chapter's 3D scenery. When changing views, check the current chapter
+  under **Saves & offline** before disconnecting. Download all chapters
+  to keep every view available. Desktop installations include all views
+  with 3D inspection.
 
 - To take the whole campaign offline, choose **Menu → Settings → Saves &
   offline → Download all chapters** and wait for **All chapters available
   offline** before disconnecting.
 
-- If artwork is missing, choose **Retry chapter download**; an
-  interrupted full download can be started again from the Menu.
+- When a new edition is ready, save and close every open game tab.
+  Reopen the game and check **Saves & offline** before travelling.
+  The update carries over completed chapter downloads, checks the files
+  and fetches anything that changed. Keep enough space for both editions
+  until the update is complete.
+
+- If artwork is missing, choose **Retry chapter download**. You can
+  restart an interrupted full download from the Menu.
 
 - On iPhone, add the game to the Home Screen from Safari's Share menu.
   Browser storage can still be cleared, so keep a save code.
@@ -2054,10 +2104,21 @@ The desktop app for Windows is the same game, with these differences:
 The free demo plays Chapters I to III in the browser. It is the same
 game until Chapter III's promotion, which ends it:
 
+- After recovering the rolls, hear the surviving witness and decide
+  whether to seal the missing wage. The receipt travels with your code.
+  You can leave the entry blank and reconstruct it later.
+
 - **End of the demo** names the appointment waiting in the full game.
   **Keep a save code** keeps your chronicle for the full game, which
   continues it from that moment, with every choice you made. **Continue
   on Steam** opens the full game's store page once it has one.
+
+- In the desktop game choose **Import a chronicle from the browser**.
+  With a controller, copy the code first, then use the D-pad and A to
+  choose **Paste save code from clipboard**, validate it and confirm the
+  soldier. You can also select a text file. Accept the appointment to
+  enter Chapter IV. Only the career transfers. Settings, manual slots
+  and local practice records stay on the original device.
 
 - The demo does not open a chronicle that has gone past Chapter III. A
   save code from further on is refused before it replaces anything; a
@@ -2120,10 +2181,20 @@ separately.
 Optional appearance settings are under **Scene appearance**, and
 measurements under **Performance diagnostics**.
 
+Open **Live play report** to see recent camp, battle and chamber timings,
+automatic quality changes and response to movement. Launch times include
+your time reading and choosing commands. Movement timing ends when the
+game draws your soldier in the new position. Your display can add delay.
+Pause, menus and hidden pages are excluded from active frame timings.
+**Save local report** exports numbers and scene and build identifiers.
+The report leaves out your name, commands and saved game. It stays on
+your device unless you share it. **Clear measurements** starts again.
+
 | **Setting**                | **What it does**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 |----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Game view                  | 3D scene or 2D tactical view for every chapter; commands and progress are shared.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Game view                  | Choose the 3D scene, 2D with 3D inspection or the lightweight web view. Commands and progress are shared.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Graphics quality           | **Performance**, **Balanced** or **High quality**: atmosphere, particles, shadows and resolution. On Balanced and High, trees and field stones are modelled, with simpler versions in the distance; grass, flowers and reeds grow thicker round the point you look at; mist lies over water at dawn, at night and in rain or mist; birds wheel overhead by day except in rain and dust storms; smoke rises from the hearths of barracks, forges and field kitchens; banners stir in the wind; the landmarks on the horizon are generated models; and washing, woodpiles, carts, stalls and other signs of life stand with the baggage beyond the board. On Performance, simpler drawn buildings, props, trees, stones and landmarks stand in for the generated models, and the signs of life are left out. Every quality shows the photographed ground and the region's skyline, which download with the chapter: until they arrive the ground is plain colour and the horizon painted. Essential people, legal targets, labels and rules never change. Phones start on Performance. Repeated slow rendering lowers the frame rate, resolution and shadows at once and the scenery from the next encounter, never rebuilding a battle in play; when rendering keeps up again, the setting returns, up to the quality you chose. |
+| Automatic graphics quality | Allows a slow scene to lower the quality. Turn this off to keep the tier you chose. |
 | Automatic resolution       | Adjusts the scene's resolution to keep frames smooth; text and controls stay sharp.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Objective markers          | On by default: the mission's next step is marked on the scene and the map. Turn it off to find your own way.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Damage and healing numbers | Shown over the people concerned.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

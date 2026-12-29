@@ -1,5 +1,7 @@
 import {paintTerrain,paintSurround} from './flat-terrain.js';
-import {paintFieldFigure,paintAid} from './flat-figures.js';
+import {paintFieldFigure,paintAid,figureCache} from './flat-figures.js';
+import {actorById} from '../core/realtime/abilities.js';
+import {createFrameCadence} from './frame-budget.js';
 import {createBattleSound} from './battle-sound.js';
 import {paintFacing,paintStandard,standardNumber} from '../ui/standards.js';
 // The real-time field in the 2D view (build brief "2D view parity"): the same
@@ -11,7 +13,7 @@ import {paintFacing,paintStandard,standardNumber} from '../ui/standards.js';
 import {tacticalShapes} from './tactical-geometry.js';
 import {BLOC_STYLE} from '../ui/bloc-style.js';
 import {FIELD_YAW,boundedOffset} from './camera-bearing.js';
-import {layoutStageLabels} from './stage-label-layout.js';
+import {fitStageText,layoutStageLabels} from './stage-label-layout.js';
 
 const TILE=2.5,FALL_TICKS=16,FLOAT_MS=1300;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t;
@@ -19,21 +21,25 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t;
 export const EDGE_ARROWS={right:'→','down-right':'↘',down:'↓','down-left':'↙',left:'←','up-left':'↖',up:'↑','up-right':'↗'};
 const SIDE={player:'#9fd3d0',ally:'#9fd3d0',neutral:'#e6dfc8',enemy:'#ef8f74'};
 export class FlatStage{
-  constructor(canvas,{onFrame=()=>{}}={}){
-    this.canvas=canvas;this.flat=true;this.ctx=canvas.getContext('2d');this.onFrame=onFrame;this.live=null;this.cameraView='follow';this.selected='hero';
-    this.focusMode=true;this.zoomLevel=1;this.point=null;this.paused=false;this.disposed=false;this.ready=Promise.resolve();this.revealed=true;this.quality='balanced';
+  constructor(canvas,{onFrame=()=>{},quality='balanced'}={}){
+    this.canvas=canvas;this.flat=true;this.ctx=canvas.getContext('2d',{alpha:false});this.onFrame=onFrame;this.live=null;this.cameraView='follow';this.selected='hero';
+    this.focusMode=true;this.zoomLevel=1;this.point=null;this.paused=false;this.disposed=false;this.ready=Promise.resolve();this.revealed=true;this.quality=quality;
+    this.cadence=createFrameCadence({fps:60});this.resting=false;this.redraw=true;
     this.reducedMotion=false;this.sound=createBattleSound();this.cuesPlayed=0;this.terrain=null;
     // The 2D view does not turn: the arrow keys keep their screen directions (up is north-west on the board), the
     // real-time field's one bearing in both views (camera-bearing.js).
     this.orbit={pitch:.87,distance:12,target:{x:0,y:0,z:0},get yaw(){return FIELD_YAW;},set yaw(_){}};
     // A look away (a drag, the scene's edge, a log entry), in metres on the map; it springs back when the soldier moves.
     this.lookOffset={x:0,z:0};
-    this.resize=new ResizeObserver(()=>{this.terrain=null;});this.resize.observe(canvas);
+    this.resize=new ResizeObserver(()=>{this.terrain=null;this.background=null;this.size=null;});this.resize.observe(canvas);
     this.frame=requestAnimationFrame(t=>this.tick(t));
   }
   setLive(source){this.live=source??null;}
   sync(encounter){this.encounter=encounter;}
-  wake(){}rebuildRemains(){}applyQuality(q){this.quality=q;}setAudio(enabled,volume){this.sound.setEnabled(enabled,volume);}setReducedMotion(v){this.reducedMotion=!!v;}setPaused(v){this.paused=!!v;}
+  wake(){this.redraw=true;}
+  rebuildRemains(){}
+  applyQuality(q){this.quality=q;this.wake();}
+  setAudio(enabled,volume){this.sound.setEnabled(enabled,volume);}setReducedMotion(v){this.reducedMotion=!!v;}setPaused(v){this.paused=!!v;}
   zoom(delta){this.zoomLevel=clamp(this.zoomLevel*(delta<0?1.18:1/1.18),.45,3);this.terrain=null;}
   home(){this.cameraView='overview';this.terrain=null;this.lookOffset={x:0,z:0};}
   horizon(){}glance(){return false;}
@@ -57,19 +63,31 @@ export class FlatStage{
     if(anchor){this.lookOffset=boundedOffset(anchor,{x:x-anchor.x,z:z-anchor.z},this.boardBounds());return;}
     this.cameraView='point';this.point={x,z};
   }
-  dispose(){this.sound.dispose();this.disposed=true;cancelAnimationFrame(this.frame);this.resize.disconnect();}
+  dispose(){this.sound.dispose();this.disposed=true;cancelAnimationFrame(this.frame);this.resize.disconnect();this.terrain=null;this.background=null;}
   tick(now){
+    if(this.disposed)return;
     this.frame=requestAnimationFrame(t=>this.tick(t));
-    if(this.disposed||document.hidden||this.paused)return;
-    this.live?.beforeFrame?.(now);const start=performance.now();this.draw(now);this.onFrame(performance.now()-start);
+    if(document.hidden||this.paused)return;
+    // Sample input and advance the same 20 Hz simulation on every refresh.
+    // While a player studies a paused map, save work on still frames.
+    // Never cap a moving 2D field at 30, even on the lowest tier. A missed
+    // refresh in that mode can delay a visible response by an extra frame.
+    this.live?.beforeFrame?.(now);
+    const resting=this.quality==='performance'&&!!this.live?.paused?.();
+    if(resting!==this.resting){
+      this.resting=resting;this.cadence.reset(resting?30:60);this.wake();
+    }
+    if(!this.cadence.shouldRender(now)&&!this.redraw)return;
+    this.redraw=false;
+    const start=performance.now();this.draw(now);this.onFrame(performance.now()-start);
   }
   // The view: tile size and centre for this frame.
-  view(world){
-    const r=this.canvas.getBoundingClientRect(),w=Math.max(1,r.width),h=Math.max(1,r.height),overview=this.cameraView==='overview';
+  view(world,r=this.canvas.getBoundingClientRect()){
+    const w=Math.max(1,r.width),h=Math.max(1,r.height),overview=this.cameraView==='overview';
     // A chamber's few tiles would fill the whole view: its overview leaves room for the header and the HUD over it.
     const span=world.map.width+world.map.height,fit=Math.min(w/(span/2),h/(span/4))*(world.kind==='chamber'?.84:.95);
     const tw=overview?fit:Math.max(fit,Math.min(w,h)/9)*this.zoomLevel,th=tw/2;
-    const hero=world.actors.find(a=>a.id===world.controlled),alpha=this.live?.alpha?.()??1;
+    const hero=actorById(world,world.controlled),alpha=this.live?.alpha?.()??1;
     // A chamber's overview sits a tile lower, clear of the header over its north edge (the tribunal).
     const lower=world.kind==='chamber'?TILE:0;
     const c=overview?{x:world.map.width*TILE/2-lower,z:world.map.height*TILE/2-lower}:this.cameraView==='point'&&this.point?this.point
@@ -107,17 +125,40 @@ export class FlatStage{
   draw(now){
     const world=this.live?.world?.();if(!world)return;
     // Release 12: the window-filling 2D view draws at most 4 megapixels, whatever the screen.
-    const r=this.canvas.getBoundingClientRect(),d=Math.min(globalThis.devicePixelRatio||1,2,Math.sqrt(4e6/Math.max(1,r.width*r.height))),w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));
+    const r=this.size??=this.canvas.getBoundingClientRect(),d=Math.min(globalThis.devicePixelRatio||1,2,Math.sqrt(4e6/Math.max(1,r.width*r.height))),w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));
     if(this.canvas.width!==w)this.canvas.width=w;if(this.canvas.height!==h)this.canvas.height=h;
-    const c=this.ctx;c.setTransform(d,0,0,d,0,0);
+    const c=this.ctx;
     if(!this.felt||this.felt.w!==w||this.felt.h!==h||this.felt.d!==d){
       const x=r.width/2,y=r.height/2,ink=c.createRadialGradient?.(x,y,0,x,y,Math.max(1,Math.hypot(x,y)));
       if(ink){ink.addColorStop(0,'#303d32');ink.addColorStop(.62,'#202d27');ink.addColorStop(1,'#0e1716');}
       this.felt={w,h,d,ink:ink??'#1b211d'};
     }
-    c.fillStyle=this.felt.ink;c.fillRect(0,0,r.width,r.height);
-    const v=this.view(world);this.lastView=v;const img=this.terrainImage(world,v),o=this.screen(v,0,0);
-    c.drawImage(img.canvas,o.x-img.origin.x,o.y-img.origin.y,img.canvas.width/img.ratio,img.canvas.height/img.ratio);
+    const v=this.view(world,r);v.pixelRatio=d;this.lastView=v;
+    const img=this.terrainImage(world,v),o=this.screen(v,0,0);
+    // The camera often stays still while a company moves or the player
+    // reviews orders. Composite the opaque ground once at display density.
+    // In motion, paint directly rather than copying every frame twice.
+    let layer=this.background;
+    if(layer?.image!==img||layer?.felt!==this.felt){
+      layer=this.background={image:img,felt:this.felt,source:null,ready:false,x:null,y:null};
+    }
+    const settled=layer.x===o.x&&layer.y===o.y;
+    if(!settled){
+      layer.x=o.x;layer.y=o.y;layer.ready=false;
+    }else if(!layer.source&&w*h<=2_000_000){
+      layer.source=document.createElement('canvas');layer.source.width=w;layer.source.height=h;
+    }
+    if(!layer.ready){
+      const brush=layer.source&&settled?layer.source.getContext('2d',{alpha:false}):c;
+      const target=brush||c;
+      target.setTransform(d,0,0,d,0,0);target.fillStyle=this.felt.ink;target.fillRect(0,0,r.width,r.height);
+      target.drawImage(img.canvas,o.x-img.origin.x,o.y-img.origin.y,img.canvas.width/img.ratio,img.canvas.height/img.ratio);
+      layer.ready=target!==c;
+    }
+    if(layer.ready){
+      c.setTransform(1,0,0,1,0,0);c.drawImage(layer.source,0,0);
+      c.setTransform(d,0,0,d,0,0);
+    }
     this.live?.draw?.(c,v,this,now);
   }
 }
@@ -127,12 +168,25 @@ export class FlatStage{
 // for neutrals), the route, the target, ranges, work, missiles and the marks
 // and numbers over people's heads. The field's presenter interface.
 export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeFrame=()=>{},view=()=>({}),paused=()=>false}={}){
-  const gestures=new Map(),pivots=new Set();
+  const gestures=new Map(),pivots=new Set(),cache=figureCache();
+  // Measurements only depend on the system font and the actual glyphs.
+  // A long fight can generate a stream of changing damage and clock text.
+  const widths=new Map(),shortened=new Map();
+  function measure(c,font,text){
+    const key=font+'|'+text;
+    let width=widths.get(key);
+    if(width===undefined){
+      c.font=font;width=c.measureText(text).width;
+      if(widths.size>=512)widths.clear();
+      widths.set(key,width);
+    }
+    return width;
+  }
   // Floating numbers and the objective's ring are the player's to turn off (Settings → Display).
   const numbers=()=>view().numbers!==false,markers=()=>view().markers!==false;
   let formationDrag=null,route=null,planned=null,ranges=false,marks={},selection=[],marker=null,zone=null,shownIntentions=null,threat=null,reach=null;const floating=new Map(),volleys=[];
   const presenter={
-    beforeFrame,world:getWorld,alpha:getAlpha,
+    beforeFrame,world:getWorld,alpha:getAlpha,paused,
     setFormationDrag(next){formationDrag=next;stage.wake?.();},
     setRoute(next){route=next;},setPlanned(next){planned=next;},setRanges(on){ranges=!!on;},setMarks(next){marks={...(next??{})};},
     // The squads selected on the page, and the keyboard's order marker (squad-control.js).
@@ -159,9 +213,9 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
           floating.set(e.squadId,{text:`−${n} ${n===1?'man':'men'}`,color:'#ffb39a',until:now+FLOAT_MS,men:n});}
       }
     },
-    dispose(){},
+    dispose(){cache.clear();widths.clear();},
     draw(c,v,flat,now){
-      const w=getWorld(),alpha=getAlpha(),r=w.tick-1+alpha,hero=w.actors.find(a=>a.id===w.controlled);
+      const w=getWorld(),alpha=getAlpha(),r=w.tick-1+alpha,hero=actorById(w,w.controlled);
       const distant=flat.cameraView==='overview'||v.tw<54;
       const chosen=new Set(selection),squadsById=new Map((w.squads??[]).map(q=>[q.id,q]));
       const at=a=>flat.screen(v,lerp(a.px??a.x,a.x,alpha),lerp(a.pz??a.z,a.z,alpha));
@@ -183,16 +237,22 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
       let heroBody=null;const faces=[];
       const name=(id,text,x,baseline,{size,weight=600,color='#f6efdb',priority=50,pin=false,tag=null,reserve=false,kind='name',badge=null})=>{
         size=Math.ceil(Math.max(12,Math.min(size,17))*scale);
+        const y=baseline+size*.2+12;
+        if(!pin&&(x<0||x>v.w||y<0||y>v.h))return;
         if(tag)tag={...tag,size:Math.ceil(clamp(tag.size,12,18)*scale)};
-        const font=`${weight} ${size}px system-ui`,tagH=tag&&reserve?Math.ceil(tag.size)+4:0;c.font=font;
+        const font=`${weight} ${size}px system-ui`,tagH=tag&&reserve?Math.ceil(tag.size)+4:0;
         const extra=badge?2*size+9:0,maxWidth=Math.max(10,v.w-22-extra);
         const fullText=text;
-        if(c.measureText(text).width>maxWidth-22){
-          while(text.length>1&&c.measureText(text+'…').width>maxWidth-22)text=text.slice(0,-1);
-          text+='…';
+        if(measure(c,font,text)>maxWidth-22){
+          const key=font+'|'+maxWidth+'|'+text;
+          if(!shortened.has(key)){
+            if(shortened.size>=128)shortened.clear();
+            shortened.set(key,fitStageText(text,maxWidth-22,label=>measure(c,font,label)));
+          }
+          text=shortened.get(key);
         }
-        const width=Math.ceil(c.measureText(pin?`↘ ${text}`:text).width)+(pin?16:8)+extra,height=Math.ceil(size)+(pin?10:6)+tagH;
-        names.push({id,text,fullText,badge,font,size,color:kind==='float'?color:ink,priority,pin,tag,tagH,kind,visible:true,width,height,x,y:baseline+size*.2+12});
+        const width=Math.ceil(measure(c,font,pin?`↘ ${text}`:text))+(pin?16:8)+extra,height=Math.ceil(size)+(pin?10:6)+tagH;
+        names.push({id,text,fullText,badge,font,size,color:kind==='float'?color:ink,priority,pin,tag,tagH,kind,visible:true,width,height,x,y});
       };
       // The deployment zone, tinted until the advance sounds.
       if(zone){const q=[flat.screen(v,zone.x0,zone.z0),flat.screen(v,zone.x1,zone.z0),flat.screen(v,zone.x1,zone.z1),flat.screen(v,zone.x0,zone.z1)];
@@ -256,14 +316,19 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
         trace(shapes.formation,'#ffe193',2);trace(shapes.blocked,'#ff654b',3);trace(shapes.danger,'#ff755e',2.5);
       }
       // Figures, back to front.
-      const shown=[...w.actors].filter(a=>!(a.hidden&&a.side==='enemy')&&(a.alive||r-a.diedAt<FALL_TICKS*6||a.loot?.length)).sort((a,b)=>(a.x+a.z)-(b.x+b.z));
-      const aid=[],appearance=view().appearance;
+      const shown=w.actors.filter(a=>!(a.hidden&&a.side==='enemy')&&(a.alive||r-a.diedAt<FALL_TICKS*6||a.loot?.length)).sort((a,b)=>(a.x+a.z)-(b.x+b.z));
+      const aid=[],appearance=display.appearance;
       for(const a of shown){
         let p=a.alive&&a.telegraph?flat.screen(v,a.telegraph.x,a.telegraph.z):at(a);const carrier=a.carriedBy?w.actors.find(x=>x.id===a.carriedBy):null;if(carrier){const q=at(carrier);p={x:q.x+v.tw*.18,y:q.y-v.th*1.2};}
+        // Full bounds include the tallest raised spear, morale ring,
+        // casualty emblem and floating tags. A squad's standard and
+        // warnings are placed separately, even when its lead is outside.
+        const pad=Math.max(v.tw,26);
+        if(p.x< -pad||p.x>v.w+pad||p.y< -pad||p.y>v.h+Math.max(v.th*4.5+96,110))continue;
         const lying=!a.alive||a.down||carrier,side=a.side;
         if(a.alive&&!carrier&&(!a.squadId||!distant)){
-          if(side==='enemy'){ellipse(p,v.tw*.28,SIDE.enemy,{width:2});for(let i=0;i<8;i++){const t=i/8*Math.PI*2;c.beginPath();c.moveTo(p.x+Math.cos(t)*v.tw*.28,p.y+Math.sin(t)*v.tw*.14);
-            c.lineTo(p.x+Math.cos(t)*v.tw*.36,p.y+Math.sin(t)*v.tw*.18);c.strokeStyle=SIDE.enemy;c.stroke();}}
+          if(side==='enemy'){ellipse(p,v.tw*.28,SIDE.enemy,{width:2});c.beginPath();for(let i=0;i<8;i++){const t=i/8*Math.PI*2;c.moveTo(p.x+Math.cos(t)*v.tw*.28,p.y+Math.sin(t)*v.tw*.14);
+            c.lineTo(p.x+Math.cos(t)*v.tw*.36,p.y+Math.sin(t)*v.tw*.18);}c.strokeStyle=SIDE.enemy;c.stroke();}
           else ellipse(p,v.tw*.28,SIDE[side]??SIDE.player,{dash:side==='neutral'?[4,4]:null,width:2});
           if(a.id===w.controlled)ellipse(p,v.tw*.36,'#f1d38a',{width:2.5});
           if(a.squadId&&chosen.has(a.squadId))ellipse(p,v.tw*.36,'#f3d48d',{width:2.5});
@@ -276,7 +341,7 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
         const response=gesture&&{motion:g.motion,weight:flat.reducedMotion?.82:Math.sin((g.until-now)/g.ms*Math.PI),
           facing:to&&!flat.reducedMotion?Math.sign(at(to).x-p.x):0};
         if(gesture)ellipse(p,v.tw*.38,'#f6db95',{width:2});
-        paintFieldFigure(c,a,squadsById.get(a.squadId),p,v,{tick:r,chapter:w.chapter??1,appearance,reduced:flat.reducedMotion,distant,response});
+        paintFieldFigure(c,a,squadsById.get(a.squadId),p,v,{tick:r,chapter:w.chapter??1,appearance,reduced:flat.reducedMotion,distant,response,cache});
         if(lying){
           if(a.alive)aid.push({x:p.x,y:p.y-v.th*1.1,size:clamp(v.th*.75,13,22)});
         }else{
@@ -395,7 +460,7 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
 }
 // A squad's foremost standing man (the lowest slot), where its standard stands.
 function squadLead(w,q){
-  let lead=null;for(const id of q.members){const m=w.actors.find(a=>a.id===id);if(m&&m.alive&&!m.down&&!(m.hidden&&m.side==='enemy')&&(!lead||m.slot<lead.slot))lead=m;}
+  let lead=null;for(const id of q.members){const m=actorById(w,id);if(m&&m.alive&&!m.down&&!(m.hidden&&m.side==='enemy')&&(!lead||m.slot<lead.slot))lead=m;}
   return lead;
 }
 // How far an enemy has noticed the party (the 3D view's quarter-filled circle).

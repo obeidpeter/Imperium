@@ -1,3 +1,4 @@
+import {stillPortrait} from './light-pack.js';
 import {esc,roman} from './view-helpers.js';
 import {ITEMS,SLOTS,WORN_PLACES,PACK} from '../data/items.js';
 import {DECORATIONS,TITLES,COMPANIONS,PAY,quartermasterStock,smithStock} from '../data/soldier.js';
@@ -176,7 +177,7 @@ function itemDetails(state,sel,{camp,other}){
     ...(item.slot&&item.slot!=='charm'?Object.keys(COMPANIONS).filter(id=>(state.company??[]).some(v=>v.id===id)).map(id=>
       button('give',`Give to ${COMPANIONS[id].name}`,{uid:sel.uid,companion:id})):[])].join('')):'';
   const compare=item.slot&&sel.from!=='worn'?comparisonView(equipmentComparison(s,sel.id)):'';
-  return `<div class="inv-details" data-key="inv-details" aria-label="${esc(item.name)}"><div class="inv-details-head">${itemPicture(sel.id)}<div><h4>${esc(item.name)}</h4>`+
+  return `<div class="inv-details" data-key="inv-details" role="group" aria-label="${esc(item.name)}"><div class="inv-details-head">${itemPicture(sel.id)}<div><h4>${esc(item.name)}</h4>`+
     `<small>${esc([gradeName(item),where,`${item.shape.w} × ${item.shape.h}`].filter(Boolean).join(' · '))}</small></div></div>`+
     `<p>${esc(itemSummary(sel.id))}</p>${problem&&sel.from!=='worn'?`<p class="panel-note">${esc(problem)}</p>`:''}${compare}`+
     `<div class="kit-actions" role="group" aria-label="${esc(item.name)}">${actions.join('')}${secondary}</div>`+
@@ -302,7 +303,7 @@ export function restrictionSummary(values){
   const penalty=Math.floor(values.restriction/10);
   return `Restriction ${values.restriction} · ${penalty?penalty+' off Attack and Defence':'No Attack or Defence penalty'} · Run ${Number(values.run.toFixed(2))} m/s · Recover in ${(values.recoveryTicks*.05).toFixed(2)} s · ${Number(values.staminaPerSecond.toFixed(2))} stamina/s`;
 }
-export function inventoryScreen(state,{selected=null,spoils=[],documents=[],other=null,tab=null,previewStatus='Preparing the model…'}={}){
+export function inventoryScreen(state,{selected=null,spoils=[],documents=[],other=null,tab=null,light=false,previewStatus='Preparing the model…'}={}){
   const s=state.soldier,camp=inCamp(state),sel=selectionOf(state,selected,{other});
   const values=derivedValues({attributes:soldierAttributes(s),kit:wornIds(s),effects:courseEffects(s.courses)});
   const current=tab??(other?'other':'pack'),tabs=[['worn','Worn'],['pack','Pack'],['ground','Ground'],['other',tabName(other)]];
@@ -315,10 +316,11 @@ export function inventoryScreen(state,{selected=null,spoils=[],documents=[],othe
       <button type="button" data-cmd="inspect-kit" aria-expanded="false" aria-controls="inv-inspect">Inspect full size</button>
       <button type="button" data-cmd="close-inspection">Back to equipment</button></div>
       <div class="doll"><div class="doll-side" role="group" aria-label="Clothing and armour">${sockets('left')}</div>`+
-      `<figure class="soldier-model" id="inv-inspect" data-key="soldier-model" data-drop="${camp?'doll':''}"><canvas data-soldier-preview data-key="soldier-preview" tabindex="0" role="img" aria-label="Your soldier wearing his current kit. Drag or use left and right arrows to rotate."></canvas>`+
+      `<figure class="soldier-model" id="inv-inspect" data-key="soldier-model" data-drop="${camp?'doll':''}">`+
+      (light?stillPortrait(state.rank):`<canvas data-soldier-preview data-key="soldier-preview" tabindex="0" role="img" aria-label="Your soldier wearing his current kit. Drag or use left and right arrows to rotate."></canvas>`+
       `<figcaption><span data-preview-status>${esc(previewStatus)}</span></figcaption>`+
       `<div class="soldier-model-controls"><button type="button" data-preview-turn="-1" aria-label="Turn model left">←</button><button type="button" data-preview-reset>Full kit</button>`+
-      `<button type="button" data-preview-detail>Face</button><button type="button" data-preview-turn="1" aria-label="Turn model right">→</button></div></figure>`+
+      `<button type="button" data-preview-detail>Face</button><button type="button" data-preview-turn="1" aria-label="Turn model right">→</button></div>`)+'</figure>'+
       `<div class="doll-side" role="group" aria-label="Arms and the rest">${sockets('right')}</div></div>
       <p class="inv-summary"><strong>${esc(values.weapon.name??'')}</strong> · ${esc(restrictionSummary(values))}</p>
       <section class="inv-equipment-list" aria-label="Equipped items"><h4>${esc(state.name)} · ${esc(state.rank)}</h4>

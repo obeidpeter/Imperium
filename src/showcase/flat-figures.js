@@ -66,19 +66,71 @@ function shield(c,role,cloth,round,press,detail){
   else stroke(c,rim,1.5,-4,-5,0,0,4,-5);
   point(c,0,0,2.3,ink);point(c,.3,-.3,1.65,iron);point(c,.75,-1,.64,'#f3fbf5');c.restore();
 }
-export function paintFieldFigure(c,a,q,p,v,{tick=0,chapter=1,appearance=null,reduced=false,distant=false,response=null}={}){
+// Reuse the still ink layer on a single battlefield. The animated
+// silhouettes and all rings, marks and feedback are drawn independently.
+// Allow about 8 MiB of backing pixels, including high-density displays.
+export function figureCache(create=()=>globalThis.document?.createElement?.('canvas'),budget=2_000_000){
+  const images=new Map();
+  let used=0;
+  return {
+    clear(){images.clear();used=0;},
+    draw(c,key,scale,facing,p,paint,pixelRatio){
+      if(!c.drawImage)return false;
+      // Snap the source density up to avoid rerasterising at every zoom.
+      const ratio=Math.max(1,Math.ceil(scale*(pixelRatio||c.getTransform?.()?.a||1)*1.25));
+      const width=64*ratio,height=68*ratio,pixels=width*height;
+      if(pixels>budget/8)return false;
+      const id=ratio+'|'+key;
+      let source=images.get(id);
+      if(!source){
+        source=create();
+        if(!source)return false;
+        source.width=width;source.height=height;
+        const brush=source.getContext('2d');
+        if(!brush)return false;
+        brush.scale(ratio,ratio);
+        paint(brush);
+        while(used+pixels>budget){
+          const [old,img]=images.entries().next().value;
+          used-=img.width*img.height;images.delete(old);
+        }
+        used+=pixels;images.set(id,source);
+      }
+      if(facing===1)c.drawImage(source,p.x-32*scale,p.y-60*scale,64*scale,68*scale);
+      else{
+        c.save();c.translate(p.x,p.y);c.scale(facing*scale,scale);
+        c.drawImage(source,-32,-60,64,68);c.restore();
+      }
+      return true;
+    }
+  };
+}
+export function paintFieldFigure(c,a,q,p,v,{tick=0,chapter=1,appearance=null,reduced=false,distant=false,response=null,cache=null,stride=null}={}){
   const role=flatRole(a,q),mounted=role==='cavalry',gown=role==='civic'||role==='civilian',hero=a.id==='hero';
   const tint=factions[a.faction]??factions.roman,hostile=a.side==='enemy',east=['persian','palmyrene'].includes(a.faction);
   const cloth=hero&&chapter>=11?'#6a345f':hero?['#a53324','#49695b','#906138','#415b6c'][appearance?.cloak??0]??'#a53324':tint[0];
   const accent=a.civic?BLOC_STYLE[a.civic.bloc]?.color??'#844437':hostile?'#e49a64':'#88dace';
-  const kit=a.kit??[],bow=role==='archer'||kit.includes('bow'),tool=role==='engineer',spear=mounted||role==='infantry'||role==='guard'||kit.includes('spear');
-  const helm=kit.some(k=>/helm|galea/.test(k))||!!q&&role!=='archer',shields=kit.some(k=>ITEMS[k]?.shield);
+  const kit=a.kit??[];
   const stature=a.squadId?(distant?.67:.78):mounted?1.07:1,scale=Math.max(.32,stature*v.th*2.59/40);
   const facing=response?.facing||((a.fx??1)-(a.fz??0)<0?-1:1);
-  const moving=a.moving&&!reduced,step=moving?Math.sin((a.walked??0)*4.6)*2.25:0;
+  const moving=a.moving&&!reduced,step=stride??(moving?Math.sin((a.walked??0)*4.6)*2.25:0);
   const pose=a.action,brace=a.braceUntil>tick||q?.braced;
   const impact=!reduced&&tick>=a.lastHitTick&&a.lastHitTick>=0?Math.max(0,1-(tick-a.lastHitTick)/5):0;
   const strike=!reduced&&pose&&['attack','strike','swing'].includes(pose.kind)?Math.sin(Math.PI*Math.min(1,Math.max(0,(tick-pose.start)/Math.max(1,pose.end-pose.start)))):0;
+  // Distant ranks share a small set of step poses. Close-up movement,
+  // attacks, hits, the controlled hero and gestures remain continuous.
+  const marching=moving&&distant&&!!a.squadId;
+  if(cache&&!hero&&(!moving||marching)&&!impact&&!strike&&!response&&a.alive&&!a.down&&!a.carriedBy){
+    const phase=marching?Math.round(step*2)/2:0;
+    const key=[phase,role,a.faction,hostile,accent,a.civic?.role,!!(a.officer||a.role==='champion'),
+      a.veteranId==='sabinus',chapter>=10,!!a.drawn,!!brace,distant,!!q,...kit].join('|');
+    if(cache.draw(c,key,scale,facing,p,brush=>{
+      paintFieldFigure(brush,{...a,fx:1,fz:0},q,{x:32,y:60},{th:40/(2.59*stature)},
+        {tick,chapter,reduced:!marching,distant,stride:phase});
+    },v.pixelRatio))return;
+  }
+  const bow=role==='archer'||kit.includes('bow'),tool=role==='engineer',spear=mounted||role==='infantry'||role==='guard'||kit.includes('spear');
+  const helm=!!q&&role!=='archer'||kit.some(k=>/helm|galea/.test(k)),shields=kit.some(k=>ITEMS[k]?.shield);
   c.save();c.translate(p.x,p.y);c.scale(facing*scale,scale);c.lineJoin='round';c.lineCap='round';
   point(c,0,0,mounted?18:10,'#100e0c56',3.4);
   const skin=east?'#b97a52':'#d39667';

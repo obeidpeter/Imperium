@@ -1,3 +1,4 @@
+import {hearingWon,missingAbilities} from './mission-contracts.js';
 import {hearingThreshold} from './hearings.js';
 import {advancePolicy} from './expanded-campaign.js';
 import * as Legacy from './legacy-contest.js';
@@ -238,13 +239,13 @@ export function endContestTurn(state){if(!state.encounter.issue)return Legacy.en
   }
   advancePolicy(e);
   const gate=hearingThreshold(e);
-  const tally=votes(e),required=e.requiredAbility,qualified=(!required||e.usedAbilities.includes(required)||(['negotiate','judge','allocate'].includes(required)&&state.chapterCapabilities[state.chapter]?.includes(required)))&&(e.requiredAbilities??[]).every(a=>e.usedAbilities.includes(a)||state.chapterCapabilities[state.chapter]?.includes(a));
-  const early=gate&&e.turn<e.turnLimit&&e.turn>=gate.turn&&qualified&&tally.for>=e.majority&&gate.delegate.stance>=1;
+  const tally=votes(e),missing=missingAbilities(state,e),passed=hearingWon(tally,e.majority,missing);
+  const early=gate&&e.turn<e.turnLimit&&e.turn>=gate.turn&&passed&&gate.delegate.stance>=1;
   if(early){
     e.status='won';
     const line=gate.delegate.name+' calls the question. After the replies, '+tally.for+' of '+tally.total+' vote in favour. The hearing closes early.';
     note(e,line);e.turnEvents.push(line);
-  }else if(e.turn>=e.turnLimit){e.status=tally.for>=e.majority&&qualified?'won':'lost';note(e,`Deadline vote: ${tally.for} for, ${tally.against} against; ${e.majority} needed. ${!qualified?`A required chapter capability was not demonstrated: ${(e.requiredAbilities??[required]).join(', ')}.`:e.status==='won'?'The motion passes.':'The status quo prevails.'}`);}
+  }else if(e.turn>=e.turnLimit){e.status=passed?'won':'lost';note(e,`Deadline vote: ${tally.for} for, ${tally.against} against; ${e.majority} needed. ${missing.length?`A required chapter capability was not demonstrated: ${missing.join(', ')}.`:e.status==='won'?'The motion passes.':'The status quo prevails.'}`);}
   else{e.turn++;e.units.forEach(u=>{u.moved=false;u.acted=false;delete u.moveOrigin;});note(e,`Turn ${e.turn}. Vote in ${e.turnLimit-e.turn+1} turns. Current support: ${votes(e).for}/${e.electorate}.`);if(e.politicsVersion===2)refreshIntents(state);}
   return result(true,e.status==='active'?'Rival speakers have replied.':e.status==='won'?'The vote is won. Commit the result.':'The motion failed. Retry, or accept a patron-backed re-run with a major Obligation.');
 }
@@ -302,12 +303,16 @@ export function coalitionWhipForecast(state){
     }
   }
   const speakers=e.units.filter(u=>['player','ally'].includes(u.side)&&u.role==='speaker'&&alive(u)&&!u.acted);
+  // Each speaker has the same available actions and paths for every
+  // listener. Keep this cache local to the current floor and vote.
+  const options=speakers.map(speaker=>({
+    speaker,acts:contestActions(fullState,speaker).filter(a=>['persuade','record','address','promise'].includes(a)),
+    positions:speaker.moved?[]:reachable(e,speaker,3)
+  }));
   const oneSpeechFlips=[];
   for(const voter of e.units.filter(u=>u.role==='voter'&&u.stance<1)){
     let best=null;
-    for(const speaker of speakers){
-      const acts=contestActions(fullState,speaker).filter(a=>['persuade','record','address','promise'].includes(a));
-      const positions=speaker.moved?[{x:speaker.x,y:speaker.y,cost:0}]:[{x:speaker.x,y:speaker.y,cost:0},...reachable(e,speaker,3)];
+    for(const {speaker,acts,positions} of options){
       for(const action of acts){
         if(action==='record'&&(e.recordUses??[]).includes(voter.id))continue;
         if(action==='promise'&&((e.promises??[]).includes(voter.id)||(e.promises?.length??0)>=2))continue;

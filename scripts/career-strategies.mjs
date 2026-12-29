@@ -10,9 +10,9 @@ export const strategies=[
   {path:'librarius',name:'Senate',route:'settlement',seal:'official',caseVariant:0,frugal:true,decisions:{ch2:'leave',ch3:'share',ch4:'hold',ch6:'obey',ch7:'join',ch11:'patron'}}
 ];
 const act=r=>assert.ok(r.ok,r.message);
-export function rehearse(p,seed=275,difficulty='standard',{onSave=null}={}){
+export function rehearse(p,seed=275,difficulty='standard',{onSave=null,name}={}){
   let forecast;const chapters=[];
-  const r=runCommandCampaign({path:p.path,seed,difficulty,featureEdition:35,missions:true,frugal:p.frugal,route:p.route,caseVariant:p.caseVariant,
+  const r=runCommandCampaign({name,path:p.path,seed,difficulty,featureEdition:35,missions:true,frugal:p.frugal,route:p.route,caseVariant:p.caseVariant,
     beforeCamp(s){
       const choice='ch'+s.chapter;
       if(!s.decisions[choice]&&p.decisions[choice])act(G.choose(s,p.decisions[choice]));

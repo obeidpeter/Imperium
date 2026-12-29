@@ -117,6 +117,41 @@ test('SAV-05 invalid newer local checksum falls back to valid IDB without deleti
   assert.equal(env.local.get(CONFIG.saveKey),badText);
 }));
 
+test('matching payloads still require a valid envelope and checksum in both stores',async()=>withPlatform(async env=>{
+  const store=await importStorage(),state=newGame('The same soldier');
+  await store.saveLocal(state);
+  const first=structuredClone(env.idb);
+  const invalid={...first,sequence:999,checksum:'invalid'};
+  // Identical data with invalid metadata must never win or seed a recovery.
+  env.idb=invalid;
+  await store.saveLocal(state);
+  assert.equal(env.idb.sequence,2);
+  assert.deepEqual(env.idb.recovery,[]);
+  const archived=await store.listUnreadableSaves();
+  assert.equal(archived.length,1);
+  assert.deepEqual(JSON.parse(await store.readUnreadableSave(archived[0].index)),invalid);
+  const wrapped=JSON.stringify(JSON.stringify({...first,sequence:1234}));
+  env.local.set(CONFIG.saveKey,wrapped);
+  await store.saveLocal(state);
+  assert.equal(env.idb.sequence,3);
+  const other=(await store.listUnreadableSaves()).find(e=>e.source==='localStorage');
+  assert.equal(await store.readUnreadableSave(other.index),wrapped);
+}));
+
+test('a delayed save keeps its private snapshot and later loads cannot mutate the previous revision',async()=>withPlatform(async env=>{
+  const store=await importStorage(),state=newGame('First soldier');
+  await store.saveLocal(state);
+  const saving=store.saveLocal(state);
+  state.name='Renamed after capture';await saving;
+  const loaded=await store.loadLocal();
+  assert.equal(loaded.state.name,'First soldier');
+  loaded.state.name='An unrelated change';
+  assert.equal((await store.loadLocal()).state.name,'First soldier');
+  await store.saveLocal(state);
+  assert.equal((await store.loadLocal()).state.name,'Renamed after capture');
+  assert.equal(env.idb.sequence,3);
+}));
+
 test('SAV-06 compressed save code round-trips complete active encounter and start snapshot',async()=>withPlatform(async()=>{
   assert.equal(typeof CompressionStream,'function');
   const storage=await importStorage(),state=newGame('Aurelius Test',875);

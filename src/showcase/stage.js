@@ -634,7 +634,8 @@ export class BattleStage{
             animate:!this.reducedMotion}):null});
       }
       a.update({...pose,unit,override:o??(walk?.moving?{pose:'walk',progress:.5,stridePhase:walk.distance*2.4}:null),gazeYaw,gazePitch,
-        groundHeight:this.surfaceHeight,aimHeight,detailDistance:this.camera.position.distanceTo(a.group.position),active,resetPose:this.poseReset.has(unit.id)});
+        groundHeight:this.surfaceHeight,aimHeight,detailDistance:this.camera.position.distanceTo(a.group.position),active,resetPose:this.poseReset.has(unit.id),
+        relaxIdle:this.quality!=='high'});
       // A live squad's men stand where the world puts them (live-figures.js), placed after the figure has turned.
       if(a.crowd&&lp)a.crowd.update({slots:lp.crowd?.slots??[],visible:lp.crowd?.slots.length??0,heightAt:this.surfaceHeight,time:this.elapsed,
         reset:this.poseReset.has(unit.id),unitId:unit.id});

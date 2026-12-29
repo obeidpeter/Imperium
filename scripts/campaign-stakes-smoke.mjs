@@ -1,14 +1,14 @@
+import {engine,openBrowser} from './playtest-browser.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {revealControl,settingsCommand,closedBy,closePanel,menuCommand} from './ui-smoke-navigation.mjs';
+import {revealControl,settingsCommand,closedBy,closePanel,menuCommand,textContrast} from './ui-smoke-navigation.mjs';
 import {rehearse,strategies} from './career-strategies.mjs';
 import * as G from '../src/core/game.js';
-const dist=fileURLToPath(new URL(process.env.SOURCE_SITE?'../':'../dist/',import.meta.url)),out=fileURLToPath(new URL('../tests/visual-results/campaign/',import.meta.url));
-const module=await import(process.env.PLAYWRIGHT_MODULE||'playwright'),chrome=module.chromium??module.default.chromium;
-const report={build:process.env.SOURCE_SITE?'source':JSON.parse(await readFile(dist+'build-report.json','utf8')).revision,hardware:false,checks:[],errors:[]};
+const dist=fileURLToPath(new URL(process.env.SOURCE_SITE?'../':'../dist/',import.meta.url)),out=fileURLToPath(new URL('../tests/visual-results/campaign'+(engine==='chromium'?'':'-'+engine)+'/',import.meta.url));
+const report={engine,build:process.env.SOURCE_SITE?'source':JSON.parse(await readFile(dist+'build-report.json','utf8')).revision,hardware:false,checks:[],errors:[]};
 
 // Every screen comes from a legal career with an earned, portable checkpoint.
 const checkpoints={};
@@ -19,8 +19,7 @@ await mkdir(out,{recursive:true});
 const server=http.createServer((req,res)=>serveRequest(req,res,dist));
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const url='http://127.0.0.1:'+server.address().port+'/';
-const browser=await chrome.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,
-  args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const browser=await openBrowser({webgl:true});
 let page;
 const record=(text,data={})=>{console.log('ok - '+text);report.checks.push({text,...data});};
 const role=id=>page.locator('[data-role="'+id+'"]');
@@ -37,6 +36,7 @@ async function open(id,width=390){
   await page.goto(url);await settingsCommand(page,'restore');await page.fill('#restore-code',checkpoints[id]);
   await page.click('[data-cmd="import-code"]');await closedBy(page,()=>page.click('[data-cmd="confirm-import"]'));
   await page.waitForSelector(id.startsWith('promotion-')?'#promotion-title':'.camp-page .rt-scene[data-ready="true"]');
+  if(id.startsWith('promotion-'))await textContrast(page,'.ceremony-record>summary');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no side scrolling at '+width);
 }
 async function voice(){
@@ -116,6 +116,7 @@ async function decree(){
   assert.match(await page.locator('#decree-title').locator('..').innerText(),/renegotiated/);
   await button('advance').tap();await page.getByText(/The first petition/i).first().waitFor({state:'attached'});
   assert.match(await page.locator('main').textContent(),/renegotiated/);
+  await textContrast(page,'.legacy-chapter>summary');
   record('A named renegotiation survives the oath and appears in the epilogue');
 }
 try{

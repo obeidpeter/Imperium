@@ -67,6 +67,8 @@
 .command-stage .command-roster button { display:flex; gap:.45rem; align-items:center; text-align:start; padding:.4rem .5rem; font-weight:500; }
 .command-stage .roster-mark { color:var(--command-bronze); font-size:1.1rem; }
 .command-stage .command-roster small { display:block; color:var(--command-muted); font-size:var(--font-label); }
+/* High contrast gives the selected unit a light background. Keep its details with its name. */
+.command-stage .command-roster button[aria-pressed="true"] :is(small,.roster-mark) { color:inherit; }
 .command-stage .command-cooperation { margin-block-start:.6rem; color:var(--command-muted); font-size:var(--font-label); }
 .command-stage .command-hint { color:var(--command-muted); font-size:var(--font-label); margin-block-end:.7rem; }
 .command-stage .command-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr)); gap:.4rem; }

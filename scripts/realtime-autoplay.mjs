@@ -220,7 +220,7 @@ function playTurnEncounter(state){
 // `lastChapter` plays the web demo (the Steam plan, S2): its promotion is refused, as in the demo's page, and the
 // campaign stops there.
 export function runRealtimeCampaign({seed=275,difficulty='standard',throughChapter=3,choices={},settings={controlsModel:'realtime'},
-  ready=undefined,onEncounter=null,play=playRealtime,retries=0,missions=true,operations={},kit='bare',lastChapter=null}={}){
+  ready=undefined,onStart=null,onEncounter=null,onResolved=null,onCommitted=null,onPromotion=null,onAdvanced=null,play=playRealtime,retries=0,missions=true,operations={},kit='bare',lastChapter=null}={}){
   const state=G.newGame('Aurelius Marcellus',seed,{featureEdition:35,progression:true,difficulty,missions}),encounters=[];let guard=0;
   while(state.phase!=='epilogue'&&state.chapter<=throughChapter&&guard++<200){
     const chapter=G.getChapter(state);
@@ -239,6 +239,7 @@ export function runRealtimeCampaign({seed=275,difficulty='standard',throughChapt
       const data=chapter.encounters[state.encounterIndex],controls=data.kind==='battle'?controlsFor(settings,state.chapter,ready):'turns';
       const r=G.startEncounter(state,controls==='realtime'?{controls}:{});if(!r.ok)throw new Error(`Chapter ${state.chapter}: ${r.message}`);
     }else if(state.phase==='encounter'){
+      onStart?.(state);
       let summary=null;
       for(let tries=1;;tries++){
         summary={...(G.isRealtime(state)?play(state,{attempt:tries}):playTurnEncounter(state)),tries};encounters.push({...summary,world:undefined});onEncounter?.(state,summary);
@@ -246,12 +247,12 @@ export function runRealtimeCampaign({seed=275,difficulty='standard',throughChapt
         const r=G.retry(state);if(!r.ok)throw new Error(r.message);
       }
       if(state.encounter.status!=='won')throw new Error(`Real-time autoplay lost ${state.encounter.id}: ${summary.reason??''}\n${state.encounter.log.slice(-8).join('\n')}`);
-      searchWonField(state,kit);
-      const r=G.commitEncounter(state);if(!r.ok)throw new Error(r.message);
+      searchWonField(state,kit);onResolved?.(state);
+      const r=G.commitEncounter(state);if(!r.ok)throw new Error(r.message);onCommitted?.(state);
     }else if(state.phase==='promotion'){
-      const r=G.advanceChapter(state,{lastChapter});
+      onPromotion?.(state);const r=G.advanceChapter(state,{lastChapter});
       if(!r.ok&&lastChapter!=null&&state.chapter>=lastChapter)break;
-      if(!r.ok)throw new Error(`Chapter ${state.chapter}: ${r.message}`);
+      if(!r.ok)throw new Error(`Chapter ${state.chapter}: ${r.message}`);onAdvanced?.(state);
     }
   }
   return {state,encounters};

@@ -13,3 +13,7 @@
 /* Expanded campaign controls share the command view and wrap on narrow screens. */
 .command-stage .command-records>details.expanded-panel>p{color:#292b26}.command-stage details.expanded-panel[open]>summary{color:#65491f;font-weight:650}
 .command-records>.expanded-panel{grid-column:1/-1;min-width:0}.expanded-panel .precedent-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:.65rem}.expanded-panel .precedent-card{background:#f5efdf;color:#292b26;align-content:space-between}.expanded-panel .status-pill{display:inline-block;margin-left:.45rem;color:#65491f}.expanded-panel button{white-space:normal;min-height:44px}.frame-report{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto;font-size:.8rem;padding:.8rem;background:#172321;color:#e8e4d5}
+.practice-score{margin-block:.7rem;padding:.6rem .8rem;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:.3rem}
+.practice-score label,.practice-score select,#modal #challenge-code,#modal #challenge-list{display:block;inline-size:100%;min-inline-size:0;max-inline-size:100%;margin-block:.5rem}
+.practice-score select{white-space:normal}
+.practice-grid article button+button,.archive-card button+button{margin-block-start:.4rem}

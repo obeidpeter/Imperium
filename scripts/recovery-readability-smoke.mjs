@@ -45,14 +45,16 @@ try{
   });
   for(const check of storage){assert.equal(check.preserved??check.discarded,true,check.name);assert.equal(check.saved??check.refused,true,check.name);}report.checks.push(...storage);await page.close();
   console.log('Earning equipment and promotion checkpoints.');
-  const moments=earnMoments(SCREENSHOTS.filter(s=>['06-kit','07-promotion'].includes(s.id)));
+  // The store gallery can change independently of the two ceremonies.
+  const moments=earnMoments([SCREENSHOTS.find(s=>s.id==='06-kit'),
+    {id:'promotion',moment:{promotion:6}},{id:'accession',moment:{promotion:12}}]);
   for(const moment of moments){
     console.log(`Checking ${moment.shot.id}.`);
     const context=await browser.newContext({viewport:{width:1920,height:1080}}),p=await context.newPage();activePage=p;p.setDefaultTimeout(120000);const errors=[];p.on('pageerror',e=>errors.push(String(e)));
     await p.addInitScript(()=>localStorage.setItem('sacramentum.settings',JSON.stringify({controlsModel:'realtime',controlsChosen:true,quality:'performance',qualityChoice:'performance',coach:false,storyScenes:false,reducedMotion:true})));
     await p.goto(base);await settingsCommand(p,'restore');await p.fill('#restore-code',moment.code);await p.click('[data-cmd="import-code"]');await closedBy(p,()=>p.click('[data-cmd="confirm-import"]'));
-    const promotion=moment.shot.id==='07-promotion';
-    if(promotion)await p.waitForSelector('#promotion-title');
+    const promotion=moment.shot.moment.promotion,accession=promotion===12;
+    if(promotion)await p.waitForSelector(accession?'#accession-title':'#promotion-title');
     else{
       await p.waitForSelector('.rt-field[data-kind="camp"] .rt-scene[data-ready="true"]');
       await fieldPanel(p,'kit');await p.waitForSelector('#modal[open] .inventory');
@@ -60,7 +62,7 @@ try{
     for(const viewport of [{width:1920,height:1080},{width:1280,height:720},{width:390,height:844}]){
       await p.setViewportSize(viewport);
       if(promotion){
-        const turn=p.locator('.ceremony-portrait [data-preview-turn="1"]');await turn.scrollIntoViewIfNeeded();
+        const turn=p.locator((accession?'.accession-oath':'.ceremony-portrait')+' [data-preview-turn="1"]');await turn.scrollIntoViewIfNeeded();
         const clear=await turn.evaluate(button=>{const r=button.getBoundingClientRect(),top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return button===top||button.contains(top);});
         assert.equal(clear,true,`turn right is unobstructed at ${viewport.width}`);await turn.click();
       }else{
@@ -68,10 +70,10 @@ try{
         assert.ok(geometry.width<=viewport.width+1,'inventory fits the viewport');
         if(viewport.width===1920){assert.ok(geometry.canvas.width>=300,'wide preview');assert.ok(geometry.canvas.height>=450,'tall preview');}
       }
-      report.checks.push({name:promotion?'promotion turn button':'equipment layout',viewport,passed:true});
+      report.checks.push({name:promotion?moment.shot.id+' turn button':'equipment layout',viewport,passed:true});
       if(viewport.width===1920){
         await p.waitForFunction(()=>[...document.querySelectorAll('[data-preview-status]')].every(e=>!e.offsetParent||!/^Preparing/.test(e.textContent)));
-        await p.screenshot({path:join(out,promotion?'promotion.png':'equipment.png')});
+        await p.screenshot({path:join(out,promotion?moment.shot.id+'.png':'equipment.png')});
       }
     }
     assert.deepEqual(errors,[],'no page errors');await context.close();

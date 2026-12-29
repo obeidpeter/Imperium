@@ -1,3 +1,5 @@
+import {fieldCommendations} from '../leadership.js';
+import {fieldRequirements} from '../mission-contracts.js';
 import {BANDAGES_PER_ENCOUNTER,FINALE_RESERVE,MOVEMENT,REALTIME_DIFFICULTY,REALTIME_EXTRA_ROUNDS,STANDING,TIME} from '../../data/realtime-rules.js';
 import {ARCHETYPES,ESCORTS,FACTION_NAMES,TRAINER,factionFor,tierFor} from '../../data/realtime-forces.js';
 import {BATTLE_OPERATIONS} from '../../data/battle-operations.js';
@@ -219,7 +221,7 @@ function phaseMission(e,phase,layout,{escortPoint=null}={}){
       ...(w.gate?{gateId:`${w.id}-gate`,gateTile:{x:w.gate[0],y:w.gate[1]},gateName:w.gateName}:{}),...(w.climber?{climber:w.climber}:{})})),
     lure:phase.lure??null,convoy:phase.convoy?phase.convoy.route.map(([x,y])=>tileCentre({x,y},layout)):null,lines:!!phase.lines,fire:!!phase.fire};
 }
-const CAMP_CAPABILITIES=new Set(['oath','prepare','persuade','negotiate','stratagem','allocate','judge','address','rebut','record','denounce']);
+
 
 // --- Squads (from Chapter IV, §3.4) ----------------------------------------------
 // Each 0.38 military unit becomes a squad: its Health the squad's strength, its
@@ -383,7 +385,7 @@ export function createEncounterWorld(state,{seed=state.rng}={}){
     // The drill keeps its own clock on every level.
     radius:S,followRange:4*S,heldTicks:0,occupiedTicks:0,deadline:e.type==='training'?e.turnLimit:Math.max(4,e.turnLimit+hard.deadline+(REALTIME_EXTRA_ROUNDS[e.id]??0)),
     waves:(e.mission.waves??[]).map(wave),escorts:[...(e.mission.escortIds??[])],
-    required:(e.requiredAbilities??[]).filter(a=>!CAMP_CAPABILITIES.has(a)),defence:e.defence??100,pressure:difficultyRule(e).pressure,objectId:null,
+    required:fieldRequirements(state,e),defence:e.defence??100,pressure:difficultyRule(e).pressure,objectId:null,
     // The finale's standoffs: the rivals to win over, the pledges and the meeting so far.
     rivals:e.units.filter(u=>u.side==='enemy'&&u.hp>0).length,defections:e.defections??0,meeting:e.mission.envoyProgress??0,
     waveDelay:difficultyRule(e).wave,completed:[...(e.operation?.completed??[])],...(templates?{squadTemplates:templates}:{})};
@@ -524,10 +526,8 @@ function writeField(e,world){
 // Distinguished service the After-Action Chronicle names, each worth 1–3 TP.
 export function commendations(world){
   if(world.status!=='won')return [];
-  const out=[],hero=world.actors.find(a=>a.id===world.heroId),party=world.actors.filter(a=>world.party.includes(a.id));
-  if(party.length&&party.every(a=>a.alive&&!a.down))out.push({id:'all-home',label:'Every companion came home on his feet',tp:2});
-  if(hero&&hero.hp>=hero.maxHp/2)out.push({id:'steady',label:'You kept your feet and your strength',tp:1});
-  if(world.log.some(l=>l.kind==='hit'&&/\(ambush\)/.test(l.text)))out.push({id:'ambush',label:'You struck from cover',tp:1});
-  return out.slice(0,3);
+  const hero=world.actors.find(a=>a.id===world.heroId),party=world.actors.filter(a=>world.party.includes(a.id));
+  return fieldCommendations({home:party.length&&party.every(a=>a.alive&&!a.down),steady:hero&&hero.hp>=hero.maxHp/2,
+    ambush:world.log.some(l=>l.kind==='hit'&&/\(ambush\)/.test(l.text))});
 }
 export {walkable,cellCentre,nearestWalkable};

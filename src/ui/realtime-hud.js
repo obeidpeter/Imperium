@@ -54,16 +54,17 @@ export function compactMissionReadout(world,full={}){
 
 // Identical vote forecasts can span multiple hours. Time/status changes must
 // still refresh the compact countdown even when the delegate markup is equal.
-export function chamberReadoutKey(state,coalitionMarkup=''){
-  const e=state?.encounter;return `${e?.turn}:${e?.status}|${coalitionMarkup}`;
+export function chamberReadoutKey(state,coalitionRevision=''){
+  const e=state?.encounter;return `${e?.turn}:${e?.status}|${coalitionRevision}`;
 }
 
-export function compactChamberReadout(state){
-  const c=coalitionView(state),h=hourView(state);if(!c||!h)return {votes:'',projection:'',deadline:''};
+export function compactChamberReadout(state,coalition=null){
+  const c=coalition??coalitionView(state),h=hourView(state);if(!c||!h)return {votes:'',projection:'',estimate:'',deadline:''};
   const projected=c.whip?.projectedVotesAfterRivals,active=state.encounter?.status==='active';
   const left=Math.max(0,h.of-h.hour+1);
   return {votes:`${c.votes.for}/${c.votes.total} support · ${c.votes.majority} needed`,
     projection:active&&Number.isFinite(projected)?`After rivals: ${projected}/${c.votes.total} projected if you change nothing.`:'',
+    estimate:active&&Number.isFinite(projected)?`After rivals ≈ ${projected}/${c.votes.total}`:'',
     deadline:active?`${left} ${left===1?'hour':'hours'} to vote`:'Vote complete'};
 }
 

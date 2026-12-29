@@ -1,7 +1,8 @@
-import {battleTraining} from './leadership.js';
+import {missionContract} from './mission-contracts.js';
+import {battleTraining,earnedCommendations} from './leadership.js';
 import {ATTRIBUTES,ATTRIBUTE_NAMES,BASE_ATTRIBUTES,TRAINING_PATHS,ABILITIES,FIELD_ORDER} from '../data/realtime-rules.js';
 import {ITEMS,SLOTS,WORN_PLACES,PACK,STARTING_KIT} from '../data/items.js';
-import {TP,COURSES,TRAINERS,DECORATIONS,DECORATION_AWARDS,TITLES,COMPANION_RANKS,COMPANIONS,PAY,DONATIVES,PROMOTION_ISSUE,APPEARANCE,PATHS,quartermasterStock,smithStock}
+import {TP,COURSES,TRAINERS,DECORATIONS,DECORATION_AWARDS,TITLES,COMPANION_RANKS,COMPANIONS,PAY,PROMOTION_ISSUE,APPEARANCE,PATHS,quartermasterStock,smithStock}
   from '../data/soldier.js';
 import {STANDING} from '../data/realtime-rules.js';
 import {TRADER_STOCK} from '../data/camps.js';
@@ -275,8 +276,8 @@ export function awardDecorations(state,encounterId){
 export function awardTitle(state,id){
   const s=state.soldier;if(!TITLES[id]||s.titles.includes(id))return false;s.titles.push(id);return true;
 }
-export const donativeFor=encounterId=>DONATIVES[encounterId]??0;
-export const objectiveTP=encounterId=>TP.objective[encounterId]??2;
+export const donativeFor=encounterId=>missionContract(encounterId)?.reward.denarii??0;
+export const objectiveTP=encounterId=>missionContract(encounterId)?.reward.objective??2;
 
 // The soldier's record must be well formed (save validation).
 // Camp containers (release 11, containers.js). What has been taken from each is
@@ -489,8 +490,8 @@ export const cloneSoldier=s=>clone(s);
 
 // Rewards at a result's commit (and nowhere else, so a retry or reload can
 // never repeat them): the objective's TP once per encounter, one TP per
-// capability newly demonstrated, the staged kill and commendation TP of a
-// real-time encounter, decorations for marked deeds, and any donative.
+// capability newly demonstrated, field combat, leadership and commendation TP in
+// either mode, decorations for marked deeds, and any donative.
 export function rewardCapabilities(state){
   const s=state.soldier,granted=[];
   for(const [chapter,list]of Object.entries(state.chapterCapabilities??{}))for(const id of list){
@@ -506,7 +507,7 @@ export function commitSoldierRewards(state,e){
   tp+=rewardCapabilities(state);
   tp+=grantTP(state,award.combat);
   tp+=grantTP(state,award.leadership,award.reason);
-  for(const c of e.staged?.commendations??[])if(!s.rewarded.commendations.includes(`${e.id}:${c.id}`)){
+  for(const c of earnedCommendations(e))if(!s.rewarded.commendations.includes(`${e.id}:${c.id}`)){
     s.rewarded.commendations.push(`${e.id}:${c.id}`);tp+=grantTP(state,Math.max(TP.commendation.min,Math.min(TP.commendation.max,c.tp??1)));
   }
   const decorations=awardDecorations(state,e.id),denarii=donativeFor(e.id);s.denarii+=denarii;

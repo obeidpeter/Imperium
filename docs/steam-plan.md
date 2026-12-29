@@ -160,7 +160,7 @@ Each package follows the usual routine: verify, a PR on `claude/hopeful-faraday-
 3. **Rights for a commercial release.** Check the commercial-use terms of:
    - **Tripo**, on the owner's plan, for the 3D models;
    - **the image tool** that made the illustrations ([the art record](art-generation.md): "the built-in image_gen tool");
-   - **the generator** of the 14 audio files.
+   - **Runway and OpenAI Sound** for the 14 original audio files and four additional voice recordings. See the [recording ledger](voices-and-sound.md).
 
    The manifest says its provenance records "do not guarantee exclusive copyright, non-infringement or license ownership". Every source will be listed in `docs/steam-release.md`; this is not legal advice.
 4. **Later:** the price, the release date, and the content survey.

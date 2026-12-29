@@ -49,20 +49,20 @@ The painting enlarges well up to about 1.5×. Above that, in the page background
 
 ## The screenshots: drafts
 
-Steam asks for at least five screenshots, at 1920 × 1080 by the same reports. These are taken from the game itself, with its interface as the player sees it. They show the game as it stands before 0.40.0, so take them again after the owner's Gate 4 sign-off, once what they show is final.
+The 0.40.0 review set contains seven 1920 × 1080 captures with the interface visible. Lead with the same soldier at the ford, in the Curia and at accession. The numbered filenames are stable so existing links keep working. Use the order below for the gallery and check Steamworks for the current delivery specifications.
 
 | File in `desktop/steam/screenshots/` | What it shows |
 | --- | --- |
 | `01-river-crossing.jpg` | Chapter VIII: the legion forcing the ford at the far bank, paused mid-fight |
+| `03-curia.jpg` | The Chapter XI inquiry as the soldier enters the Curia |
+| `07-promotion.jpg` | The same soldier becomes Augustus after the Chapter XII decree |
 | `02-finale.jpg` | Chapter XII: the road to the purple, before the Aurelian Walls and Rome, with the held H's glance at the horizon |
-| `03-curia.jpg` | Chapter XI: the Senate's Contest as it opens, walked in the Curia |
 | `04-cavalry.jpg` | Chapter IX: the turning cavalry, paused mid-fight |
 | `05-camp.jpg` | Chapter V: the fortress camp before the red river gate, with the glance at its landmark |
 | `06-kit.jpg` | The soldier's kit in Chapter X's camp: the inventory, with his gladius chosen |
-| `07-promotion.jpg` | Chapter VI: the promotion to praefectus legionis, with the chapter's painting |
 
 - **The moments** are reached from New Game by legal commands. `node scripts/steam-screenshots.mjs` plays the campaign with the real-time bot as the engaged reference player (seed 275, Standard), which takes about fifteen seconds:
-  - a camp is kept as the chronicle stands there, and a promotion as the chapter's last encounter is recorded;
+  - the camp follows its last recorded encounter. The accession is a completed career with the first decree settled.
   - a Contest opens from its camp once the chapter's decision is taken, the one the bot takes;
   - a battle is kept mid-fight, as the game keeps one when play pauses: a resume point, at the second within the shot's window when the most of the soldier's side are fighting within 22 metres of him;
   - a battle's weather is drawn from the campaign's seed. Seed 275's finale is fought in mist, so the finale is taken from seed 276's campaign, whose day is clear. The script checks each battle's weather.
@@ -71,7 +71,7 @@ Steam asks for at least five screenshots, at 1920 × 1080 by the same reports. T
   - the page has the player's own settings: real time, the 3D view at High quality, coaching off;
   - each shot is framed with the game's own controls: Pause, the − key's zoom, the held H's glance at the horizon, the bar's Kit button;
   - nothing is injected into the page, and no label is hidden.
-- **Software rendering.** A frame takes several seconds in software WebGL, so after thirty frames the game steps its quality down on its own, as it would on a slow PC. On a page with a 3D world the script then chooses High in Settings, as a player would. The world stays built at High throughout, so nothing is rebuilt. The script checks that each shot was taken at High from start to finish, without page errors, and with the fight paused.
+- **Software rendering.** The capture uses High quality with automatic quality and resolution changes switched off. It checks the active tier, preparation of visible portraits and page errors. Software WebGL times vary greatly and give no indication of the target machine’s frame rate.
 - **The record,** `docs/evidence/steam-screenshots.json`, names each shot's chapter, encounter and moment, the SHA-256 digest of its save, its camera and the build it was taken in. Each JPEG also has its own `imageSha256` and `imageBytes`; the tests verify both against the file. Hashes added to earlier drafts identify their existing bytes and do not imply a new capture.
 - **Interrupted captures:** every completed shot commits its image and evidence before starting the next. A journal retains the intended pair if a file replacement is interrupted. The next run completes it first, or `node scripts/steam-screenshots.mjs --recover` does that alone, without launching a browser. A hash mismatch stops recovery and retains the files for inspection. One process may capture at a time. After a hard crash, confirm that no capture process is running before removing only `docs/evidence/steam-screenshots.json.lock`, then run `--recover`; retain all pending image and journal files. Locks are never reclaimed automatically because competing recovery processes could otherwise remove each other's new lock. A failure making the contact sheet does not discard completed captures.
 - **The time:** a few minutes a shot. `--only 01-river-crossing,05-camp` takes some of them again.
@@ -110,7 +110,7 @@ These are as reported; Steamworks' own pages decide.
 - **The library hero** carries no text or logo. Steam places the library logo over it, and Steamworks sets where. The hero's lower left is kept quiet for it.
 - **The library logo** is a PNG with transparency, 1280 pixels wide or 720 tall at most.
 - **The page background** is optional, and Steam darkens it further.
-- **Screenshots:** at least five, 1920 × 1080, of the game itself: drafted above, to take again after 0.40.0.
+- **Screenshots** · Review the current seven drafts and check dimensions in Steamworks before submission.
 - **Trailers:** up to 1920 × 1080 at 30 or 60 frames a second, 5,000 kbps or more, in .mov, .wmv or .mp4: drafted above, to record again after 0.40.0.
 
 ## AI and rights
@@ -122,5 +122,5 @@ These are as reported; Steamworks' own pages decide.
 
 - **The owner's review:** composition and name. The store name is still to decide.
 - **Sizes and rules:** to check in Steamworks.
-- **The screenshots:** the owner's choice and order. Steam shows the first ones most. Take them again after 0.40.0 and the owner's Gate 4 sign-off.
+- **The screenshots** · Review the selection, legibility and suggested order on the final release build. Refresh any shots affected by later changes.
 - **The trailer:** the owner's review of its clips, their order and the end card. Record it again after 0.40.0 and the owner's Gate 4 sign-off.

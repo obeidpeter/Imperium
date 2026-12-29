@@ -1,6 +1,14 @@
 # IMPERIUM: From Recruit to Emperor
 
-## In development: 0.40, real time with pause (Phases 0–4)
+## 0.40.0 · Campaign and command update
+
+Play the [full campaign](docs/player-guide-0.40.md) in either control mode. A recruit’s choice at the pay chest can be read back at Milan and challenged in the Senate. Protect a convoy, petition for relief and decide which outstanding promise to honour first at accession. New careers use the same mission goals and debrief accounting in both modes. Older chronicles retain their original mission requirements.
+
+- **Keep your record.** Export individual save slots, recover earlier records and review which checkpoint a code restores. Use Archive to revisit an earned departure or practise a turning point without changing the active chronicle.
+- **Plan the order.** Pause, pick a standard, check the direction, width and blocked ground, then confirm. Try the lightweight 2D offline option on devices with limited storage. Adjust speech, ambience, effects and music separately.
+- **Check a build.** The [verification guide](docs/campaign-validation.md) covers simulation, local performance reports, browser checks and packaged transfers. The [playtest notebook](docs/playtest-kit.md) includes seven earned saves for observer-led sessions.
+
+## Real time with pause and turn-based play
 
 New Game explicitly offers **Real-time with pause** and **Turn-based** controls. With no stored preference, it recommends real-time; retained preferences and existing chronicles keep their chosen controls. Ordinary **Settings → Controls** lets you change modes safely in camp, while an active encounter retains its controls and Retry checkpoint. No developer mode or `?dev` URL is required. See the current [player experience polish notes](docs/player-experience-polish.md) for implementation, verification and remaining limitations.
 

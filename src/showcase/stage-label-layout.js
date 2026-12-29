@@ -1,6 +1,23 @@
 // Screen-space presentation only. Stable priority placement keeps names and
 // stance badges readable without moving figures or changing legal targets.
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+// Divide only on character boundaries. Preserve an initial word when it
+// fits, including a combining mark or a joined glyph in the soldier's name.
+const segments=typeof Intl?.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+export function fitStageText(text,limit,measure){
+  if(measure(text)<=limit)return text;
+  if(measure('…')>limit)return '';
+  const glyphs=segments?Array.from(segments.segment(text),s=>s.segment):Array.from(text);
+  let lo=0,hi=glyphs.length;
+  while(lo<hi){
+    const mid=Math.ceil((lo+hi)/2);
+    if(measure(glyphs.slice(0,mid).join('')+'…')<=limit)lo=mid;
+    else hi=mid-1;
+  }
+  const clipped=glyphs.slice(0,lo).join('').trimEnd();
+  const split=clipped.lastIndexOf(' ');
+  return (split>=clipped.length*.65?clipped.slice(0,split):clipped)+'…';
+}
 export const labelsOverlap=(a,b,gap=3)=>a.x<b.x+b.width+gap&&a.x+a.width+gap>b.x&&a.y<b.y+b.height+gap&&a.y+a.height+gap>b.y;
 // Which way a point out of sight lies from the view's middle, in eight steps (screen y grows downward).
 const EDGES=['right','down-right','down','down-left','left','up-left','up','up-right'];

@@ -7,8 +7,8 @@ const hash=s=>createHash('sha256').update(G.serialize(s)).digest('hex');
 
 // This policy begins at New Game and uses the same public commands as the UI.
 // It neither grants wins nor injects progression, skills, supplies or positions.
-export function runProgressionCampaign({onPromotion=null,path='legionary',route='backer',frugal=false,alternate=false,difficulty='standard',seed=275,settlement='honour',featureEdition,missions=false,beforeExpandedTurn=null,onCheckpoint=null,beforeCamp=null,onEncounter=null}={}){
-  const state=G.newGame('Progression witness',seed,{difficulty,progression:true,featureEdition,missions,path}),encounters=[],checks=[],choices=[],skills=[],agreements=[],specialistActions=new Set();
+export function runProgressionCampaign({name='Progression witness',onPromotion=null,path='legionary',route='backer',frugal=false,alternate=false,difficulty='standard',seed=275,settlement='honour',featureEdition,missions=false,beforeExpandedTurn=null,onCheckpoint=null,beforeCamp=null,onEncounter=null,onResolved=null,onCommitted=null,onAdvanced=null}={}){
+  const state=G.newGame(name,seed,{difficulty,progression:true,featureEdition,missions,path}),encounters=[],checks=[],choices=[],skills=[],agreements=[],specialistActions=new Set();
   const call=(name,...args)=>{const r=G[name](state,...args);if(!r.ok)throw new Error(`${name}: ${r.message}`);G.deserialize(G.serialize(state));return r;};
   let guard=0;
   while(state.phase!=='epilogue'&&guard++<100){
@@ -30,7 +30,7 @@ export function runProgressionCampaign({onPromotion=null,path='legionary',route=
       call('startEncounter',state.chapter===12?{route}:{});
       onEncounter?.(state);
       const started=hash(state);call('retry');if(hash(state)!==started)throw new Error(`Retry mismatch ${state.encounter.id}`);checks.push({id:state.encounter.id,exactRetry:true});
-    }else if(state.phase==='promotion'){onPromotion?.(state);call('advanceChapter');}
+    }else if(state.phase==='promotion'){onPromotion?.(state);call('advanceChapter');onAdvanced?.(state);}
     else{
       const beforeTurn=s=>{
         beforeExpandedTurn?.(s);
@@ -55,7 +55,7 @@ export function runProgressionCampaign({onPromotion=null,path='legionary',route=
       };
       const result=playEncounter(state,{beforeTurn});G.deserialize(G.serialize(state));
       if(result.status!=='won')throw new Error(`${result.id}: ${result.status} turn ${result.turns}\n${state.encounter.log.slice(-14).join('\n')}`);
-      encounters.push(result);call('commitEncounter');
+      encounters.push(result);onResolved?.(state);call('commitEncounter');onCommitted?.(state);
     }
   }
   if(state.rank!=='Augustus')throw new Error('The legal progression route did not reach accession.');

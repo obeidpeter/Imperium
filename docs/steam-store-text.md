@@ -3,7 +3,7 @@
 The store page's text for the owner to edit and enter in Steamworks ([the Steam plan](steam-plan.md), S4). It is drawn from [the player guide](player-guide-0.40.md) and the game's own data. Its companion is [the AI-content disclosure](steam-ai-disclosure.md).
 
 - **Steam's rules** quoted here come from reports, not from Valve: the session that drafted this could not reach Valve's partner site. Check them in Steamworks.
-- **The facts** match the game on 4 November 2026, before 0.40.0 and the owner's Gate 4 play-through. Revisit the draft after both.
+- **The draft** describes the 0.40.0 test build. Recheck features, achievements and hardware support after the owner's Gate 4 play-through and before publishing.
 - **The numbers** in it come from the game's data, and the short description must fit Steam's limit: `tests/steam-store.test.mjs` checks both, so a change to the campaign that makes the draft wrong fails a test.
 
 ## The name
@@ -15,7 +15,7 @@ The store page's text for the owner to edit and enter in Steamworks ([the Steam 
 Plain text, at most 300 characters (reported as the editor's limit; Steam removes formatting here):
 
 ```text
-A real-time tactical chronicle of Rome’s third-century crisis. Rise from a recruit on the Danube in AD 250 to the purple in 275: fight battles you can pause at any moment, lead companions, squads and a legion, win over the Senate, and answer for every promise you make.
+On the Danube, a comrade asks you to vouch for a missing wage. Years later, the Senate asks what you signed. Rise from recruit to emperor in a tactical RPG set in third-century Rome. Lead a legion, fight in turns or real time with pause, and answer for the promises you made.
 ```
 
 ## About This Game
@@ -29,24 +29,25 @@ AD 250. Goths cross the Danube, plague empties the road stations and emperors fa
 Over twelve chapters and a quarter of a century, your service takes you from the drill yard to the eastern frontier, a governor's tribunal and the Senate in Rome. When Aurelian falls in 275, the armies and the Senate must decide whose name goes on the decree.
 
 [h2]Play your own soldier. Pause to think.[/h2]
-Battles run in real time, in the tradition of the classic isometric role-playing games, and stop whenever you pause. Every command can be given while the world is stopped: point at an enemy to read the forecast, choose a technique, set your companions' standing orders, then let the fight run on. Nothing asks for quick reactions.
+Fight in real time with pause or play turn by turn. Stop the clock to read an enemy's next blow, set your companions' standing orders or turn a shield wall to cover the engineers. Check which positions are blocked and how much Command you will spend before you commit.
 
 [h2]From one sword to a legion[/h2]
 Each rank brings a new responsibility. Carry a wounded comrade out of the marshes. Recover what the legion lost with your first companions. Command a squad on the wall, hold a formation through a siege, rally a beaten army and bring its eagle out. Then deploy a legion, settle the terms of a river crossing, choose the stratagem of a campaign, govern a province and win a seat in the Senate.
 
 [h2]On the field and in the chamber[/h2]
-19 battles and 6 political Contests. In the field, read the ground, the weather, morale and the enemy's intentions; hold gates, ramparts, towers and bridges; send cavalry to charge or to feign retreat. In the chamber the water clock measures the hours: walk the floor, learn what each bloc wants, make promises, then rise to Address, Rebut, Denounce or Invoke your Record.
+19 battles and 6 political Contests. Hold a bridge, feign a cavalry retreat or leave the cargo behind to get the families home. In the chamber, walk the floor before the water clock runs out. Bring a witness to Milan, choose a sponsor in Rome and read the likely vote after your rival speaks.
 
 [h2]A camp to walk in every chapter[/h2]
 Talk to your comrades, train with the camp's instructors, equip yourself from the quartermaster and the armourer, open the camp's chests and take up its errands. Then make the chapter's decision at the commander's table: a choice that follows you to the end.
 
 [h2]Every promise falls due[/h2]
-Your decisions move the army's loyalty, public confidence and your political backing, and a ledger keeps every promise and when it falls due. In the final chapter your whole record decides how strong your position is and which roads to the purple stay open, from a negotiated settlement to battle before Aurelian's new walls.
+Spend military support to send help to civilians and risk losing an officer. Negotiate a surrender, secure a settlement or face the opposing army before Aurelian's walls. When you take the purple, your first decree can settle an old debt, change its terms or break your word.
 
 [h2]Features[/h2]
 [list]
 [*]12 chapters and 25 playable encounters, from AD 250 to 276
-[*]Real time with pause, slow time and one-round stepping
+[*]Real time with pause, slow time and one-round stepping, or turn-based play
+[*]Replay a battle with your original kit or compare scores on a seeded challenge at the ford or in the Senate
 [*]Three trainings, eight attributes, trainers, seven decorations, nine titles and over a hundred pieces of kit
 [*]Companions with standing orders; squads, formations, cavalry and deployment
 [*]A fixed isometric 3D view, or a clear 2D tactical board with the same rules
@@ -61,7 +62,7 @@ The setting follows the crisis of the third century. Your soldier, his companion
 ```
 
 **To check before pasting:**
-- **Turn-based play.** New Game still offers it alongside real time. If it ships, add a line to the features: `[*]Or play every encounter turn by turn`. If Gate 4 retires it, leave the text as it is.
+- **Turn-based play.** New Game offers both modes. If that changes at Gate 4, update the short description, opening section and features together.
 - **The 35 achievements** count only once they are entered in Steamworks ([the list](steam-achievements.md)).
 - **"Plays offline"** is what the desktop check shows: it fails if the game makes any request outside its own files. Steam itself still runs beside the game.
 
@@ -73,7 +74,7 @@ English only:
 | --- | --- | --- | --- |
 | English | yes | no | yes |
 
-The four voiced briefings are in English, and their text is always on screen. Nothing else is voiced, so "Full audio" stays unticked.
+The game includes 8 English voice recordings. Four briefings, the oath, two witnesses and the veteran instructor have text equivalents. Other dialogue is read on screen. Leave “Full audio” unticked. See the [recording ledger](voices-and-sound.md).
 
 ## Genres and tags
 

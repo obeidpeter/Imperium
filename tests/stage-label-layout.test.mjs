@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {layoutStageLabels,labelsOverlap} from '../src/showcase/stage-label-layout.js';
+import {fitStageText,layoutStageLabels,labelsOverlap} from '../src/showcase/stage-label-layout.js';
+
+test('tight nameplates preserve accented and joined characters and prefer intact names',()=>{
+  const measure=text=>text.length;
+  assert.equal(fitStageText('Aurelius Felix',11,measure),'Aurelius…');
+  assert.equal(fitStageText('A\u0301dam',3,measure),'A\u0301…');
+  assert.equal(fitStageText('A🛡️B',3,measure),'A…');
+  assert.equal(fitStageText('A👩‍⚕️B',5,measure),'A…');
+  assert.equal(fitStageText('Gaius',0,measure),'');
+  assert.equal(fitStageText('Gaius',5,measure),'Gaius');
+});
 
 test('Crowded political labels remain within the viewport and never overlap',()=>{
   for(const width of [320,345,640,1368]){
