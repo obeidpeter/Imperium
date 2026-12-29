@@ -51,6 +51,11 @@ export function heroDecision(world,memo={}){
     return;
   }
   if(hero.hp<hero.maxHp*(careful?.6:.45)&&(hero.bandages??0)>0&&!attacker.length&&!hero.carrying){issue(world,'ability',{abilityId:'bind_wounds'});return;}
+  // The warning above a champion is visible to a player. Face the blow
+  // behind the shield and let the guard stand until the attack lands.
+  if(!hero.carrying&&enemies.some(o=>o.telegraph?.targetId===hero.id)){
+    if(hero.braceUntil>world.tick||issue(world,'ability',{abilityId:'brace'}))return;
+  }
   // Careful: pressed by two or more, brace behind the shield first.
   if(careful&&attacker.length>=2&&!hero.carrying&&hero.braceUntil<=world.tick&&issue(world,'ability',{abilityId:'brace'}))return;
   // The finale's defection: within three tiles of a rival band, the oath (Rally) comes before any fight.

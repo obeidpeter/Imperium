@@ -60,7 +60,15 @@ test('A1 in the largest battle (Chapter VII, nine squads): the same camp and com
   const a=started('ch7-legion'),b=started('ch7-legion'),wa=G.realtimeWorld(a);
   assert.ok(wa.actors.length>=60&&wa.squads.length>=9,`${wa.actors.length} actors, ${wa.squads.length} squads`);
   assert.equal(worldHash(wa),worldHash(G.realtimeWorld(b)),'identical starts');
-  const ra=playRealtime(a),rb=playRealtime(b);assert.equal(ra.status,'won');assert.equal(worldHash(ra.world),worldHash(rb.world),'identical fights');
+  let guarded=false;
+  const ra=playRealtime(a,{onTick(w){
+    if(w.actors.some(enemy=>enemy.telegraph?.targetId===w.heroId)&&
+      w.events.some(e=>e.kind==='brace'&&e.actorId===w.heroId))guarded=true;
+  }});
+  const rb=playRealtime(b);
+  assert.ok(guarded,'the soldier braces during a champion warning');
+  assert.equal(ra.status,'won');
+  assert.equal(worldHash(ra.world),worldHash(rb.world),'identical fights');
 });
 
 test('A2 in the largest battle: saved into the chronicle mid-fight, reloaded and played on, it ends exactly as the uninterrupted fight',()=>{
