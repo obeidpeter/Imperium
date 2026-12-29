@@ -30,7 +30,7 @@ export function mountSoldierPreview(canvas,{soldier,name,chapter=1,rank,uncovere
   function render(){frame=0;if(disposed||!renderer||!actor||!canvas.isConnected)return;
     const rect=canvas.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
     renderer.setSize(Math.round(rect.width),Math.round(rect.height),false);camera.aspect=rect.width/rect.height;camera.updateProjectionMatrix();
-    const distance=detail?Math.max(1.05,.8/Math.max(.55,camera.aspect)):Math.max(4.2,3.1/Math.max(.55,camera.aspect));camera.position.set(0,detail?1.64:1.2,distance);camera.lookAt(0,detail?1.63:1.0,0);
+    const distance=detail?Math.max(1.05,.8/Math.max(.55,camera.aspect)):Math.max(3.85,2.22/Math.max(.38,camera.aspect));camera.position.set(0,detail?1.64:1.2,distance);camera.lookAt(0,detail?1.63:1.0,0);
     actor.update({motion:'idle',time:0,dt:0,direction:yaw,selected:false,reducedMotion:true,detailDistance:4,active:true,resetPose:true});
     renderer.render(scene,camera);canvas.dataset.preview='ready';
   }

@@ -1,3 +1,4 @@
+import {paintFacing,paintStandard,standardNumber} from '../ui/standards.js';
 // The real-time field in the 2D view (build brief "2D view parity"): the same
 // world drawn on a canvas in the 0.38 view's isometric projection, on the
 // encounter's fine map. It offers the field what the 3D stage does — picking,
@@ -154,6 +155,7 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
     dispose(){},
     draw(c,v,flat,now){
       const w=getWorld(),alpha=getAlpha(),r=w.tick-1+alpha,hero=w.actors.find(a=>a.id===w.controlled);
+      const distant=flat.cameraView==='overview'||v.tw<54;
       const chosen=new Set(selection),squadsById=new Map((w.squads??[]).map(q=>[q.id,q]));
       const at=a=>flat.screen(v,lerp(a.px??a.x,a.x,alpha),lerp(a.pz??a.z,a.z,alpha));
       const ellipse=(p,rx,stroke,{dash=null,width=2,fill=null}={})=>{c.beginPath();c.ellipse(p.x,p.y,rx,rx/2,0,0,Math.PI*2);if(fill){c.fillStyle=fill;c.fill();}
@@ -169,11 +171,21 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
       // first place is exactly where it was drawn before. A tag rides above its name: a lasting mark (an enemy's notice,
       // a squad's low morale, the page's marks) has its room kept in the name's place, so no other name covers it; a
       // passing number does not, so names do not jump while blows land.
-      const names=[];let heroBody=null;
-      const name=(id,text,x,baseline,{size,weight=600,color='#f6efdb',priority=50,pin=false,tag=null,reserve=false,kind='name'})=>{
-        const font=`${weight} ${size}px system-ui`,tagH=tag&&reserve?Math.ceil(tag.size*.8)+3:0;c.font=font;
-        const width=Math.ceil(c.measureText(pin?`↘ ${text}`:text).width)+(pin?16:8),height=Math.ceil(size)+(pin?10:6)+tagH;
-        names.push({id,text,font,size,color,priority,pin,tag,tagH,kind,visible:true,width,height,x,y:baseline+size*.2+12});
+      const names=[],display=view(),scale=clamp(display.textScale??1,1,2);
+      const paper=display.highContrast?'#050804':'#10201d',ink=display.highContrast?'#ffffff':'#fff4d8';
+      let heroBody=null;
+      const name=(id,text,x,baseline,{size,weight=600,color='#f6efdb',priority=50,pin=false,tag=null,reserve=false,kind='name',badge=null})=>{
+        size=Math.ceil(Math.max(12,Math.min(size,17))*scale);
+        if(tag)tag={...tag,size:Math.ceil(clamp(tag.size,12,18)*scale)};
+        const font=`${weight} ${size}px system-ui`,tagH=tag&&reserve?Math.ceil(tag.size)+4:0;c.font=font;
+        const extra=badge?2*size+9:0,maxWidth=Math.max(10,v.w-22-extra);
+        const fullText=text;
+        if(c.measureText(text).width>maxWidth-22){
+          while(text.length>1&&c.measureText(text+'…').width>maxWidth-22)text=text.slice(0,-1);
+          text+='…';
+        }
+        const width=Math.ceil(c.measureText(pin?`↘ ${text}`:text).width)+(pin?16:8)+extra,height=Math.ceil(size)+(pin?10:6)+tagH;
+        names.push({id,text,fullText,badge,font,size,color:kind==='float'?color:ink,priority,pin,tag,tagH,kind,visible:true,width,height,x,y:baseline+size*.2+12});
       };
       // The deployment zone, tinted until the advance sounds.
       if(zone){const q=[flat.screen(v,zone.x0,zone.z0),flat.screen(v,zone.x1,zone.z0),flat.screen(v,zone.x1,zone.z1),flat.screen(v,zone.x0,zone.z1)];
@@ -234,14 +246,14 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
           c.strokeStyle=color;c.lineWidth=width;c.stroke();
         };
         trace(shapes.route,'#9fd3d0',1.5);trace(shapes.smoke,'#d4e3f7',1.5);
-        trace(shapes.formation,'#ffe193',2);trace(shapes.danger,'#ff755e',2.5);
+        trace(shapes.formation,'#ffe193',2);trace(shapes.blocked,'#ff654b',3);trace(shapes.danger,'#ff755e',2.5);
       }
       // Figures, back to front.
       const shown=[...w.actors].filter(a=>!(a.hidden&&a.side==='enemy')&&(a.alive||r-a.diedAt<FALL_TICKS*6||a.loot?.length)).sort((a,b)=>(a.x+a.z)-(b.x+b.z));
       for(const a of shown){
         let p=a.alive&&a.telegraph?flat.screen(v,a.telegraph.x,a.telegraph.z):at(a);const carrier=a.carriedBy?w.actors.find(x=>x.id===a.carriedBy):null;if(carrier){const q=at(carrier);p={x:q.x+v.tw*.18,y:q.y-v.th*1.2};}
         const lying=!a.alive||a.down||carrier,side=a.side;
-        if(a.alive&&!carrier){
+        if(a.alive&&!carrier&&(!a.squadId||!distant)){
           if(side==='enemy'){ellipse(p,v.tw*.28,SIDE.enemy,{width:2});for(let i=0;i<8;i++){const t=i/8*Math.PI*2;c.beginPath();c.moveTo(p.x+Math.cos(t)*v.tw*.28,p.y+Math.sin(t)*v.tw*.14);
             c.lineTo(p.x+Math.cos(t)*v.tw*.36,p.y+Math.sin(t)*v.tw*.18);c.strokeStyle=SIDE.enemy;c.stroke();}}
           else ellipse(p,v.tw*.28,SIDE[side]??SIDE.player,{dash:side==='neutral'?[4,4]:null,width:2});
@@ -292,14 +304,17 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
       // ring with a notch when shaken, a crimson ring split in two when broken).
       for(const q of w.squads??[]){
         const lead=squadLead(w,q);if(!lead)continue;const p=at(lead),hgt=v.th*2.6,top=p.y-hgt*1.55,mine=q.side!=='enemy';
-        if(q.morale<=40)moraleRing(p,q.broken);
+        if(q.morale<=40&&!distant)moraleRing(p,q.broken);
         c.beginPath();c.moveTo(p.x+v.tw*.18,p.y-hgt*.2);c.lineTo(p.x+v.tw*.18,top);c.lineWidth=2;c.strokeStyle='#3b2f22';c.stroke();
         c.fillStyle=mine?'#7a2a1f':'#5b3a2c';c.fillRect(p.x+v.tw*.18,top,v.tw*.34,v.th*.55);if(chosen.has(q.id)){c.lineWidth=2;c.strokeStyle='#f3d48d';c.strokeRect(p.x+v.tw*.18,top,v.tw*.34,v.th*.55);}
         const bw=v.tw*.6;c.fillStyle='#0d1715cc';c.fillRect(p.x-bw/2,top-7,bw,4);c.fillStyle=mine?'#abc89a':'#db9e81';c.fillRect(p.x-bw/2,top-7,bw*clamp(q.strength/q.maxStrength,0,1),4);
         const low=q.morale<=40&&{text:'!',color:q.broken?'#ff8f8f':'#f1c27d'},float=floating.get(q.id)?.until>now&&floating.get(q.id),tag=float||low,tagSize=Math.max(12,v.th*.6);
         c.textAlign='center';
-        if(mine||chosen.has(q.id)){
-          const size=Math.max(10,v.th*.38);name(`squad:${q.id}`,q.name,p.x,top-10,{size,weight:650,priority:chosen.has(q.id)?85:55,tag:low&&{...tag,size:tagSize},reserve:!!low});
+        if(mine||chosen.has(q.id)||distant){
+          const size=Math.max(10,v.th*.38),sign=standardNumber(w,q),badge={role:q.role,mine,chosen:chosen.has(q.id),
+            dx:(q.fx-q.fz)*v.tw,dy:(q.fx+q.fz)*v.th};
+          const title=distant&&!chosen.has(q.id)&&!globalThis.document?.body?.classList?.contains('labels-full')?String(sign):sign+' '+q.name;
+          name(`squad:${q.id}`,title,p.x,top-10,{badge,size,weight:650,priority:chosen.has(q.id)?85:mine?55:43,tag:low&&{...low,size:tagSize},reserve:!!low});
           if(float&&!low)name(`float:squad:${q.id}`,float.text,p.x,top-10-size-4,{size:tagSize,weight:800,color:float.color,priority:10,kind:'float'});
         }else if(tag)name(`float:squad:${q.id}`,tag.text,p.x,top-10-Math.max(12,v.th*.5),{size:tagSize,weight:800,color:tag.color,priority:float?10:30,kind:'float'});
       }
@@ -329,17 +344,34 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
         b=flat.screen(v,lerp(m.fromX,m.toX,Math.max(0,k-.08)),lerp(m.fromZ,m.toZ,Math.max(0,k-.08)));line([{x:b.x,y:b.y-v.th*1.2},{x:q.x,y:q.y-v.th*1.2}],'#f5e4bc',{width:2});}
       // The names, placed together, over everything else. A pinned name out of sight waits at the edge in a chip with
       // the way it lies; a name moved from its place keeps a faint line to it.
-      const placed=layoutStageLabels(names,{width:v.w,height:v.h,obstacles:heroBody?[heroBody]:[]});
+      const avoid=presenter.labelSpace?.boxes()??[];
+      flat.reservedBoxes=avoid;
+      const placed=layoutStageLabels(names,{width:v.w,height:v.h,obstacles:heroBody?[...avoid,heroBody]:avoid});
       // What was placed, for the browser checks (presentation only).
       flat.labelBoxes=[...placed.values()].filter(r=>r.visible).map(({id,x,y,width,height,reason})=>({id,x,y,width,height,reason}));
       for(const n of names){
         const r=placed.get(n.id);if(!r?.visible)continue;const cx=r.x+r.width/2,top=r.y+n.tagH;c.font=n.font;c.textAlign='center';
         // A passing number, or a mark over a figure with no name: just its text, where it found room.
-        if(n.kind==='float'){c.fillStyle=n.color;c.fillText(n.text,cx,top+3+n.size*.8);continue;}
+        if(n.kind==='float'){
+          c.fillStyle=paper;c.fillRect(r.x,r.y,r.width,r.height);c.fillStyle=n.color;c.fillText(n.text,cx,top+3+n.size*.8);continue;
+        }
         if(r.reason==='edge'){c.fillStyle='#29281deb';c.fillRect(r.x,r.y,r.width,r.height);c.strokeStyle='#ac9659';c.lineWidth=1;c.strokeRect(r.x+.5,r.y+.5,r.width-1,r.height-1);
           c.fillStyle='#e8d7a6';c.fillText(`${EDGE_ARROWS[r.edge]} ${n.text}`,cx,r.y+r.height/2+n.size*.35);}
         else{
           if(Math.hypot(n.x-cx,n.y-9-(r.y+r.height))>15)line([{x:cx,y:r.y+r.height},{x:n.x,y:n.y-9}],'#f6efdb66',{width:1});
+          const heroLabel=n.id==='actor:'+w.controlled,unit=n.id.startsWith('squad:');
+          c.fillStyle=heroLabel||n.badge?.chosen?'#392e18':n.badge&&!n.badge.mine?'#55221b':unit?'#0e3332':paper;
+          c.beginPath();
+          if(c.roundRect)c.roundRect(r.x,r.y,r.width,r.height,4);else c.rect(r.x,r.y,r.width,r.height);
+          c.fill();
+          if(heroLabel||display.highContrast||unit){
+            c.strokeStyle=heroLabel||n.badge?.chosen?'#f9cd70':n.badge&&!n.badge.mine?'#ffa38c':unit?'#88d9d8':'white';c.lineWidth=1;c.stroke();
+          }
+          if(n.badge){
+            c.fillStyle=c.strokeStyle=n.badge.mine?'#aeebe5':'#ffc8b7';
+            paintStandard(c,n.badge.role,r.x+4,top+3,n.size);
+            paintFacing(c,r.x+r.width-n.size*.5-4,top+3+n.size*.5,n.badge.dx,n.badge.dy,n.size);
+          }
           c.font=n.font;c.textAlign='center';c.fillStyle=n.color;c.fillText(n.text,cx,top+3+n.size*.8);
         }
         if(n.tag){c.font=`800 ${n.tag.size}px system-ui`;c.textAlign='center';c.fillStyle=n.tag.color;c.fillText(n.tag.text,cx,top-1);}

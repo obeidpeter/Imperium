@@ -1,3 +1,4 @@
+import {validFacing} from './command.js';
 import {CHAMPION_SIGNATURES} from './path-combat.js';
 import {WORLD_VERSION} from './simulation.js';
 import {STREAMS} from './rng-streams.js';
@@ -132,6 +133,7 @@ function validateSquads(world,fail){
       ||!int(q.maxMen,1,12)||!Array.isArray(q.members)||q.members.length>12||q.members.some(id=>ids.get(id)?.squadId!==q.id)
       ||!Array.isArray(q.path)||q.path.length>400||(q.formation!==null&&!['line','shield-wall','wedge'].includes(q.formation))
       ||(q.standing!==null&&(!Array.isArray(q.standing)||q.standing.length>4||q.standing.some(slot=>squadSlotProblem(slot))))
+      ||!validFacing(q.order)||!validFacing(q.pending?.order)
       ||(q.pending!==null&&(typeof q.pending!=='object'||!int(q.pending.at,0,1e7)||!int(q.pending.cost,0,8)||!ORDERS[q.pending.order?.kind]||!str(q.pending.group??'',24)))
       ||(q.order!==null&&(typeof q.order!=='object'||!str(q.order.kind,20)))
       // What it has seen (squad-sight.js), the band's preference and a feint's ground (squad-ai.js).
@@ -144,6 +146,6 @@ function validateSquads(world,fail){
   if(world.actors.some(a=>a.squadId!==undefined&&!world.squads.some(q=>q.id===a.squadId)))fail('real-time squad member.');
   const c=world.command;
   if(c!==undefined&&c!==null&&(typeof c!=='object'||!int(c.capacity,0,8)||!int(c.left,0,8)||c.left>c.capacity||!int(c.round,1,1e5)))fail('real-time command.');
-  if(world.queue.some(q=>q.kind==='order'&&(!Array.isArray(q.payload?.squads)||q.payload.squads.length>6||!ORDERS[q.payload.order?.kind]||typeof q.payload.costs!=='object')))
+  if(world.queue.some(q=>q.kind==='order'&&(!validFacing(q.payload?.order)||!Array.isArray(q.payload?.squads)||q.payload.squads.length>6||!ORDERS[q.payload.order?.kind]||typeof q.payload.costs!=='object')))
     fail('real-time orders.');
 }

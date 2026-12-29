@@ -2,7 +2,7 @@ import {DEFAULT_KEYMAP,firstKeyLabel} from './action-map.js';
 import {missionReadout} from './realtime-mission-readout.js';
 import {TIME} from '../data/realtime-rules.js';
 
-export const CONTEXT_LESSONS=Object.freeze(['deployment','orders','engineering','commitments']);
+export const CONTEXT_LESSONS=Object.freeze(['deployment','orders','engineering','commitments','relief']);
 export function lessonProgress(value){
   const clean=list=>Array.isArray(list)?[...new Set(list.filter(id=>CONTEXT_LESSONS.includes(id)))]:[];
   return {completed:clean(value?.completed),dismissed:clean(value?.dismissed)};
@@ -38,6 +38,12 @@ function contextualLesson(state,world,kind,seen,progress){
   if(offer('orders')&&(world.squads??[]).some(q=>q.side!=='enemy')){
     if(used.includes('order')||(world.log??[]).some(e=>e.kind==='order'))return exercise('orders','3 / 3','Your order reached the squad','The order is in effect. Watch its status above the field; Command refills each round. A held front gives your soldier room to flank.',true);
     const queued=(world.queue??[]).some(c=>c.kind==='order')||(world.squads??[]).some(q=>q.side!=='enemy'&&q.pending);
+    if(!queued&&world.encounterId==='ch4-gate'&&world.tick===0){
+      const line=world.squads.filter(q=>q.side!=='enemy'&&q.strength>0).sort((a,b)=>a.z-b.z||b.x-a.x)[0];
+      if(line)return {...exercise('orders','1 / 3','Guard the northern ladder',
+        `The north wall is exposed. ${line.name} can hold the approach while you deal with the ladder. Choose Hold below or select their standard and give your own order. Resume when ready.`),
+        firstOrder:{id:line.id,name:line.name}};
+    }
     return queued?exercise('orders','2 / 3','Let the order reach them','The order is queued or on its way. Resume time to let it arrive. The order strip confirms when the squad receives it.')
       :exercise('orders','1 / 3','Give one clear order','Select a friendly standard, then choose Hold or another available order. You can issue it while paused. Watch Command and the order strip; selection alone does not spend a point.');
   }

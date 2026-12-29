@@ -5,7 +5,8 @@ import {lureMet} from '../core/realtime/field-missions.js';
 // Presentation only: reduce the first view without changing action order, keys,
 // mission conditions or the detailed forecasts available to the player.
 export function abilityGroups(ids,essential=[]){
-  const visible=new Set([...FIELD_BAR,...essential]);
+  const preferred=[...new Set([...essential,...FIELD_BAR])].filter(id=>ids.includes(id));
+  const visible=new Set(preferred.slice(0,3));
   return {primary:ids.filter(id=>visible.has(id)),more:ids.filter(id=>!visible.has(id))};
 }
 

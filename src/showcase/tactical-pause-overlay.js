@@ -54,21 +54,23 @@ export function createTacticalPauseOverlay(stage,{world:getWorld}={}){
   const routeLines=makeLine('#9fd3d0',1800,.82);
   const telegraphLines=makeLine('#ff6b57',1200,.94);
   const smokeLines=makeLine('#b8cbd4',960,.62);
-  const formationLines=makeLine('#f3d48d',480,.95);
+  const formationLines=makeLine('#f3d48d',1900,.95);
+  const blockedLines=makeLine('#ff654b',420,.98);
   let formationDrag=null;
 
   return {
     setFormationDrag(next){formationDrag=next?{...next}:null;stage.wake?.();},
     update({paused=false}={}){
-      const w=getWorld();if(!w||w.kind!=='field'){routeLines.visible=telegraphLines.visible=smokeLines.visible=formationLines.visible=false;return;}
+      const w=getWorld();if(!w||w.kind!=='field'){routeLines.visible=telegraphLines.visible=smokeLines.visible=formationLines.visible=blockedLines.visible=false;return;}
       const shapes=tacticalShapes(w,{paused,formationDrag});
       drawPairs(telegraphLines,w,shapes.danger,.14);
       drawPairs(smokeLines,w,shapes.smoke,.16);
       drawPairs(routeLines,w,shapes.route,.11);
       drawPairs(formationLines,w,shapes.formation,.15);
+      drawPairs(blockedLines,w,shapes.blocked,.18);
     },
     dispose(){
-      for(const m of [routeLines,telegraphLines,smokeLines,formationLines]){m.removeFromParent();m.geometry.dispose();m.material.dispose();}
+      for(const m of [routeLines,telegraphLines,smokeLines,formationLines,blockedLines]){m.removeFromParent();m.geometry.dispose();m.material.dispose();}
       group.removeFromParent();
     }
   };

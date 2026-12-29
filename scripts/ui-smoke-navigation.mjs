@@ -190,3 +190,12 @@ export async function watchAreaCards(page){
   return (pattern,{timeout=300000}={})=>page.waitForFunction(([source,flags])=>window.__areaCards.some(text=>new RegExp(source,flags).test(text)),
     [pattern.source,pattern.flags],{timeout}).then(()=>true,async()=>{throw new Error(`No area card showed ${pattern}; the cards were ${JSON.stringify(await page.evaluate(()=>window.__areaCards))}`);});
 }
+
+// Phone and landscape layouts put the same squad buttons in a disclosure.
+export async function openRoster(page){
+  const trigger=page.locator('[data-role="rosterButton"]');
+  if(!await trigger.isVisible())return false;
+  if(await trigger.getAttribute('aria-expanded')!=='true')await trigger.click();
+  await page.locator('[data-role="roster"]').waitFor({state:'visible'});
+  return true;
+}

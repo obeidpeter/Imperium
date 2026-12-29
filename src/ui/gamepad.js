@@ -114,8 +114,16 @@ export function createGamepadController({
     return {connected:true,inputMode,activeRadial,radialIndex,moving:wasMoving};
   }
 
+  // Menu navigation holds the controls until every button is released.
+  // Discard a half-finished wheel so release cannot issue a field command.
+  function suspend(){
+    prev.fill(false);radialCancelled=false;
+    if(activeRadial){activeRadial=null;radialIndex=-1;onRadial(null);}
+    if(wasMoving){wasMoving=false;onMoveAxis({x:0,y:0,magnitude:0,walk:false,stopped:true});}
+  }
+
   return {
-    poll,
+    poll,suspend,
     notifyKeyboardOrMouse(){setMode('keyboard');},
     get inputMode(){return inputMode;},
     get connected(){return connected;},

@@ -76,3 +76,9 @@
 @media(max-width:760px){.camp-departure{grid-template-columns:1fr;padding:1rem;gap:.6rem}.camp-departure .start-block{inline-size:100%}.camp-due{align-items:stretch;flex-direction:column;gap:.5rem}.game-header .game-status{flex-basis:100%;text-align:end;font-size:calc(.65rem * var(--text-scale,1))}.game-header .topnav{row-gap:0}html[data-phase='encounter'] #campaign-chapters{display:none}}
 
 .recruit-look{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(12rem,1fr);gap:1rem;align-items:start}.recruit-look .soldier-model canvas{block-size:280px}.recruit-look .soldier-model figcaption strong{display:none}.recruit-look fieldset{min-inline-size:0;margin:0}.recruit-look .setting{flex-wrap:wrap}@media(max-width:600px){.recruit-look{grid-template-columns:1fr}.recruit-look .soldier-model{max-inline-size:100%}.recruit-look .soldier-model canvas{block-size:240px}}
+.return-brief{display:grid;gap:.25rem;margin:.55rem 0 0;font-size:.89em}
+.return-brief>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 .5rem}
+.return-brief dt{font-weight:700;color:inherit;min-width:5em}
+.return-brief dd{flex:1 1 12rem;margin:0;overflow-wrap:anywhere}
+.relief-story,.dispatch-effect{display:block;border-inline-start:3px solid #af8e4e;margin-block:.6rem;padding:.4rem .75rem}
+.relief-story h4,.relief-story p{margin:.25rem 0}

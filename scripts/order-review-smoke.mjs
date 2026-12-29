@@ -7,7 +7,7 @@ import {access,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {closePanel,menuCommand,storyScenesOff,revealControl,throttleCpu} from './ui-smoke-navigation.mjs';
+import {closePanel,menuCommand,storyScenesOff,revealControl,throttleCpu,openRoster} from './ui-smoke-navigation.mjs';
 import {playRealtime,runRealtimeCampaign} from './realtime-autoplay.mjs';
 import * as Game from '../src/core/game.js';
 import {step} from '../src/core/realtime/simulation.js';
@@ -106,7 +106,7 @@ try{
     const friendly=await page.evaluate(()=>window.__realtime.world().squads.filter(s=>s.side!=='enemy').map(s=>s.id));
     assert.ok(friendly.length>=2);const [squad,other]=friendly;
     if(width===1280)await checkSquadInputs(page,squad,other);
-    for(const id of [squad,other]){await page.locator(`.rt-standard[data-squad="${id}"]`).click();await page.keyboard.press('Digit1');}
+    for(const id of [squad,other]){await openRoster(page);await page.locator(`.rt-standard[data-squad="${id}"]`).click();await page.keyboard.press('Digit1');}
     const before=await page.evaluate(()=>JSON.stringify(window.__realtime.world())),reserved=JSON.parse(before).command.left;
     await page.locator('[data-role="orderReviewButton"]').click();await page.locator('[data-role="orderReview"]').waitFor({state:'visible'});
     assert.equal(await page.evaluate(()=>JSON.stringify(window.__realtime.world())),before,'Reading the review changes no world state');

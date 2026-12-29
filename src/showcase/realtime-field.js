@@ -1,3 +1,6 @@
+import {menuOwnsPad,wakeMenuPad} from '../ui/controller-navigation.js';
+import {fieldLabelSpace} from './field-label-space.js';
+import {fieldRoster} from '../ui/field-roster.js';
 import {clockText,commandable,queueCommand,roundOf,routePreview,snapshotWorld,step} from '../core/realtime/simulation.js';
 import {advanceClock,clockAlpha,createClock,hurryClock,interruptClock,setPaused,setSlow,setSpeed,stepRound,stepping} from '../core/realtime/clock.js';
 import {abilityKey,autoPauseReason,commandOptions,nearestUse,nextTarget,pointerIntent} from '../core/realtime/intents.js';
@@ -88,6 +91,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   const metrics={ticks:[],clicks:[],clickFrames:[],frames:0,pending:null,moved:null};
   const canvas=dom.canvas;
   const hudRoot=canvas.closest('.rt-field'),unbindDisclosures=bindHudDisclosures(canvas.closest('.realtime-frame')??hudRoot);let coalitionSummaryKey='';
+  const roster=fieldRoster(hudRoot,dom),labelSpace=fieldLabelSpace(canvas,hudRoot);
   const me=()=>actorById(world,world.controlled);
   let lastGamepadMove=-Infinity;
   const gamepad=createGamepadController({
@@ -119,6 +123,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     },
     onAction:(actionName,detail)=>{
       if(actionName==='menu'){callbacks.onMenu?.();return;}
+      if(squads?.active&&squads.marking&&(actionName==='snap_left'||actionName==='snap_right')){squads.turn(actionName==='snap_left'?-1:1);return;}
       if(actionName==='snap_left'){stage?.snapBearing?.(-1);return;}
       if(actionName==='snap_right'){stage?.snapBearing?.(1);return;}
       if(actionName==='squad_prev'||actionName==='squad_next'){squads?.cycleSquad(actionName==='squad_prev'?-1:1);return;}
@@ -191,7 +196,8 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     if(!feedbackCanReplace(eventMessage,{source,priority},performance.now())){if(eventOpen)renderEventFull();return;}
     eventMessage={text,until:performance.now()+messageTime(text,ms),warning,priority};
     if(dom.eventLine){showEvent(text);dom.eventLine.classList.toggle('warning',warning);}
-    if(announce&&dom.announcer)dom.announcer.textContent=text;
+    if(priority>=3&&dom.urgentAnnouncement)write(dom.urgentAnnouncement,text);
+    else if(announce&&dom.announcer)dom.announcer.textContent=text;
   };
   const message=(text,warning=false)=>{const line=dom.messageLine;if(!line)return;if(line.textContent!==text)line.textContent=text;line.title=text;line.classList.toggle('warning',warning);};
   const write=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text;};
@@ -215,6 +221,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       if(!r.valid){keyTarget=null;targetState='cleared';}
     }else if(!targetState){write(dom.targetLine,'');if(dom.targetLine)dom.targetLine.hidden=true;if(dom.targetDetails)dom.targetDetails.hidden=true;if(dom.targetCue)dom.targetCue.hidden=true;}
     updateWayfinders();
+    roster?.update(world,squads?.selection??[],ability);
     const r=missionReadout(world,{keymap,objective:base?.objective});
     const compact=compactMissionReadout(world,r);
     write(dom.opportunity,opportunityReadout(world));if(dom.opportunity)dom.opportunity.hidden=!dom.opportunity.textContent;
@@ -287,7 +294,8 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   // ——— The loop: the world steps just before each frame that draws it. ———
   function beforeFrame(now){
     const dt=lastNow?now-lastNow:0;lastNow=now;metrics.frames++;if(!world||disposed)return;
-    gamepad.poll(now);
+    if(menuOwnsPad())gamepad.suspend();
+    else if(gamepad.poll(now).connected)wakeMenuPad();
     const ticks=ended?0:advanceClock(clock,dt);interrupted=false;
     for(let i=0;i<ticks;i++){
       const start=performance.now();step(world);metrics.ticks.push(performance.now()-start);if(metrics.ticks.length>2400)metrics.ticks.shift();
@@ -367,7 +375,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
         if(line)report(line.text,{announce:true,warning:e.what==='opportunities-closed'});}
       if(e.kind==='capability-needed')report(`The objective is held: now ${capabilityTasks(e.missing)}.`,{warning:true,announce:true,priority:2});
       if(e.kind==='work-stopped'&&e.actorId===mine)report('Your work is interrupted.',{warning:true,priority:2});
-      if(e.kind==='rejected'&&e.actorId===mine)report(REASONS[e.reason]??'That cannot be done now.',{warning:true,source:'input'});
+      if(e.kind==='rejected'&&e.actorId===mine)report(REASONS[e.reason]??'That cannot be done now.',{warning:true,announce:true,source:'input'});
       if(e.kind==='blocked'&&e.actorId===mine)report(REASONS[e.reason],{warning:true,source:'input'});
       if(e.kind==='war-cry')report(`${nameOf(e.actorId)} raises the war cry.${world.party.length?' The companions answer: “Roma!”':''}`);
       if(e.kind==='talk'&&e.actorId===mine)openSoon(()=>callbacks.onTalk?.(e.targetId));
@@ -426,11 +434,13 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     const {primary,more}=abilityGroups(list,missionAbilities(world)),main=document.createElement('div');main.className='rt-primary-actions';main.dataset.abilityGroup='primary';main.setAttribute('role','toolbar');main.setAttribute('aria-label','Common actions');
     main.append(...primary.map(id=>buttons.get(id)));if(main.firstElementChild)main.firstElementChild.tabIndex=0;
     dom.abilityBar.replaceChildren(main);
-    if(more.length){
+    if(more.length||dom.pathTechButton){
       const details=document.createElement('details'),summary=document.createElement('summary'),extra=document.createElement('div'),close=document.createElement('button');
-      details.className='rt-more-actions';details.dataset.moreActions='';details.open=wasOpen;summary.textContent='More actions';
+      details.className='rt-more-actions';details.dataset.moreActions='';details.open=wasOpen;summary.textContent='More +'+more.length;summary.setAttribute('aria-label','More actions');
       extra.className='rt-extra-actions';extra.dataset.abilityGroup='more';extra.setAttribute('role','toolbar');extra.setAttribute('aria-label','More actions');
-      extra.append(...more.map(id=>buttons.get(id)));extra.firstElementChild.tabIndex=0;
+      extra.append(...more.map(id=>buttons.get(id)));
+      if(extra.firstElementChild)extra.firstElementChild.tabIndex=0;
+      for(const b of [dom.pathTechButton,dom.swapWeaponButton])if(b)extra.append(b);
       close.type='button';close.dataset.closeDisclosure='';close.textContent='Close actions';details.append(summary,extra,close);dom.abilityBar.append(details);
     }
     if(!list.includes(ability))ability='strike';
@@ -444,6 +454,19 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   function showLesson(){
     if(!dom.lesson||metrics.frames%10)return;const l=callbacks.lesson?.(world,seen)??null,key=l?`${l.step}|${l.title}|${l.body}`:'';if(key===lessonKey)return;
     lessonKey=key;dom.lesson.hidden=!l;if(!l)return;
+    if(dom.firstOrder){
+      dom.firstOrder.hidden=!l.firstOrder;
+      if(l.firstOrder){
+        dom.firstOrder.textContent=l.firstOrder.name+' · Hold (1 Command)';
+        dom.firstOrder.onclick=()=>{
+          if(world.tick!==0||!squads)return;
+          squads.select({squadId:l.firstOrder.id});
+          if(squads.selection.includes(l.firstOrder.id))squads.card(CARD.indexOf('hold'));
+          dom.lesson.open=false;canvas.focus({preventScroll:true});
+        };
+        dom.lesson.open=true;
+      }
+    }
     if(dom.lessonContinue)dom.lessonContinue.hidden=!(l.id&&l.complete);
     if(dom.lessonSkip)dom.lessonSkip.hidden=!l.id||!!l.complete;
     for(const [role,text]of [['lessonStep',l.step],['lessonTitle',l.title],['lessonBody',l.body]]){const el=dom.lesson.querySelector(`[data-role="${role}"]`);if(el)el.textContent=text;}
@@ -465,6 +488,10 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     const h=me(),paused=clock.paused&&!stepping(clock),round=roundOf(world),progress=world.tick%TIME.roundTicks/TIME.roundTicks;
     hudRoot?.toggleAttribute('data-command-pause',paused&&kind==='field');
     const intel=kind==='field'?commandPauseIntel(world):null;
+    if(dom.fieldIntelligence&&intel){
+      const detail=intel.doctrine??'';
+      write(dom.fieldIntelligence,detail);dom.fieldIntelligence.hidden=!detail;
+    }
     if(dom.commandPauseBanner){
       const html=world.peaceful||ended?'':commandPauseMarkup(intel,{paused});
       if(dom.commandPauseBanner.innerHTML!==html)dom.commandPauseBanner.innerHTML=html;
@@ -490,6 +517,14 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       }
     }
     if(abilitiesOf(h).join(',')!==barKey)buildAbilityBar();
+    if(dom.pathTechButton){
+      const extra=dom.pathTechButton.closest('details');
+      if(extra){
+        const n=extra.querySelectorAll('.rt-extra-actions button:not([hidden])').length;
+        if(extra.hidden!==!n)extra.hidden=!n;
+        write(extra.querySelector('summary'),'More +'+n);
+      }
+    }
     const bar=abilitiesOf(h),abilityState=bar.map(id=>{const target=ABILITIES[id].target==='self'?{}:keyTarget?{actorId:keyTarget}:null;
       return `${id}:${target?validate(world,world.controlled,id,target)??'ok':ABILITIES[id].cost?.ammo&&!(h?.ammo?.[ABILITIES[id].cost.ammo]>0)?'NO_AMMO':'ok'}`;}).join(',');
     const team=partyIds().map(id=>{const a=actorById(world,id);return a?`${a.hp}/${a.stamina}/${a.drawn}/${a.down}/${a.alive}/${a.carrying}`:'';}).join(';');
@@ -660,6 +695,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   }
   function press(p){
     stage?.sound?.unlock();if(document.activeElement!==canvas)canvas.focus({preventScroll:true});if(!world||world.status!=='active')return;
+    if(squads?.planning){const pick=pickAt(p);if(pick)squads.setMarker(pick);return;}
     if(chamber){chamber.press(pickAt(p),{button:p.button,touch:!!p.touch});if(p.button==='left')stage?.springBack?.();hover(p);return;}
     if(deploying(world)){
       const pick=pickAt(p);if(!pick)return;
@@ -746,6 +782,8 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     const h=me();
     // Escape closes what is open on the bar first: a message opened whole (More), then Target details. Only then the
     // chamber's conversation, a choice, the target, the list or the Menu.
+    if(squads?.planning&&action==='cancel_or_menu'){squads.closePlan(true);return true;}
+    if(squads?.active&&squads.marking&&(action==='party_prev'||action==='party_next')){squads.turn(action==='party_prev'?-1:1);return true;}
     if(action==='cancel_or_menu'&&eventOpen){openEvent(false);return true;}
     if(action==='cancel_or_menu'&&dom.targetDetails?.open){dom.targetDetails.open=false;return true;}
     // A speaker stepping on the chamber's floor springs the view back to him, as the field's soldier does.
@@ -816,6 +854,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     if(deploying(world)){say(REASONS.DEPLOYING,{warning:true});return;}
     // The player's choice stands: a key can arrive before a closed panel's close event is handled, and that
     // event must not then resume a pause the player chose (nor cut short a round played with N).
+    if(squads?.planning)squads.closePlan();
     pausedFor=null;
     const pause=!clock.paused||stepping(clock);setPaused(clock,pause);say(pause?'Paused.':'Resumed.',{announce:true,keep:false});showPlanned();
     if(pause){seen.paused=true;saveResume('pause');}else resumePending=true;
@@ -885,6 +924,18 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     click(dom.swordsButton,()=>act('combat_toggle'));click(dom.walkButton,()=>act('walk_toggle'));
     click(dom.forceButton,()=>{force=!force;say(force?'Force: the next tap or click attacks whatever is there.':'Force cancelled.');});
     click(dom.rangesButton,()=>act('show_ranges'));
+    if(dom.planButton){
+      dom.planButton.onclick=()=>{
+        if(!squads?.active)return;
+        if(!clock.paused||stepping(clock))togglePause();
+        if(listOpen)toggleList(false);
+        orderReview.close({focus:false});keyTarget=null;
+        if(squads.openPlan())dom.planLeft.focus({preventScroll:true});
+      };
+      dom.planLeft.onclick=()=>squads.turn(-1);dom.planRight.onclick=()=>squads.turn(1);
+      dom.planAhead.onclick=()=>squads.advanceBy(2);dom.planBack.onclick=()=>squads.advanceBy(-2);
+      dom.planCancel.onclick=()=>squads.closePlan(true);dom.planConfirm.onclick=()=>squads.confirmPlan();
+    }
     if(dom.listButton)dom.listButton.onclick=()=>toggleList();
     if(dom.closeListButton)dom.closeListButton.onclick=()=>toggleList(false);
     if(dom.actionSearch)dom.actionSearch.oninput=()=>{listFilter=dom.actionSearch.value.trim().toLowerCase();listKey='';renderList();};
@@ -919,11 +970,11 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     document.addEventListener('visibilitychange',onHidden);addEventListener('pagehide',onHidden);
     // The middle button and two fingers drag the view over the ground; the wheel and a pinch zoom (realtime-input.js).
     input=bindRealtimeInput(canvas,{press,hold,release:()=>{pressMove=false;},hover,inspect:p=>{hover(p);readPointer();},
-      canRightDrag:()=>Boolean(squads?.active&&!deploying(world)&&!chamber),
-      rightDragMove:d=>{const a=pickAt(d.start),b=pickAt(d.end);if(a&&b&&Number.isFinite(a.x)&&Number.isFinite(b.x))presenter?.setFormationDrag?.({start:a,end:b,count:squads.selection.length});},
-      rightDragCancel:()=>presenter?.setFormationDrag?.(null),
+      canRightDrag:()=>Boolean(squads?.active&&!squads.planning&&!deploying(world)&&!chamber),
+      rightDragMove:d=>{const a=pickAt(d.start),b=pickAt(d.end);if(a&&b&&Number.isFinite(a.x)&&Number.isFinite(b.x))squads.previewDrag(a,b);},
+      rightDragCancel:()=>squads?.cancelDrag(),
       rightDragEnd:d=>{
-        presenter?.setFormationDrag?.(null);const a=pickAt(d.start),b=pickAt(d.end);
+        squads?.cancelDrag();const a=pickAt(d.start),b=pickAt(d.end);
         if(!a||!b||!Number.isFinite(a.x)||!Number.isFinite(b.x)||!squads?.active)return;
         squads.formationLine(a,b);
       },
@@ -940,7 +991,8 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     // The 3D stage poses figures; the 2D view (flat-stage.js) draws them on its canvas.
     presenter=(stage.flat?createFlatPresenter:createLivePresenter)(stage,{world:()=>world,alpha:()=>clockAlpha(clock),beforeFrame,paused:()=>clock.paused&&!stepping(clock),
       // Floating numbers and objective markers are the player's to turn off (presentation only).
-      view:()=>({numbers:options.floatingNumbers!==false,markers:options.objectiveMarkers!==false,targetId:chamber?.target??keyTarget,selectedAbility:ability})});
+      view:()=>({textScale:options.textScale??1,highContrast:options.highContrast,numbers:options.floatingNumbers!==false,markers:options.objectiveMarkers!==false,targetId:chamber?.target??keyTarget,selectedAbility:ability})});
+    presenter.labelSpace=labelSpace;
     stage.objectiveMarkers=options.objectiveMarkers!==false;
     stage.setLive(presenter);presenter.setRanges(ranges);presenter.setMarks(marks);presenter.setSelection?.(squads?.selection??[]);presenter.setMarker?.(squads?.marker??null);
     presenter.setDeployment?.(deploying(world)?world.deployment.zone:null);chamber?.invalidate();
@@ -998,7 +1050,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     setGuidance(next){const key=JSON.stringify(next??null);if(key===guidanceKey)return;guidanceKey=key;guidance=next??null;updateWayfinders();stage?.wake?.();},
     snapshot:()=>snapshotWorld(world),
     dispose(){
-      unbindDisclosures();orderReview.dispose();gamepad.dispose();
+      labelSpace?.dispose();roster?.dispose();unbindDisclosures();orderReview.dispose();gamepad.dispose();
       disposed=true;chamber?.dispose();input?.dispose();presenter?.dispose();stage?.setLive(null);
       document.removeEventListener('keydown',onKey);document.removeEventListener('keyup',onKeyUp);canvas.removeEventListener('blur',onBlur);window.removeEventListener('blur',onWindowBlur);
       canvas.removeEventListener('pointermove',onEdge);canvas.removeEventListener('pointerleave',onLeave);document.body.classList.remove('labels-full');

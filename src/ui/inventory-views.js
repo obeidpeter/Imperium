@@ -2,12 +2,12 @@ import {esc,roman} from './view-helpers.js';
 import {ITEMS,SLOTS,WORN_PLACES,PACK} from '../data/items.js';
 import {DECORATIONS,TITLES,COMPANIONS,PAY,quartermasterStock,smithStock} from '../data/soldier.js';
 import {ATTRIBUTES,ATTRIBUTE_NAMES,TRAINING_PATHS,DAMAGE_TYPES} from '../data/realtime-rules.js';
-import {soldierAttributes,courseEffects,wornIds,wearProblem,priceOf,areaOf,campContainerView,packFits} from '../core/soldier.js';
+import {LOADOUTS,loadoutPreview,soldierAttributes,courseEffects,wornIds,wearProblem,priceOf,areaOf,campContainerView,packFits} from '../core/soldier.js';
 import {CONTAINER_KINDS} from '../data/containers.js';
 import {TRADER_STOCK} from '../data/camps.js';
 import {derivedValues,protectionOf} from '../core/realtime/combat.js';
 import {singleWard} from '../core/realtime/squads.js';
-import {equipmentComparison} from './soldier-comparison.js';
+import {kitChanges,equipmentComparison} from './soldier-comparison.js';
 import {itemPicture,slotArt} from './item-art.js';
 
 // The inventory (release 13, guide "Your soldier"): one full-screen view over
@@ -184,6 +184,21 @@ function itemDetails(state,sel,{camp,other}){
 }
 
 // The soldier's numbers beside his kit: attributes, training points, combat values, honours.
+export function savedKit(state){
+  if(!state.soldier||!inCamp(state)||state.archiveReplay)return '';
+  const s=state.soldier;
+  return '<details class="inv-loadouts" id="inv-loadouts"><summary>Saved outfits · 3 plans</summary><p>Save what you are wearing. Only items in your pack or on your person can be equipped.</p>'+
+    Object.entries(LOADOUTS).map(([id,name])=>{
+      const plan=s.loadouts?.[id],r=plan?loadoutPreview(state,id):null;
+      const preview=r?.ok?kitChanges(s,r.soldier).map(row=>esc(row.label)+' '+esc(row.before)+' → '+esc(row.after)).join(' · '):'';
+      const save=`<button data-cmd="soldier" data-kind="saveLoadout" data-preset="${id}" data-key="save-${id}" data-replace="${!!plan}">${plan?'Replace':'Save'} ${esc(name)}</button>`;
+      return `<section><h4>${esc(name)}</h4>`+(plan?
+        `<p>${esc(Object.values(plan).map(item=>ITEMS[item].name).join(' · ')||'Nothing worn')}</p>`+
+        `<p>${preview||esc(r.message)}</p><div class="panel-actions"><button data-cmd="soldier" data-kind="applyLoadout" data-preset="${id}" data-key="apply-${id}" ${r.ok&&r.changes.length?'':'disabled'}>Wear ${esc(name)}</button>`+
+        `<details id="replace-${id}"><summary>Replace with current kit?</summary>${save}</details></div>`:save)+'</section>';
+    }).join('')+'</details>';
+}
+
 function characterSheet(state){
   const s=state.soldier,attrs=soldierAttributes(s),v=derivedValues({attributes:attrs,kit:wornIds(s),effects:courseEffects(s.courses)});
   const ward=aspect=>Math.round((1-singleWard({kit:wornIds(s)},aspect).factor)*100);
@@ -193,7 +208,7 @@ function characterSheet(state){
     `<div class="is-wide"><dt>Against squads</dt><dd>${ward('front')}% front · ${ward('flank')}% flank</dd></div>`;
   const honours=[...s.decorations.map(id=>DECORATIONS[id]?.name),...s.titles.map(id=>TITLES[id]?.name)].filter(Boolean);
   const protection=protectionOf({kit:wornIds(s)});
-  return `<h3 id="inv-other-title" class="inv-heading">Your soldier</h3>`+
+  return `<h3 id="inv-other-title" class="inv-heading">Your soldier</h3>`+savedKit(state)+
     `<p class="soldier-balance"><strong>${s.tp} training points</strong> · ${esc(TRAINING_PATHS[s.path].name)}</p>`+
     `<details id="kit-soldier-statistics" class="inv-statistics"><summary>Soldier statistics</summary><dl class="inv-attributes">${attributes}</dl><dl class="inv-combat">${combat}</dl>`+
     disclosure('kit-protection-details','Protection by damage type',`<table class="kit-protection"><caption>Protection (flat / share)</caption><tbody>`+
@@ -283,6 +298,10 @@ const tabName=other=>!other?'Soldier':other.kind==='shop'?'Goods':'Contents';
 
 // I (and the traders, chests and the fallen): the whole inventory. `other` is null (the character sheet),
 // {kind:'shop',shop}, {kind:'container',id} or {kind:'loot',title,id,left,pending,cmd,empty}.
+export function restrictionSummary(values){
+  const penalty=Math.floor(values.restriction/10);
+  return `Restriction ${values.restriction} · ${penalty?penalty+' off Attack and Defence':'No Attack or Defence penalty'} · Run ${Number(values.run.toFixed(2))} m/s · Recover in ${(values.recoveryTicks*.05).toFixed(2)} s · ${Number(values.staminaPerSecond.toFixed(2))} stamina/s`;
+}
 export function inventoryScreen(state,{selected=null,spoils=[],documents=[],other=null,tab=null,previewStatus='Preparing the model…'}={}){
   const s=state.soldier,camp=inCamp(state),sel=selectionOf(state,selected,{other});
   const values=derivedValues({attributes:soldierAttributes(s),kit:wornIds(s),effects:courseEffects(s.courses)});
@@ -291,15 +310,21 @@ export function inventoryScreen(state,{selected=null,spoils=[],documents=[],othe
   return `<div class="inventory" data-inventory data-tab="${esc(current)}" data-other="${esc(other?.kind??'sheet')}" data-camp="${camp}">
     <div class="inventory-tabs" role="tablist" aria-label="Inventory sections">${tabs.map(([id,label])=>`<button role="tab" data-cmd="inventory-tab" data-id="${id}" data-key="tab:${id}"`+
       ` aria-selected="${current===id}" aria-controls="inv-${id}">${esc(label)}</button>`).join('')}</div>
-    <section class="inv-doll" id="inv-worn" data-section="worn" aria-labelledby="kit-worn"><h3 id="kit-worn" class="inv-heading">Equipped</h3>
+    <div class="inv-focus-card" role="status" data-item-preview hidden></div>
+    <section class="inv-doll" id="inv-worn" data-section="worn" aria-labelledby="kit-worn"><div class="inv-worn-head"><h3 id="kit-worn" class="inv-heading">Equipped</h3>
+      <button type="button" data-cmd="inspect-kit" aria-expanded="false" aria-controls="inv-inspect">Inspect full size</button>
+      <button type="button" data-cmd="close-inspection">Back to equipment</button></div>
       <div class="doll"><div class="doll-side" role="group" aria-label="Clothing and armour">${sockets('left')}</div>`+
-      `<figure class="soldier-model" data-key="soldier-model" data-drop="${camp?'doll':''}"><canvas data-soldier-preview data-key="soldier-preview" tabindex="0" role="img" aria-label="Your soldier wearing his current kit. Drag or use left and right arrows to rotate."></canvas>`+
+      `<figure class="soldier-model" id="inv-inspect" data-key="soldier-model" data-drop="${camp?'doll':''}"><canvas data-soldier-preview data-key="soldier-preview" tabindex="0" role="img" aria-label="Your soldier wearing his current kit. Drag or use left and right arrows to rotate."></canvas>`+
       `<figcaption><span data-preview-status>${esc(previewStatus)}</span></figcaption>`+
       `<div class="soldier-model-controls"><button type="button" data-preview-turn="-1" aria-label="Turn model left">←</button><button type="button" data-preview-reset>Full kit</button>`+
       `<button type="button" data-preview-detail>Face</button><button type="button" data-preview-turn="1" aria-label="Turn model right">→</button></div></figure>`+
       `<div class="doll-side" role="group" aria-label="Arms and the rest">${sockets('right')}</div></div>
-      <p class="inv-summary">Restriction <strong>${values.restriction}</strong>${values.restriction>=10?`: ${Math.floor(values.restriction/10)} off Attack and Defence`:''} · `+
-      `Weapon <strong>${esc(values.weapon.name??'')}</strong></p></section>
+      <p class="inv-summary"><strong>${esc(values.weapon.name??'')}</strong> · ${esc(restrictionSummary(values))}</p>
+      <section class="inv-equipment-list" aria-label="Equipped items"><h4>${esc(state.name)} · ${esc(state.rank)}</h4>
+        <dl>${WORN_PLACES.filter(p=>s.worn[p]).map(p=>`<div><dt>${esc(placeName(p))}</dt><dd>${esc(ITEMS[s.worn[p]].name)}</dd></div>`).join('')}</dl>
+        <p>Health ${values.health} · Attack ${values.attack} · Defence ${values.defence} · Missile ${values.missile}</p>
+      </section></section>
     <div class="inv-middle"><section class="inv-pack" id="inv-pack" data-section="pack" aria-labelledby="kit-pack"><div class="inv-pack-head"><h3 id="kit-pack" class="inv-heading">Pack <small>${PACK.cols} × ${PACK.rows}</small></h3>`+
       `<span class="inv-purse">${s.denarii} denarii</span>${camp?button('sort','Sort',{},{key:'sort'}):''}</div>
       <p class="inv-status" data-inventory-status data-key="inv-status" role="status" aria-live="polite"></p>

@@ -83,10 +83,10 @@ export function fieldMarkup({state,keymap,kind='field'}){
       ${camp?'':`<div class="rt-mission-summary"><p class="rt-objective" data-role="missionHeadline">${esc(chamber?e.issue??e.objective??'':e.objective??'')}</p>
         <span class="rt-progress" data-role="progressBadge"></span><span class="rt-deadline" data-role="deadlineBadge"></span><span class="rt-order-feedback" data-role="orderBadge"></span></div>`}
       <p class="rt-mission-warning" data-role="missionWarning" hidden></p><p class="rt-opportunity" data-role="opportunity" hidden></p>
-      <details class="rt-mission-details" data-role="missionDetails"><summary>${camp?'Camp briefing':'Mission details'}</summary><div class="rt-detail-body">
+      <details class="rt-mission-details" data-role="missionDetails"><summary>${camp?'Camp briefing':'<span class="rt-long">Mission details</span><span class="rt-short" aria-hidden="true">Details</span>'}</summary><div class="rt-detail-body">
         ${camp?`<h3>${esc(e.title)}</h3>`:''}<p class="rt-objective" data-role="objective">${esc(chamber?e.issue??e.objective??'':e.objective??'')}</p>
         <p class="rt-progress" data-role="progress"></p><p class="rt-next" data-role="missionNext" hidden></p>
-        <div class="rt-status-facts"><p class="rt-deadline" data-role="deadlineLine" hidden></p><p data-role="orderStatus" hidden></p></div>
+        <div class="rt-status-facts"><p class="rt-deadline" data-role="deadlineLine" hidden></p><p data-role="orderStatus" hidden></p></div><p data-role="fieldIntelligence" hidden></p>
         <button type="button" data-close-disclosure>Close details</button>
       </div></details></section>`;
   return `<section class="rt-field" data-live data-kind="${kind}" data-encounter="${esc(e.id)}" aria-label="${esc(e.title)}, ${chamber?'the chamber':'in real time'}">
@@ -111,6 +111,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
     ${chamber?'<div class="rt-rivals" data-role="rivalsBand" role="status" aria-live="polite" hidden></div>':''}
     ${!camp&&!chamber?'<div class="rt-command-pause" data-role="commandPauseBanner" aria-live="off" tabindex="0" hidden></div>':''}
     <div class="rt-workspace">
+      ${kind==='field'?'<p class="rt-formation-feedback" data-role="formationFeedback" hidden role="status" aria-atomic="true"></p>':''}
       <aside class="rt-notice" data-role="notice" role="status" hidden><div><strong data-role="noticeTitle"></strong><p data-role="noticeBody"></p></div><button type="button" data-role="dismissNotice" aria-label="Dismiss battlefield update">×</button></aside>
       <div class="rt-scene" data-action-region="clear">
         <canvas id="rt-board" class="rt-canvas" tabindex="0" data-cursor="walk" role="application" aria-describedby="rt-keys" aria-label="${label}"></canvas>
@@ -122,15 +123,16 @@ export function fieldMarkup({state,keymap,kind='field'}){
       </div>
       ${chamber?'<aside class="rt-talk" data-role="conversation" aria-labelledby="rt-talk-title" hidden></aside>':''}
       <!-- Release 12: what used to follow the world opens over it, in the world's own area. -->
-      <div class="rt-support">${camp?missionStrip:''}<details class="rt-help" data-role="fieldHelp"><summary>How to play</summary><div class="rt-detail-body">
+      <div class="rt-support">${camp?missionStrip:''}<details class="rt-help" data-role="fieldHelp"><summary><span class="rt-long">How to play</span><span class="rt-short" aria-hidden="true">Help</span></summary><div class="rt-detail-body">
       <p>${camp?'Click a person to talk or an object to use it.':chamber?'Click a person to talk. Click the floor to move.':'Click the ground to move. Click an enemy to attack.'}</p>
       <p>${camp?'Use <strong>All actions</strong> for a list of people and places.':`Select an action, then ${chamber?'right-click a person':'right-click a target'}. Use <strong>All actions</strong> for a text list.`}</p>
+      <p>Controller · Hold LB and press up to navigate buttons. Use the D-pad to move, A to choose, B to go back and X to open All actions. In lists, the D-pad also changes selections.</p>
       <p class="rt-input-context" data-role="inputContext">${key('pause')} pauses from the scene or command controls.</p>
       <p>Arrow keys move. ${key('target_next_enemy')} selects a target; Enter acts.${!camp&&!chamber?' During deployment, arrows and Enter place the selected unit.':''}</p>
       <button type="button" data-close-disclosure>Close help</button></div></details>
-    <details class="rt-lesson" data-role="lesson" hidden><summary><span class="rt-tip-label">Tip</span> <span data-role="lessonTitle"></span><span data-role="lessonStep" class="visually-hidden"></span></summary>
-      <div class="rt-detail-body"><p data-role="lessonBody"></p><div class="rt-toggles"><button type="button" data-close-disclosure>Close tip</button><button type="button" data-role="lessonContinue" hidden>Continue learning</button><button type="button" data-role="lessonSkip" hidden>Skip this exercise</button><button class="text-link" type="button" data-cmd="dismiss-guide">Hide tips</button></div></div></details>
-      <details class="rt-log-panel" data-role="logDetails"><summary id="rt-log-title">${chamber?'Debate log':'Battle log'}</summary>
+    <details class="rt-lesson" data-role="lesson" hidden><summary><span class="rt-tip-label">Tip</span> <span class="rt-long" data-role="lessonTitle"></span><span data-role="lessonStep" class="visually-hidden"></span></summary>
+      <div class="rt-detail-body"><p data-role="lessonBody"></p><div class="rt-toggles"><button type="button" data-role="firstOrder" hidden>Hold</button><button type="button" data-close-disclosure>Close tip</button><button type="button" data-role="lessonContinue" hidden>Continue learning</button><button type="button" data-role="lessonSkip" hidden>Skip this exercise</button><button class="text-link" type="button" data-cmd="dismiss-guide">Hide tips</button></div></div></details>
+      <details class="rt-log-panel" data-role="logDetails"><summary id="rt-log-title">${chamber?'Debate log':'<span class="rt-long">Battle log</span><span class="rt-short" aria-hidden="true">Log</span>'}</summary>
         <div class="rt-detail-body"><p class="rt-log-note">${chamber?'Latest speech first.':'Select an event to view its location.'}</p>
         <ol data-role="log" class="rt-log"></ol><button type="button" data-close-disclosure>Close log</button></div>
       </details></div>
@@ -147,8 +149,21 @@ export function fieldMarkup({state,keymap,kind='field'}){
     <div data-role="listOptions"></div>
   </section>
     </div>
+    ${kind==='field'?`<div class="rt-order-plan" data-role="orderPlan" id="rt-order-plan" role="region" aria-label="Place formation" hidden>
+      <p>Tap the centre or move with arrows. Turn with [ and ] or the controller’s up and down buttons.</p>
+      <p data-role="planReadout" role="status" aria-live="polite" aria-atomic="true"></p>
+      <div class="rt-plan-controls">
+        <button type="button" data-role="planLeft">Left 45°</button><button type="button" data-role="planRight">Right 45°</button>
+        <button type="button" data-role="planBack">Back 2 m</button><button type="button" data-role="planAhead">Forward 2 m</button>
+        <button type="button" data-role="planCancel">Cancel</button><button type="button" data-role="planConfirm">Give order</button>
+      </div></div>`:''}
     <footer class="rt-hud" tabindex="-1">
-      <div class="rt-unit-dock" aria-label="Choose your unit">
+      ${kind==='field'?`<button type="button" data-role="rosterButton" class="rt-roster-button" aria-expanded="false" aria-controls="rt-roster">
+        <span class="rt-roster-unit"><strong data-role="rosterName"></strong><small data-role="rosterOrder"></small></span>
+        <span class="rt-roster-count" data-role="rosterTotal">Roster</span><span data-role="rosterNumber"></span>
+      </button>`:''}
+      <div class="rt-unit-dock" id="rt-roster" data-role="roster" aria-label="Choose your unit">
+        ${kind==='field'?'<button type="button" class="rt-close-roster" data-close-roster>Close roster</button>':''}
         <p class="rt-selection-label" data-role="selectionLabel"></p>
         <div class="rt-party" data-role="party" role="group" aria-label="${chamber?'Your speakers: choose who speaks':'Your party: choose who you control'}"></div>
         <div class="rt-squad-area">
@@ -162,6 +177,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
           <p><strong data-role="roundLabel">Round 1</strong><span data-role="clockTime">0:00</span></p>
         </div>
         <div class="rt-command" data-role="commandPips" role="img" hidden></div>
+        ${kind==='field'?'<button class="rt-plan-button" type="button" data-role="planButton" aria-expanded="false" aria-controls="rt-order-plan" aria-label="Plan formation" hidden>Plan</button>':''}
         <div class="rt-message-lines"><p data-role="targetLine" class="rt-target-line" hidden></p><p data-role="targetCue" class="rt-target-cue" hidden></p><details class="rt-target-details" data-role="targetDetails" hidden><summary>Target details</summary><p data-role="targetForecast"></p></details><p data-role="messageLine" class="rt-message" tabindex="0">${chamber?'Click a member to talk to him; click the floor to walk.':'Click open ground to move. A far click runs.'}</p><p data-role="eventLine" class="rt-event"></p><button type="button" data-role="eventMore" class="rt-event-more" aria-expanded="false" aria-controls="rt-event-full" hidden>More</button><div id="rt-event-full" data-role="eventFull" class="rt-event-full" hidden><p data-role="eventFullText"></p><div data-role="eventEarlier" class="rt-event-earlier" hidden><p class="rt-event-earlier-title">Earlier</p><ol data-role="eventEarlierList"></ol></div></div></div>
       </div>
       <div class="rt-ability-area">
@@ -170,7 +186,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
         ${chamber?'':`<div class="rt-ability-bar rt-card" data-role="commandCard" role="toolbar" aria-label="Squad orders" hidden></div>`}
         <div class="rt-tools">
           ${!camp&&!chamber?'<button data-role="pathTechButton" class="rt-path-tech" type="button" hidden></button><button data-role="swapWeaponButton" class="rt-swap-weapon" type="button" hidden>Swap weapon</button>':''}
-          <button data-role="listButton" type="button" aria-pressed="false" aria-controls="rt-command-list" title="Every ${chamber?'speech, walk and conversation':'action'} as a list">All actions</button>
+          <button data-role="listButton" type="button" aria-pressed="false" aria-controls="rt-command-list" title="Every ${chamber?'speech, walk and conversation':'action'} as a list">${kind==='field'?'<span class="rt-long">All actions</span><span class="rt-short" aria-hidden="true">List</span>':'All actions'}</button>
         ${chamber?`<div class="rt-toggles" role="group" aria-label="The motion">
           <button data-role="motionButton" type="button" aria-pressed="false" title="The policy motion, career precedents and the hearing’s documents">Vote agenda</button>
         </div>`:`<details class="rt-toolbox" data-role="controlOptions"><summary>Options</summary><div class="rt-detail-body"><div class="rt-toggles" role="group" aria-label="Weapon and movement">
@@ -191,6 +207,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
           `<button type="button" data-panel="${name}" data-shortcut="${action}" data-title="${label}" aria-keyshortcuts="${key(action)}" title="${label} (${key(action)})"><span>${label}</span><kbd>${key(action)}</kbd></button>`).join('')}</div>
       </nav>
     </footer>
+  <div class="visually-hidden" role="alert" aria-atomic="true" data-role="urgentAnnouncement"></div>
   <div class="visually-hidden" role="status" aria-live="polite" data-role="announcer"></div>
 </section>`;
 }

@@ -10,13 +10,23 @@ export function layoutStageLabels(items,{width,height,margin=8,top=margin,bottom
   const placed=[],result=new Map();
   // Optional projected figure bounds belong to the caller's current camera.
   // They are screen-space exclusions, never unit positions or legal targets.
-  const bodies=obstacles.filter(r=>r&&[r.x,r.y,r.width,r.height].every(Number.isFinite)&&r.width>0&&r.height>0&&r.x+r.width>margin&&r.x<width-margin&&r.y+r.height>top&&r.y<height-bottom).slice(0,8);
+  const bodies=obstacles.filter(r=>r&&[r.x,r.y,r.width,r.height].every(Number.isFinite)&&r.width>0&&r.height>0&&r.x+r.width>margin&&r.x<width-margin&&r.y+r.height>top&&r.y<height-bottom).slice(0,20);
   const ordered=[...items].sort((a,b)=>(b.priority??0)-(a.priority??0)||String(a.id).localeCompare(String(b.id)));
   for(const item of ordered){
     // A pinned label out of sight (the camp's way out, once the column can march) waits at the nearest edge,
     // with the way it lies; anything else out of sight gives up its place.
     if(item.pin&&item.visible&&Number.isFinite(item.x+item.y+item.width+item.height)&&(item.x<0||item.x>width||item.y<0||item.y>height)){
-      const w=item.width,h=item.height,r={id:item.id,x:Math.round(clamp(item.x-w/2,margin,width-margin-w)),y:Math.round(clamp(item.y-h/2,top,height-bottom-h)),width:w,height:h};
+      const w=item.width,h=item.height,maxX=width-margin-w,maxY=height-bottom-h;
+      const x=Math.round(clamp(item.x-w/2,margin,maxX)),y=Math.round(clamp(item.y-h/2,top,maxY));
+      const candidates=[[x,y]];
+      for(const box of [...bodies,...placed]){
+        candidates.push([box.x-w-5,y],[box.x+box.width+5,y],[x,box.y-h-5],[x,box.y+box.height+5]);
+      }
+      const r=candidates.map(([a,b])=>({id:item.id,x:Math.round(a),y:Math.round(b),width:w,height:h}))
+        .filter(r=>r.x>=margin&&r.x<=maxX+.5&&r.y>=top&&r.y<=maxY+.5&&
+          !placed.some(p=>labelsOverlap(r,p))&&!bodies.some(p=>labelsOverlap(r,p,4)))
+        .sort((a,b)=>Math.abs(a.x-x)+Math.abs(a.y-y)-Math.abs(b.x-x)-Math.abs(b.y-y))[0];
+      if(!r){result.set(item.id,{visible:false,reason:'occluded'});continue;}
       placed.push(r);result.set(item.id,{...r,visible:true,reason:'edge',edge:edgeToward(item.x,item.y,width,height),anchorX:item.x,anchorY:item.y});continue;
     }
     if(!item.visible||!Number.isFinite(item.x+item.y+item.width+item.height)||item.x<0||item.x>width||item.y<0||item.y>height){result.set(item.id,{visible:false,reason:'offscreen'});continue;}

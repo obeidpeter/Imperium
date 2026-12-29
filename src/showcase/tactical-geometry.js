@@ -26,7 +26,7 @@ function arrow(pairs,p,ux,uz,size){
   pairs.push([p,{x:x-uz*size*.5,z:z+ux*size*.5}],[p,{x:x+uz*size*.5,z:z-ux*size*.5}]);
 }
 export function tacticalShapes(w,{paused=false,formationDrag=null}={}){
-  const ground=tacticalGround(w,paused),danger=[],smoke=[],route=[],formation=[],fills=[];
+  const ground=tacticalGround(w,paused),danger=[],smoke=[],route=[],formation=[],blocked=[],fills=[];
   for(const t of ground.telegraphs){
     const sector=championSector(t),shape=sector.outline();
     add(danger,shape);
@@ -46,7 +46,18 @@ export function tacticalShapes(w,{paused=false,formationDrag=null}={}){
     const prev=r.points.at(-2)??r.from,dx=end.x-prev.x,dz=end.z-prev.z,d=span(dx,dz);
     if(d>.05)arrow(route,end,dx/d,dz/d,.65);
   }
-  if(formationDrag?.start&&formationDrag?.end){
+  if(formationDrag?.lines){
+    for(const {point:s,half,men,points} of formationDrag.lines){
+      const tip={x:s.x+s.fx*1.8,z:s.z+s.fz*1.8};
+      const edge=k=>({x:s.x+k*s.fz*half,z:s.z-k*s.fx*half});
+      formation.push([edge(-1),edge(1)],[s,tip]);arrow(formation,tip,s.fx,s.fz,.62);
+      add(route,points);
+      for(const m of men){
+        if(m.blocked)for(const d of [-.34,.34])blocked.push([{x:m.x-.34,z:m.z-d},{x:m.x+.34,z:m.z+d}]);
+        else add(formation,circle(m,.32,8));
+      }
+    }
+  }else if(formationDrag?.start&&formationDrag?.end){
     const {start,end,count}=formationDrag;
     formation.push([start,end]);
     for(const s of computeFormationLine(start,end,count)){
@@ -55,5 +66,5 @@ export function tacticalShapes(w,{paused=false,formationDrag=null}={}){
       add(formation,circle(s,.42,10));
     }
   }
-  return {danger,smoke,route,formation,fills,ground};
+  return {danger,smoke,route,formation,blocked,fills,ground};
 }

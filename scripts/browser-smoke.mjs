@@ -26,7 +26,7 @@ import {access} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {gunzipSync} from 'node:zlib';
 import {serveRequest} from './serve.mjs';
-import {closePanel,closedBy,menuCommand,passStory,storyScenesOff,revealControl,settingsCommand,settingsPage,verifyCampPanelTransitions,throttleCpu,watchEventLine,watchAreaCards} from './ui-smoke-navigation.mjs';
+import {closePanel,closedBy,menuCommand,passStory,storyScenesOff,revealControl,settingsCommand,settingsPage,verifyCampPanelTransitions,throttleCpu,watchEventLine,watchAreaCards,openRoster} from './ui-smoke-navigation.mjs';
 import * as Game from '../src/core/game.js';
 import {runProgressionCampaign} from './progression-autoplay.mjs';
 import {runCommandCampaign,protectCoalition} from './command-autoplay.mjs';
@@ -485,7 +485,9 @@ async function realtimeSquads(){
   const standards=await page.locator('[data-role="squadBar"] .rt-standard').count();assert.ok(standards>=3,`The squad bar has a standard for each squad (${standards})`);
   await page.waitForSelector('[data-role="commandPips"]:not([hidden])',{timeout:30000}).catch(()=>assert.fail('The Command pips show beside the clock'));
   await page.locator('#rt-board').focus();await page.keyboard.press('Shift+Digit1');
+  const compact=await openRoster(page);
   await page.waitForSelector('[data-role="squadBar"] .rt-standard[aria-pressed="true"]',{timeout:30000}).catch(()=>assert.fail('Shift+1 selects the first squad'));
+  if(compact){await page.locator('[data-close-roster]').click();await page.locator('#rt-board').focus();}
   await page.waitForSelector('[data-role="commandCard"]:not([hidden]) .rt-card-order[data-order="line"]',{timeout:30000}).catch(()=>assert.fail('The command card replaces the ability bar'));
   await page.keyboard.press('Digit4');
   if(await page.evaluate(()=>window.__realtime.paused()))await page.keyboard.press('KeyP');

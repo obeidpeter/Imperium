@@ -30,19 +30,21 @@ const standingActor=o=>o.alive&&!o.down&&!o.carriedBy;
 const nearestOf=(list,p)=>{let best=null,bd=Infinity;for(const o of list){const d=span(o.x-p.x,o.z-p.z);if(d<bd){bd=d;best=o;}}return best;};
 const centreOf=(world,thing)=>thing?.members?squadCentre(world,thing):thing;
 
-function goTo(world,squad,point,{run=false,stopAt=0}={}){
+function goTo(world,squad,point,{run=false,stopAt=0,directed=false}={}){
   const grid=navGrid(world.map);let p=clampToMap(grid,point,1);
   if(!walkable(grid,p.x,p.z)){const i=nearestWalkable(grid,p.x,p.z);if(i<0)return;p=cellCentre(grid,i);}
   if(stopAt>0){const c=squadCentre(world,squad),d=span(p.x-c.x,p.z-c.z);if(d<=stopAt){squad.path=[];return;}
     const k=(d-stopAt)/d;p={x:c.x+(p.x-c.x)*k,z:c.z+(p.z-c.z)*k};if(!walkable(grid,p.x,p.z)){const i=nearestWalkable(grid,p.x,p.z);if(i>=0)p=cellCentre(grid,i);}}
+  // Only an explicit formation marker calls for precise arrival. Moving
+  // targets also have facing vectors but retain ordinary pursuit distances.
   if(squad.goal&&squad.path.length){
-    const moved=span(squad.goal.x-p.x,squad.goal.z-p.z);if(moved<1)return;
+    const moved=span(squad.goal.x-p.x,squad.goal.z-p.z);if(moved<(directed ? .05 : 1))return;
     // A goal that has moved a little (a target walking on): the last leg is re-aimed while it stays
     // clear, rather than the whole route searched again; a goal gone farther, or round a corner, is.
     const from=squad.path.length>1?squad.path[squad.path.length-2]:squad;
     if(moved<4&&span(squad.x-p.x,squad.z-p.z)>=.75&&clearLine(grid,from,p)){squad.path[squad.path.length-1]={x:p.x,z:p.z};squad.goal={x:p.x,z:p.z};return;}
   }
-  if(span(squad.x-p.x,squad.z-p.z)<.75){squad.path=[];return;}
+  if(span(squad.x-p.x,squad.z-p.z)<(directed ? .1 : .75)){squad.path=[];return;}
   routeSquad(world,squad,p,{run});
 }
 const halt=squad=>{squad.path=[];squad.gait=null;};
@@ -82,8 +84,10 @@ function followOrder(world,squad){
     case 'hold':halt(squad);plan(squad,'Hold here; a whole round braces the line.');return true;
     case 'advance':{
       const c=squadCentre(world,squad);
-      if(span(c.x-o.x,c.z-o.z)<=2.5&&!squad.path.length){squad.order={kind:'hold',since:world.tick,from:'advance'};plan(squad,'Hold the ground reached.');return true;}
-      goTo(world,squad,o,{run:span(o.x-c.x,o.z-c.z)>25&&squad.formation!=='shield-wall'});plan(squad,'Advance to the marked ground.',{x:o.x,z:o.z});return true;
+      const directed=o.fx!==undefined;
+      const arrived=directed?span(squad.x-o.x,squad.z-o.z)<.2:span(c.x-o.x,c.z-o.z)<=2.5;
+      if(arrived&&!squad.path.length){squad.order={kind:'hold',since:world.tick,from:'advance',...(directed?{fx:o.fx,fz:o.fz}:{})};plan(squad,'Hold the ground reached.');return true;}
+      goTo(world,squad,o,{directed,run:span(o.x-c.x,o.z-c.z)>25&&squad.formation!=='shield-wall'});plan(squad,'Advance to the marked ground.',{x:o.x,z:o.z});return true;
     }
     case 'attack':{
       const t=squadById(world,o.targetId)??actorById(world,o.targetId);

@@ -1,3 +1,4 @@
+import {standardNumber} from '../ui/standards.js';
 import * as T from '../../vendor/three/three.module.js';
 import {ACTOR_TIMING,locomotionPhase} from './actor-pose.js';
 import {createImpactCloud,sampleImpactParticles} from './stage-particles.js';
@@ -76,7 +77,7 @@ export function squadUnit(world,squad){
   const lead=squadLeader(world,squad),at=lead??{x:squad.x,z:squad.z};
   return {id:squad.id,name:squad.name,side:squad.side,role:squad.role,...stageTile(at.x,at.z),hp:Math.ceil(squad.strength-1e-9),maxHp:squad.maxStrength,
     facing:'east',morale:squad.morale,intent:'',hidden:false,trained:squad.side!=='enemy',shield:!!lead?.kit?.some(id=>ITEMS[id]?.shield),
-    crowd:Math.max(0,squad.maxMen-1),squad:true};
+    crowd:Math.max(0,squad.maxMen-1),squad:true,standard:standardNumber(world,squad)};
 }
 // The field objects as the stage's field features draw them (battlefield-features.js), on the
 // fine map's tiles: a shut gate is its gate and timber across the rest of its line, and a
@@ -380,7 +381,11 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
     // Marks over people's heads that the page decides (a camp's speech marks): {id: {text, color}}.
     setMarks(next){marksOver={...(next??{})};stage.wake();},
     // The squads selected on the page, and the keyboard's order marker (squad-control.js).
-    setSelection(ids){selection=[...(ids??[])];stage.wake();},
+    standardState(id){
+      const q=squadOf(getWorld(),id);
+      return q?{fx:q.fx,fz:q.fz,chosen:selection.includes(id)}:null;
+    },
+    setSelection(ids){selection=[...(ids??[])];stage.labelContentDirty=true;stage.wake();},
     setMarker(point){marker=point?{x:point.x,z:point.z}:null;stage.wake();},
     // The deployment zone (from Chapter VII), outlined on the ground until the advance sounds.
     setDeployment(next){zone=next?{...next}:null;stage.wake();},
@@ -526,23 +531,24 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
       feet??=footMarks(Math.max(16,needed+24));const counts=Object.fromEntries(KINDS.map(k=>[k,0]));
       const put=(kind,at,yaw,lift=.05)=>{const mesh=feet[kind];if(counts[kind]>=feet.count)return;feet.q.setFromAxisAngle(UP,yaw).multiply(FLAT);
         feet.matrix.compose(new T.Vector3(at.x,at.y+lift,at.z),feet.q,feet.one);mesh.setMatrixAt(counts[kind]++,feet.matrix);};
-      const chosen=new Set(selection);
+      const chosen=new Set(selection),distant=stage.cameraView==='overview'||stage.orbit?.distance>31;
+      const leaders=new Map((w.squads??[]).map(q=>[q.id,squadLeader(w,q)]));
       for(const a of w.actors){
         if(!a.alive||a.carriedBy)continue;let at,yaw,braced=a.braceUntil>r;
         if(a.squadId){
-          const q=squadOf(w,a.squadId),figure=stage.actors.get(a.squadId);if(!q||!figure?.group.visible||!shownMember(a))continue;
+          const q=squadOf(w,a.squadId),figure=stage.actors.get(a.squadId);if(!q||!figure?.group.visible||!shownMember(a)||distant&&a!==leaders.get(q.id))continue;
           const p=lerped(a,alpha);at=ground(p.x,p.z);yaw=Math.atan2(lerp(a.pfx,a.fx,alpha),lerp(a.pfz,a.fz,alpha));braced||=!!q.braced;
           if(chosen.has(q.id))put('chosen',at,yaw,.055);
         }else{const figure=stage.actors.get(a.id);if(!figure?.group.visible)continue;at=figure.group.position;yaw=figure.group.rotation.y;}
         // A squad has one named leader and a selection footprint. Repeating
         // thick allegiance rings under every unselected man hides the ranks.
-        const q=a.squadId?squadOf(w,a.squadId):null,leader=q?squadLeader(w,q):null;
+        const q=a.squadId?squadOf(w,a.squadId):null,leader=q?leaders.get(q.id):null;
         if(!q||a===leader||chosen.has(q.id))put(a.side==='enemy'?'enemy':a.side==='neutral'?'neutral':'friend',at,yaw);
         if(braced)put('guard',at,yaw,.06);
         const cue=combatReadability(a,r);if(cue&&!q)put(cue,at,yaw,.09);
       }
       for(const q of w.squads??[]){
-        if(q.strength<=0||q.morale>MORALE.shaken)continue;const figure=stage.actors.get(q.id);if(!figure?.group.visible)continue;
+        if(distant||q.strength<=0||q.morale>MORALE.shaken)continue;const figure=stage.actors.get(q.id);if(!figure?.group.visible)continue;
         put(q.broken?'broken':'shaken',figure.group.position,figure.group.rotation.y,.07);
       }
       // A wavering war band (Chapters I–III): the same ring at each of its men's feet.

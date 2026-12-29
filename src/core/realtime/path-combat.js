@@ -1,6 +1,6 @@
 import {COMBAT,ITEMS,TIME,WEAPONS} from '../../data/realtime-rules.js';
 import {actorById,distanceBetween,hostile,staggered} from './abilities.js';
-import {clampToMap,navGrid,span,walkable} from './navigation.js';
+import {clampToMap,findRoute,navGrid,span,walkable} from './navigation.js';
 import {cancelAction} from './actions.js';
 import {observeBattleSituation} from './adaptive-doctrine.js';
 
@@ -244,8 +244,14 @@ export function tacticalGround(world,routesShown=false){
   }
   if(routesShown)for(const s of world.squads??[]){
     if(s.side==='enemy'||s.strength<=0)continue;
-    if(s.pending?.order?.x!==undefined&&s.pending?.order?.z!==undefined){
-      routes.push({id:s.id,name:s.name,kind:'squad-order',order:s.pending.order.kind,from:{x:s.x,z:s.z},points:[{x:s.pending.order.x,z:s.pending.order.z}],facing:{x:s.fx,z:s.fz}});
+    const queued=world.queue?.findLast(c=>c.kind==='order'&&c.payload.squads.includes(s.id))?.payload.order;
+    const order=queued??s.pending?.order,from={x:s.x,z:s.z};
+    const facing=order?.fx!==undefined?{x:order.fx,z:order.fz}:{x:s.fx,z:s.fz};
+    if(Number.isFinite(order?.x)&&Number.isFinite(order.z)){
+      const grid=navGrid(world.map),path=findRoute(grid,from,clampToMap(grid,order,1));
+      routes.push({id:s.id,name:s.name,kind:'squad-order',order:order.kind,from,points:path.points,facing});
+    }else if(!order&&s.path?.length){
+      routes.push({id:s.id,name:s.name,kind:'squad-order',order:s.order?.kind,from,points:s.path.slice(0,16),facing});
     }
   }
   const telegraphs=world.actors.filter(a=>a.alive&&!a.down&&!a.hidden&&a.telegraph&&!staggered(world,a)).map(a=>({actorId:a.id,attacker:a.name,...a.telegraph,target:actorById(world,a.telegraph.targetId)?.name,remainingTicks:Math.max(0,a.telegraph.contact-world.tick)}));

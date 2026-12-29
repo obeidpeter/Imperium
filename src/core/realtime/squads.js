@@ -208,6 +208,10 @@ export function moveSquads(world){
     if(moved>0){squad.stillSince=world.tick;if(squad.braced){squad.braced=false;emit(world,{kind:'squad-unbraced',squadId:squad.id});}}
     // A squad facing an enemy turns to meet him.
     if(!squad.moving&&squad.facing){const t=squad.facing;turn(squad,t.x-squad.x,t.z-squad.z);}
+    else if(!squad.moving&&squad.order?.kind==='hold'&&squad.order.fx!==undefined){
+      // Face as ordered on arrival and again after a contact breaks off.
+      squad.fx=squad.order.fx;squad.fz=squad.order.fz;
+    }
     // The men keep their places: each walks (or runs, to catch up) to his slot.
     const men=membersOf(world,squad),marching=squad.path.length>0&&span(squad.goal.x-squad.x,squad.goal.z-squad.z)>12&&!squad.contact;
     const slots=formationSlots(shapeOf(squad,{marching}),men.length);

@@ -52,7 +52,8 @@ export function orderIntent(world,selection,pick){
   else if(targetSquad&&hostile({side:'ally'},targetSquad))order={kind:'attack',targetId:targetSquad.id};
   else if(a&&a.alive&&!a.down&&hostile({side:'ally'},a))order={kind:'attack',targetId:a.id};
   else if(pick?.objectId){const o=objectById(world,pick.objectId);if(o)order={kind:'advance',x:o.x,z:o.z,objectId:o.id};}
-  else if(Number.isFinite(pick?.x)&&Number.isFinite(pick?.z))order={kind:'advance',x:pick.x,z:pick.z};
+  else if(Number.isFinite(pick?.x)&&Number.isFinite(pick?.z))order={kind:'advance',x:pick.x,z:pick.z,
+    ...(pick.fx!==undefined||pick.fz!==undefined?{fx:pick.fx,fz:pick.fz}:{})};
   if(!order)return {command:null,cursor:'blocked',message:REASONS.NO_TARGET,reason:'NO_TARGET'};
   return orderCommand(world,squads,order);
 }

@@ -1,3 +1,6 @@
+import {bindControllerNavigation} from './controller-navigation.js';
+import {knownServices} from './march-review.js';
+import {bindKitInspection} from './kit-inspection.js';
 import {chapterHas3D,createBattleStageController} from './battle-stage-controller.js';
 import {createCeremonyController} from './ceremony-controller.js';
 import {esc,roman,offlineNotice} from './view-helpers.js';
@@ -70,6 +73,8 @@ const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 // command as its button; one the rules would refuse is explained and nothing is sent.
 // In a fight, a fallen man's belongings and a field's cache are taken with the world's own take (release 11's loot).
 const lootDrop=(piece,to)=>to.to==='pack'||to.to==='ground'?{take:true}:{refusal:'Drag it into your pack to take it.'};
+bindControllerNavigation(document,globalThis.window);
+const inspectKit=bindKitInspection(modal,()=>({state,panel:soldierPanel}));
 const inventoryInput=bindInventory(modal,{
   preview:(piece,to)=>!state?null:piece.from==='loot'?(lootDrop(piece,to).take?{command:{kind:'take'}}:lootDrop(piece,to)):dropCommand(state,piece,to),
   drop:(piece,to)=>{
@@ -1463,10 +1468,18 @@ case 'end-iron':await change(()=>Game.endIronDiscipline(state));if(modal.open)sh
 case 'soldier':{const d=b.dataset;
   // The editors open; they change nothing until saved.
   if(d.kind==='orders-edit'||d.kind==='squad-orders-edit'){showSoldierPanel(d.kind==='orders-edit'?'orders':'squad-orders',d.companion);break;}
-  if(['wear','drop','give','sell','takeOff','pickUp','takeFrom'].includes(d.kind))kitSelected=null;
-  await soldierAct({kind:d.kind,uid:d.uid,place:d.place,attribute:d.attribute,courseId:d.course,itemId:d.item,companionId:d.companion,preset:d.preset,path:d.path,from:d.from,
+  if(['wear','drop','give','sell','takeOff','pickUp','takeFrom','applyLoadout'].includes(d.kind))kitSelected=null;
+  await soldierAct({kind:d.kind,uid:d.uid,place:d.place,attribute:d.attribute,courseId:d.course,itemId:d.item,companionId:d.companion,preset:d.preset,replace:d.replace==='true',path:d.path,from:d.from,
     containerId:d.container,method:d.method,indices:d.indices===undefined?undefined:d.indices.split(',').map(Number)});
   break;}
+case 'known-service':if(knownServices(state).some(service=>service.id===id))showSoldierPanel(id);break;
+case 'inspect-kit':inspectKit(true);break;
+case 'close-inspection':inspectKit(false);break;
+case 'saved-outfits':{
+  if(!state?.soldier||state.phase!=='camp'||state.archiveReplay)break;
+  showSoldierPanel('kit');inventoryTab='other';showSoldierPanel('kit');
+  const plans=modal.querySelector('#inv-loadouts');if(plans){plans.open=true;plans.querySelector('summary').focus();}break;
+}
 case 'soldier-panel':showSoldierPanel(id,b.dataset.arg??null);break;
 case 'adopt-soldier':{const choice=recruitChoice();soldierPanel={name:'character'};await soldierAct({kind:'adopt',...choice});break;}
 case 'kit-select':kitSelected=kitSelected===id?null:id;showSoldierPanel(soldierPanel?.name??'kit',soldierPanel?.arg??null);break;
@@ -1566,6 +1579,7 @@ case 'exit-skirmish':{
 case 'choose':await change(()=>Game.choose(state,id));break;
 case 'oath':await change(()=>Game.swearOath(state));break;
 case 'prepare':await change(()=>Game.prepare(state,id));break;
+case 'skip-relief':rememberExercise('relief',false);render();document.querySelector('#river')?.focus();break;
 case 'dismiss-guide':settings.guide=false;saveSettings();render();announce('Tips hidden. Turn on Learning tips in Settings → Readability.');break;
 case 'reset-lessons':settings.lessonProgress=lessonProgress();settings.guide=true;saveSettings();showSettings('general');announce('Optional exercises restored. They appear when the relevant action is available.');break;
 case 'operation-choice':await change(()=>Game.chooseOperation(state,id),{tone:null});break;

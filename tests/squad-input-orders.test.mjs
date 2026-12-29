@@ -75,11 +75,28 @@ test('a dragged line assigns each squad its own destination, reporting partial a
     control.formationLine(start,end);
     assert.equal(world.command.left,0);
     assert.deepEqual(world.queue.map(q=>q.payload.squads),allies.slice(0,available).map(s=>[s.id]));
-    assert.deepEqual(world.queue.map(q=>q.payload.order),[start,end].slice(0,available).map(p=>({kind:'advance',...p})));
+    assert.deepEqual(world.queue.map(q=>q.payload.order),[start,end].slice(0,available).map(p=>({kind:'advance',...p,fx:-1,fz:0})));
     if(available===2)assert.match(messages.at(-1),/line set for 2 squads/);
     else assert.match(messages.at(-1),new RegExp(`^${available} of 2 squads ordered`));
     run(world,orderDelayTicks(world)+1);
     assert.deepEqual(world.events.filter(e=>e.kind==='order'&&e.order==='advance').map(e=>e.squadId),
       allies.slice(0,available).map(s=>s.id));
   }
+});
+
+test('a menu takes ownership of a held wheel without committing an order on release',()=>{
+  const pad={connected:true,buttons:Array(16).fill(0),axes:[1,0,0,-1]};
+  const actions=[],moves=[],radials=[];
+  const controller=createGamepadController({getGamepads:()=>[pad],onAction:a=>actions.push(a),
+    onMoveAxis:a=>moves.push(a),onRadial:r=>radials.push(r)});
+  pad.buttons[GAMEPAD_BUTTONS.LB]={pressed:true};
+  controller.poll();
+  assert.equal(radials.at(-1)?.kind,'ability');
+  controller.suspend();controller.suspend();
+  assert.equal(radials.at(-1),null);
+  assert.equal(moves.filter(m=>m.stopped).length,1);
+  pad.buttons.fill(0);pad.axes.fill(0);controller.poll();
+  assert.deepEqual(actions,[]);
+  pad.buttons[GAMEPAD_BUTTONS.A]={pressed:true};controller.poll();
+  assert.deepEqual(actions,['act_on_target']);
 });

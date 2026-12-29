@@ -1,10 +1,13 @@
+import {standardIcon} from '../ui/standards.js';
+import {quickOrders} from '../ui/field-roster.js';
 import {cardButtons,cardOrder,commandPips,commandSquads,describeOrder,formationPreview,friendlyStandard,liveSelection,markerOrder,orderIntent,selectSquads,squadState}
   from '../core/realtime/order-intents.js';
 import {actorById} from '../core/realtime/abilities.js';
 import {squadById,squadCentre} from '../core/realtime/squads.js';
 import {clampToMap,navGrid} from '../core/realtime/navigation.js';
 import {deploying} from '../core/realtime/deployment.js';
-import {computeFormationLine} from '../core/realtime/path-combat.js';
+import {formationPlan,centeredFormation} from '../core/realtime/formation-plan.js';
+import {describeFormation} from '../ui/formation-feedback.js';
 import {CARD} from '../data/realtime-squads.js';
 import {REASONS} from '../data/realtime-rules.js';
 import {actionLabel,ariaKeyShortcuts,DEFAULT_KEYMAP} from '../ui/action-map.js';
@@ -21,6 +24,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 
 export function createSquadControl({world:getWorld,dom,issue,say,presenter,keymap=DEFAULT_KEYMAP,canvas,place=null}){
   let selection=[],marker=null,barKey='',cardKey='',pipsKey='',frameKey='',dragging=null;
+  let planning=false,yaw=null;
   const world=()=>getWorld();
   const active=()=>liveSelection(world(),selection).length>0;
   const cardKeys=buttons=>{
@@ -28,7 +32,7 @@ export function createSquadControl({world:getWorld,dom,issue,say,presenter,keyma
     return labels.every((label,i)=>label===String(i+1))?`1 to ${labels.length}`:labels.join(', ');
   };
   function setSelection(next,{quiet=false}={}){
-    const w=world();selection=liveSelection(w,next);if(!selection.length)marker=null;
+    const w=world();closePlan();selection=liveSelection(w,next);
     presenter()?.setSelection?.(selection);presenter()?.setMarker?.(marker);update(true);
     const chosen=[...dom.squadBar?.children??[]].find(b=>b.dataset.squad===selection.at(-1));
     if(chosen&&dom.squadBar){const left=chosen.offsetLeft-dom.squadBar.offsetLeft;dom.squadBar.scrollLeft=Math.max(0,left-(dom.squadBar.clientWidth-chosen.offsetWidth)/2);}
@@ -41,7 +45,7 @@ export function createSquadControl({world:getWorld,dom,issue,say,presenter,keyma
       dom.squadBar.replaceChildren(...(w.squads??[]).filter(s=>s.side!=='enemy').map((s,i)=>{
         const b=document.createElement('button');b.type='button';b.className='rt-standard';b.dataset.squad=s.id;
         if(i<6)b.setAttribute('aria-keyshortcuts',ariaKeyShortcuts(`select_squad_${i+1}`,keymap));
-        b.innerHTML=`<span class="rt-standard-flag" aria-hidden="true">${i+1}</span><span class="rt-standard-name">${esc(s.name)}</span>`+
+        b.innerHTML=`<span class="rt-standard-flag" aria-hidden="true">${standardIcon(s.role)}${i+1}</span><span class="rt-standard-name">${esc(s.name)}</span>`+
           `<span class="bar strength"><i></i></span><small class="rt-standard-status"></small><span class="rt-standard-mark" aria-hidden="true"></span>`;
         b.addEventListener('click',event=>{setSelection(selectSquads(world(),selection,{squadId:s.id,shift:event.shiftKey,touch:event.pointerType==='touch'},{deployment:deploying(world())}));
           canvas.focus({preventScroll:true});});
@@ -85,17 +89,27 @@ export function createSquadControl({world:getWorld,dom,issue,say,presenter,keyma
     }
     // While deploying no order is given: the card stays away.
     const on=active()&&!deploying(w);if(dom.commandCard)dom.commandCard.hidden=!on;if(dom.abilityBar)dom.abilityBar.hidden=on;if(dom.clearButton)dom.clearButton.hidden=!active();
+    if(dom.planButton)dom.planButton.hidden=!on;
+    if(!on&&planning)closePlan();
     if(on&&dom.commandCard){
-      const buttons=cardButtons(w,selection),keys=cardKeys(buttons),key=buttons.map(b=>`${b.kind}:${b.ok}:${b.note}`).join('|')+`|${selection.join(',')}|${keys}`;
+      const buttons=cardButtons(w,selection),keys=cardKeys(buttons),shaken=selection.some(id=>squadById(w,id)?.morale<=40),key=String(shaken)+buttons.map(b=>`${b.kind}:${b.ok}:${b.note}`).join('|')+`|${selection.join(',')}|${keys}`;
       if(key!==cardKey||force){
         cardKey=key;
         dom.commandCard.setAttribute('aria-label',`Orders for the selected squads (keys: ${keys})`);
-        dom.commandCard.replaceChildren(...buttons.map(c=>{
+        const wasOpen=dom.commandCard.querySelector('[data-more-orders]')?.open;
+        const make=c=>{
           const action=`ability_${c.key}`,label=actionLabel(action,keymap),b=document.createElement('button');b.type='button';b.className='ability rt-card-order';b.dataset.order=c.kind;
           b.setAttribute('aria-keyshortcuts',ariaKeyShortcuts(action,keymap));
           b.innerHTML=`<kbd>${esc(label)}</kbd><span>${esc(c.name)}</span><small>${esc(c.note)}</small>`;b.title=c.ok?`${c.summary} ${c.message}`:c.message;
           b.classList.toggle('unavailable',!c.ok);b.addEventListener('click',()=>{card(c.key-1);canvas.focus({preventScroll:true});});return b;
-        }));
+        };
+        const {primary,more}=quickOrders(buttons,{shaken,horse:buttons.some(b=>b.kind==='charge')});
+        const main=document.createElement('div'),details=document.createElement('details'),summary=document.createElement('summary'),extra=document.createElement('div');
+        main.className='rt-primary-actions';main.append(...primary.map(make));
+        details.className='rt-more-actions';details.dataset.moreOrders='';details.open=!!wasOpen;
+        summary.textContent='More +'+more.length;summary.setAttribute('aria-label',more.length+' more orders');
+        extra.className='rt-extra-actions';extra.append(...more.map(make));
+        details.append(summary,extra);dom.commandCard.replaceChildren(main,details);
       }
     }
   }
@@ -105,7 +119,12 @@ export function createSquadControl({world:getWorld,dom,issue,say,presenter,keyma
     else say(r.message,{warning:true});
     return true;
   }
-  function card(index){return send(cardOrder(world(),selection,index));}
+  function card(index){
+    if(planning)closePlan();
+    const extra=dom.commandCard?.querySelector?.('[data-more-orders]');
+    if(extra)extra.open=false;
+    return send(cardOrder(world(),selection,index));
+  }
 
   // The wheel uses the same command builders as the keyboard and pointer. Without
   // an explicit selection it addresses the whole company still on the field.
@@ -117,6 +136,7 @@ export function createSquadControl({world:getWorld,dom,issue,say,presenter,keyma
     }
     if(kind!=='attack'&&kind!=='advance')return send(cardOrder(w,ids,CARD.indexOf(kind)));
     const attack=kind==='attack';
+    if(!attack&&marker&&active())return confirmPlan();
     const result=markerOrder(w,ids,attack?{targetId}:{marker});
     if(result.reason!=='NO_TARGET')return send(result);
     // Stay in squad mode so the next A/Enter goes to these squads, not the soldier.
@@ -133,22 +153,72 @@ export function createSquadControl({world:getWorld,dom,issue,say,presenter,keyma
     setSelection([ids[next]],{quiet:true});
     say(`Selected: ${squadById(world(),ids[next]).name}. Choose an order with the right stick and release RB. B cancels.`,{announce:true});
   }
-  function formationLine(start,end){
-    const w=world(),ids=liveSelection(w,selection);
-    if(!ids.length)return;
-    const slots=computeFormationLine(start,end,ids.length);
+  function previewLine(plan){
+    presenter()?.setFormationDrag?.(plan);
+    const feedback=dom.formationFeedback;
+    if(feedback){
+      feedback.hidden=!plan||planning;
+      if(plan&&!planning)feedback.textContent=describeFormation(plan);
+    }
+    if(planning&&dom.planReadout&&plan){
+      dom.planReadout.textContent=describeFormation(plan);dom.planConfirm.disabled=!plan.accepted;
+    }
+    return plan;
+  }
+  function closePlan(focus=false,retain=false){
+    const wasOpen=planning;
+    planning=false;if(!retain){marker=null;yaw=null;presenter()?.setMarker?.(null);}
+    previewLine(null);
+    if(dom.orderPlan)dom.orderPlan.hidden=true;
+    dom.planButton?.setAttribute('aria-expanded','false');
+    if(focus&&wasOpen)(dom.planButton??canvas)?.focus({preventScroll:true});
+  }
+  function setMarker(p,turn=0){
+    const w=world(),lead=squadById(w,selection[0]);
+    if(!lead||!active()||deploying(w))return false;
+    if(yaw===null)yaw=Math.atan2(-lead.fx,lead.fz);
+    yaw+=turn*Math.PI/4;
+    const point=p??marker??{x:lead.x,z:lead.z};
+    if(!Number.isFinite(point.x)||!Number.isFinite(point.z))return false;
+    marker=clampToMap(navGrid(w.map),point,1);presenter()?.setMarker?.(marker);
+    return previewLine(centeredFormation(w,selection,marker,yaw));
+  }
+  function openPlan(){
+    if(!active()||deploying(world()))return false;
+    planning=true;if(dom.orderPlan)dom.orderPlan.hidden=false;
+    dom.planButton?.setAttribute('aria-expanded','true');
+    setMarker();return true;
+  }
+  function advanceBy(metres){
+    if(!marker||yaw===null)return;
+    setMarker({x:marker.x-Math.sin(yaw)*metres,z:marker.z+Math.cos(yaw)*metres});
+  }
+  function issueLine(plan){
+    if(!plan)return false;
     let accepted=0,reason=null;
-    for(const [i,id] of ids.entries()){
-      // Each advance spends its own Command. Later squads can run out even
-      // when the first order succeeded, or replace an earlier reservation.
-      const intent=orderIntent(w,[id],slots[i]??slots[0]);
+    // A change in command points since the last frame is checked again
+    // through the same queue as every other command.
+    for(const {intent} of plan.lines){
       const result=intent.command?issue(intent.command):intent;
       if(result.ok)accepted++;
       else reason??=result.reason;
     }
     if(accepted)update(true);
-    if(accepted===ids.length)say(`Formation line set for ${accepted} ${accepted===1?'squad':'squads'}.`,{announce:true});
-    else say(`${accepted} of ${ids.length} squads ordered. ${REASONS[reason]??'Cannot give that order.'}`,{announce:true,warning:true});
+    if(accepted===plan.count)say(`Formation line set for ${accepted} ${accepted===1?'squad':'squads'}.`,{announce:true});
+    else say(`${accepted} of ${plan.count} squads ordered. ${REASONS[reason]??'Cannot give that order.'}`,{announce:true,warning:true});
+    return !!accepted;
+  }
+  function formationLine(start,end){
+    closePlan();return issueLine(formationPlan(world(),selection,start,end));
+  }
+  function confirmPlan(){
+    if(!marker)return false;
+    const plan=setMarker();
+    if(issueLine(plan)){
+      closePlan(true,true);
+      if(plan.count===1)marker={...plan.lines[0].point};
+    }
+    return true;
   }
   return {
     get selection(){return liveSelection(world(),selection);},
@@ -162,24 +232,31 @@ export function createSquadControl({world:getWorld,dom,issue,say,presenter,keyma
       const id=friendlyStandard(world(),pick);if(!id)return false;setSelection(selectSquads(world(),selection,{squadId:id,shift,touch},{deployment:deploying(world())}));return true;
     },
     // The right button (a tap on touch) while squads are selected: an order.
-    order(pick){if(!active())return false;return send(orderIntent(world(),selection,pick));},
+    order(pick){if(!active())return false;closePlan();return send(orderIntent(world(),selection,pick));},
     intent(pick){return active()?orderIntent(world(),selection,pick):null;},
-    card,radialOrder,cycleSquad,formationLine,
+    card,radialOrder,cycleSquad,formationLine,openPlan,closePlan,confirmPlan,setMarker,advanceBy,
+    get planning(){return planning;},
+    turn:dir=>setMarker(null,dir),
+    previewDrag:(a,b)=>previewLine(formationPlan(world(),selection,a,b)),
+    cancelDrag:()=>previewLine(null),
     // The arrow keys move the order marker; Enter sends the squads to it (or against the T target).
     // While deploying the marker also places the soldier or companion controlled when no standard is chosen.
     moveMarker(dx,dz){
       const w=world();if(!active()&&!deploying(w))return false;
       if(!marker){const lead=squadById(w,selection[0]),me=actorById(w,w.controlled);marker=lead?{...squadCentre(w,lead)}:me?{x:me.x,z:me.z}:{x:0,z:0};}
+      if(!deploying(w))return !!setMarker({x:marker.x+dx,z:marker.z+dz});
       marker=clampToMap(navGrid(w.map),{x:marker.x+dx,z:marker.z+dz},1);presenter()?.setMarker?.(marker);
       dom.announcer&&(dom.announcer.textContent=`Order marker moved. Enter sends ${selection.length===1?'the squad':'the squads'} there.`);return true;
     },
     sendMarker(targetId=null){
       if(deploying(world())){if(!marker||!place)return false;place(null,liveSelection(world(),selection)[0]??world().controlled,marker);return true;}
-      if(!active())return false;return send(markerOrder(world(),selection,{marker,targetId}));
+      if(!active())return false;
+      if(marker&&(planning||!targetId))return confirmPlan();
+      previewLine(null);return send(markerOrder(world(),selection,{marker,targetId}));
     },
     get marking(){return !!marker;},
     preview:()=>formationPreview(world(),selection),
     describe:(order)=>describeOrder(world(),order,selection),
-    reset(){selection=[];marker=null;barKey='';cardKey='';pipsKey='';frameKey='';build();update(true);}
+    reset(){closePlan();selection=[];marker=null;barKey='';cardKey='';pipsKey='';frameKey='';build();update(true);}
   };
 }

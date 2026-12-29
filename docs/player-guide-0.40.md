@@ -337,6 +337,12 @@ Backing.
 
 ## In camp
 
+Before leaving, open **Ready to march** for changed equipment, wounded
+companions, field reports, unfinished errands and approaching debts.
+Once you have visited a service in this camp, you can return from here.
+The Chapter X district report lets you see who receives relief before
+committing the stores.
+
 The world fills the window. **Menu → Camp** lists what the camp offers over the world, and choosing a person there walks you to them. **Company stories** offers an optional letter in Chapters IV–XII: read the two consequences before choosing, then return after a field action or hearing for the report. Choices are recorded once; their later acknowledgements remain in your career records.
 
 Every chapter has a camp you walk through, each laid out after its own
@@ -651,8 +657,8 @@ the right mouse button uses it.
 
 Later armies include specialist formations: engineer details in Chapters IV, V, VIII and X, and mounted cavalry in VII, IX and XII. Engineers support nearby work; they do not complete objectives automatically. Cavalry moves faster on firm ground, loses much of that advantage in rough terrain, and starts with orders to screen a flank. Enemy horse move the same way.
 
-From Chapter IV the squads you command appear in the **squad bar** at
-the top left, each with its standard, and the same standard stands above
+From Chapter IV the squads you command appear in the **Roster**, each
+with a numbered standard, and the same standard stands above
 the squad's men on the field.
 
 - Click a standard to select that squad, and **Shift**+click more
@@ -680,23 +686,27 @@ the squad's men on the field.
   **order marker** instead of your soldier; **Enter** sends the squads
   to it, or against the enemy chosen with **T**.
 
+- **Plan** pauses the battle. Tap where you want the centre of the line,
+  adjust its facing in 45° turns and move it forward or back two metres
+  at a time. Check the frontage, blocked positions and cost. **Cancel**
+  returns without spending Command. **Give order** queues the advance.
+  With a marker on the field, **[** and **]** turn it.
+
 - Orders spend **Command** (see **Companions and command**).
 
 ## The screen
 
-The world fills the window; the strip and the bar sit outside it, never
-over it.
+- The top strip shows your orders, progress, remaining time, **Pause**
+  and **Menu**. Expand **Details** to read the full objective.
 
-- **Top:** the strip, with the objective, progress, the time, **Pause**
-  and **Menu**, and **Mission details** for the full orders.
+- **Roster** shows the selected soldier or squad, its condition and
+  orders. Open it to see the other portraits and standards. The count
+  includes your soldier, companions and friendly squads.
 
-- **Bottom left:** your portrait and your companions', with health and
-  stamina, and crossed swords while weapons are drawn; from Chapter IV,
-  the squads' standards.
-
-- **Bottom centre:** the message line, the battle clock and, from
-  Chapter IV, your Command points; below them the current ability and
-  the ability bar (or a squad's command card). Under the message line a
+- The lower bar keeps three actions to hand. **More** opens the rest.
+  The number keys still work when the panel is closed. A squad's
+  command card takes the place of your own actions on selection.
+  Under the message line a
   second line says what just happened: a blow, a pause, a refusal. It
   keeps its room when it has nothing to say, so the world never changes
   size. A longer message stays longer, up to eight seconds. A message
@@ -881,6 +891,12 @@ grid: **↑** is north, up and to the right on the screen.
 
 ## Changing the controls
 
+On a controller, hold **LB** and tap **D-pad up** to move focus to the
+field controls. **X** opens the list of named targets and actions.
+Use **D-pad up** and **down** to step through controls, **left** and
+**right** to adjust a value, **A** to choose and **B** to go back.
+In menus this navigation is available immediately.
+
 In **Menu → Settings → Controls** every key can be remapped, except
 **Esc**, **Enter**, **Tab** and the arrow keys. Choosing a key that is
 already in use swaps the two commands, and Help and the on-screen hints
@@ -990,6 +1006,11 @@ and Rhetor Theon in those of VII, X and XI.
   Augusti** (6+), each with small, stated benefits.
 
 ## Kit
+
+Focus or tap a piece for its full name and the changes to your numbers.
+Open the large view to inspect your soldier and read the same information.
+**Saved outfits** keeps three plans. Compare a plan with what you wear
+before putting it on. A plan does not create or retrieve missing items.
 
 The **inventory** (**I**) fills the screen over the world. Your soldier
 stands in the middle with the fifteen places he wears kit beside him,

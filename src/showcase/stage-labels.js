@@ -1,3 +1,4 @@
+import {standardIcon} from '../ui/standards.js';
 import * as T from '../../vendor/three/three.module.js';
 import {contextualLabelVisible} from './contextual-labels.js';
 import {layoutStageLabels} from './stage-label-layout.js';
@@ -36,6 +37,12 @@ export const stageLabels={
     const refs=this.labelRefs.get(u.id);refs.name.textContent=u.name||u.id;refs.signal.textContent=readout.signal;refs.detail.textContent=readout.detail;
     refs.short.textContent=readout.type==='vote'?`${u.bloc||'Delegate'} · ${readout.value>=1?'Supports':readout.value===0?'Undecided':'Against'}`:readout.type==='resolve'?`${readout.value} R`:'';
     refs.short.title=readout.signal;
+    if(u.standard&&refs.standard!==u.standard){
+      label.classList.add('has-standard');refs.standard=u.standard;
+      const role=label.querySelector('.world-role');
+      role.innerHTML=standardIcon(u.role)+u.standard+'<span class="world-heading" aria-hidden="true"></span>';
+      refs.heading=role.querySelector('.world-heading');
+    }else if(u.standard)label.classList.add('has-standard');
     refs.health.style.width=`${readout.ratio*100}%`;label.hidden=!actorVisible(u);refs.stateKey=null;
   },
   // Nothing to lay out again while the camera, the figures and the labels'
@@ -49,17 +56,27 @@ export const stageLabels={
   },
   positionLabels(){
     const width=this.viewportWidth,height=this.viewportHeight,items=[],elements=new Map();if(!width||!height)return;
-    const unchanged=this.labelsUnchanged();if(unchanged&&!this.animation&&!this.labelSizeDirty&&!this.labelContentDirty)return;this.labelContentDirty=false;
+    const matrix=this.camera.matrixWorld.elements;
+    const protectedBoxes=this.live?.labelSpace?.boxes()??null;
+    const unchanged=this.labelsUnchanged()&&protectedBoxes===this.lastLabelBoxes;
+    this.lastLabelBoxes=protectedBoxes;if(unchanged&&!this.animation&&!this.labelSizeDirty&&!this.labelContentDirty)return;this.labelContentDirty=false;
     for(const [id,actor]of this.actors){
       const label=this.labels.get(id),refs=this.labelRefs.get(id);if(!actor.group.visible){label.dataset.layout='offscreen';continue;}
       const screen=this.screenPoint.copy(actor.group.position);screen.y+=(actor.group.userData.actor?.height??2.03)+.12;screen.project(this.camera);
       if(this.labelSizeDirty||!refs.width||refs.effectText!==refs.effect.textContent){
         refs.width=label.offsetWidth;refs.height=label.offsetHeight;refs.effectText=refs.effect.textContent;
       }
+      const standard=refs.standard&&this.live?.standardState?.(id);
+      if(standard&&refs.heading){
+        const {fx,fz,chosen}=standard;
+        const degrees=Math.round(Math.atan2(fx*matrix[0]+fz*matrix[2],fx*matrix[4]+fz*matrix[6])*180/Math.PI);
+        if(refs.angle!==degrees){refs.heading.style.rotate=degrees+'deg';refs.angle=degrees;}
+        label.classList.toggle('ordered',chosen);
+      }
       const effect=!!refs.effect.textContent,
-        priority=id===this.inspected||id===this.hovered?110:id===this.selected?100:effect?80:label.dataset.type==='vote'?40:30;
+        priority=id===this.inspected||id===this.hovered?110:id===this.selected?100:standard?.chosen?90:effect?80:standard?52:label.dataset.type==='vote'?40:30;
       const selectedActor=this.actors.get(this.selected),
-        relevant=contextualLabelVisible({view:this.cameraView,selected:id===this.selected,focused:id===this.inspected||id===this.hovered,effect,
+        relevant=standard?.chosen||contextualLabelVisible({view:this.cameraView,selected:id===this.selected,focused:id===this.inspected||id===this.hovered,effect,
           vote:label.dataset.type==='vote',enemy:label.classList.contains('enemy'),
           distance:selectedActor?actor.group.position.distanceTo(selectedActor.group.position):Infinity});
       if(!relevant){label.style.visibility='hidden';label.dataset.layout='context';continue;}
@@ -72,7 +89,7 @@ export const stageLabels={
       items.push({id:key,x:(point.x*.5+.5)*width,y:(-point.y*.5+.5)*height,width:marker.width,height:marker.height,priority:60,visible:Math.abs(point.z)<=1,pin:!!marker.pin});
       elements.set(key,{label:marker.label});
     }
-    const obstacles=[],body=this.actors.get(this.selected);
+    const obstacles=[...(protectedBoxes??[])],body=this.actors.get(this.selected);
     if(body?.group.visible&&(this.cameraView!=='overview'||this.animation)){
       const base=body.group.position,radius=body.group.userData.actor?.mounted?.72:.38,bodyHeight=body.group.userData.actor?.height??2.03,points=[];
       for(const x of [-radius,radius])for(const z of [-radius,radius])for(const y of [.05,bodyHeight]){

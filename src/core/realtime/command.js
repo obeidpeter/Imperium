@@ -56,7 +56,7 @@ export function reservedCommand(world){
 // What replacing the orders of these squads would give back: a point returns
 // only when its whole order is replaced, and only from this round's pool. A
 // formation's single point passes to the squads of its group still waiting.
-function replaced(world,ids){
+export function replaced(world,ids){
   const round=roundNow(world),gone=new Set(ids);let back=0;
   for(const q of world.queue){
     if(q.kind!=='order'||!q.payload.squads.some(id=>gone.has(id)))continue;
@@ -74,8 +74,13 @@ function replaced(world,ids){
 
 // Whether an order may be given now: null, or its reason code. payload:
 // { squads:[ids], order:{ kind, x?, z?, targetId? } }. Pure.
+export function validFacing(o){
+  if(o?.fx===undefined&&o?.fz===undefined)return true;
+  return Number.isFinite(o.fx)&&Number.isFinite(o.fz)&&Math.abs(o.fx*o.fx+o.fz*o.fz-1)<1e-6;
+}
 export function orderProblem(world,payload){
   if(!world.command)return 'NO_SQUAD_SELECTED';
+  if(!validFacing(payload?.order))return 'NO_TARGET';
   const ids=Array.isArray(payload?.squads)?[...new Set(payload.squads)]:[];
   if(!ids.length)return 'NO_SQUAD_SELECTED';
   if(ids.some(id=>!commandable(world,squadById(world,id))))return 'NO_TARGET';

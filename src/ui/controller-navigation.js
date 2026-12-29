@@ -1,0 +1,92 @@
+import {GAMEPAD_BUTTONS as B} from './gamepad.js';
+
+// The field reads analogue motion. A dialog, a list or an explicit focus
+// request owns the pad instead, even when a 3D renderer has stopped drawing.
+// Latch the release when leaving, so holding A cannot also swing a sword.
+const selectors='button, summary, input, select, textarea, a[href], [tabindex="0"]';
+const usable=el=>!el.matches(':disabled,[aria-disabled="true"],[type="hidden"]')&&
+  !el.closest('[hidden],[inert],.visually-hidden')&&!!el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';
+const down=button=>button===true||!!button?.pressed||button?.value>.5;
+export function nextIndex(length,current,step){
+  if(!length)return -1;
+  if(current<0)return step>0?0:length-1;
+  return (current+step+length)%length;
+}
+function stepValue(el,direction){
+  if(el?.tagName==='SELECT'){
+    const choices=[...el.options].filter(o=>!o.disabled);
+    if(!choices.length)return;
+    el.value=choices[nextIndex(choices.length,choices.indexOf(el.selectedOptions[0]),direction)].value;
+  }else if(el?.type==='range'||el?.type==='number'){
+    if(direction===1)el.stepUp();else el.stepDown();
+  }else return false;
+  el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
+  return true;
+}
+const overlay='.rt-field .rt-order-review:not([hidden]),.rt-field .rt-command-list:not([hidden]),.rt-field .rt-talk:not([hidden]),.rt-field .rt-order-plan:not([hidden])';
+let mounted=null;
+export const menuOwnsPad=()=>mounted?.owns()??false;
+export const wakeMenuPad=()=>mounted?.start();
+
+export function bindControllerNavigation(doc,win){
+  if(!win?.navigator?.getGamepads||typeof win.requestAnimationFrame!=='function')return null;
+  let frame=0,prior=[],blocking=false,manual=false,lastRoot=null;
+  const pad=()=>{try{return Array.from(win.navigator.getGamepads()??[]).find(p=>p&&p.connected!==false);}catch{return null;}};
+  function panel(){
+    const dialog=doc.querySelector('dialog[open]');if(dialog)return dialog;
+    const field=doc.querySelector('.rt-field');
+    if(!field||field.closest('.realtime-frame[data-outcome]:not([data-outcome="active"],[data-outcome="walking"])'))return doc.querySelector('#app');
+    return doc.querySelector(overlay)??(manual?field:null);
+  }
+  function exit(root){
+    const disclosure=doc.activeElement?.closest?.('details[open]');
+    if(disclosure){disclosure.open=false;disclosure.querySelector('summary')?.focus();return;}
+    const back=['.inventory[data-inspecting] [data-cmd="close-inspection"]','[data-role="planCancel"]','[data-role="closeListButton"]','[data-role="closeOrderReview"]','[data-close-roster]','[data-cmd="close-modal"]','[data-cmd="scene-skip"]','[data-close]']
+      .map(selector=>root.querySelector(selector)).find(el=>el&&usable(el));
+    if(back){back.click();return;}
+    manual=false;doc.querySelector('#rt-board')?.focus({preventScroll:true});
+  }
+  function poll(){
+    frame=0;const device=pad();
+    if(!device){prior=[];blocking=false;manual=false;delete doc.documentElement.dataset.padFocus;return;}
+    if(!doc.hidden&&doc.hasFocus()){
+      const now=Array.from({length:16},(_,i)=>down(device.buttons?.[i]));
+      const edge=i=>now[i]&&!prior[i];
+      if(now[B.LB]&&edge(B.DPAD_UP)&&!manual){manual=true;blocking=true;}
+      const root=panel(),active=doc.activeElement;
+      if(!root)manual=false;
+      if(root&&now.some(Boolean)){
+        blocking=true;
+        if(now.some((v,i)=>v&&!prior[i])){
+          doc.documentElement.dataset.padFocus='true';
+          const controls=[...root.querySelectorAll(selectors)].filter(usable);
+          const step=edge(B.DPAD_DOWN)||edge(B.DPAD_RIGHT)?1:edge(B.DPAD_UP)||edge(B.DPAD_LEFT)?-1:0;
+          if(edge(B.B)||edge(B.MENU))exit(root);
+          else if(step){
+            if(!(edge(B.DPAD_RIGHT)||edge(B.DPAD_LEFT))||!root.contains(active)||!stepValue(active,step)){
+              const next=controls[nextIndex(controls.length,controls.indexOf(active),step)];
+              next?.focus({preventScroll:true});next?.scrollIntoView({block:'nearest',inline:'nearest'});
+            }
+          }else if(edge(B.A)){
+            if(controls.includes(active))active.click();
+            else controls[0]?.focus();
+          }else if(edge(B.X)){
+            const link=root.querySelector('[data-role="listButton"],[data-cmd="saves"]');
+            if(link&&usable(link))link.click();
+          }
+        }
+      }
+      if(!now.some(Boolean))blocking=false;
+      prior=now;lastRoot=root;
+    }
+    frame=win.requestAnimationFrame(poll);
+  }
+  function start(){if(!frame)frame=win.requestAnimationFrame(poll);}
+  const clear=()=>{manual=false;delete doc.documentElement.dataset.padFocus;};
+  win.addEventListener('gamepadconnected',start);doc.addEventListener('pointerdown',clear,true);doc.addEventListener('keydown',clear,true);
+  mounted={start,owns:()=>!!(frame&&(blocking||lastRoot||panel())),dispose(){
+    if(frame)win.cancelAnimationFrame(frame);frame=0;mounted=null;
+    win.removeEventListener('gamepadconnected',start);doc.removeEventListener('pointerdown',clear,true);doc.removeEventListener('keydown',clear,true);
+  }};
+  if(pad())start();return mounted;
+}

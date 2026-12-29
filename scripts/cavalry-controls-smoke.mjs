@@ -9,7 +9,7 @@ import {access,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {closePanel,menuCommand,storyScenesOff,revealControl,throttleCpu,watchEventLine} from './ui-smoke-navigation.mjs';
+import {closePanel,menuCommand,storyScenesOff,revealControl,throttleCpu,watchEventLine,openRoster} from './ui-smoke-navigation.mjs';
 import {playRealtime,runRealtimeCampaign} from './realtime-autoplay.mjs';
 import * as Game from '../src/core/game.js';
 
@@ -66,7 +66,7 @@ try{
   assert.ok(horse&&foot,'The earned battlefield has both mounted and foot squads.');
   const card=page.locator('[data-role="commandCard"]'),button=kind=>card.locator(`[data-order="${kind}"]`);
   const state=()=>page.evaluate(()=>JSON.stringify(window.__realtime.world()));
-  const select=async squad=>{await page.locator(`.rt-standard[data-squad="${squad.id}"]`).click();await card.waitFor({state:'visible'});};
+  const select=async squad=>{await openRoster(page);await page.locator(`.rt-standard[data-squad="${squad.id}"]`).click();await card.waitFor({state:'visible'});};
   // Each key's feedback shows for 2.6 s, which a slow frame can outlast: every text the bar's line shows is recorded.
   let said=null;
   async function unchanged(keys,label){
