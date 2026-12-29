@@ -101,6 +101,14 @@ export function chapterOfflineAssets(chapter,availableFiles=[],{desktop}={}) {
   return [...new Set([...chapterAssets(chapter).filter(path=>!isFlatArt(path)),...shared3D,...chapterAudioAssets(chapter)])];
 }
 export const chapterFlatAssets=chapter=>chapterAssets(chapter).filter(isFlatArt);
+// Only catalogued 3D scenery can be left out of a tactical download. Both
+// views still get the dynamic modules, character previews and shared textures.
+export function splitChapterPack(paths){
+  const models=new Set(worldFiles().filter(file=>file.endsWith('.glb')).map(file=>'./'+file));
+  const shared=[],scenery=[];
+  for(const path of paths)(models.has(path)?scenery:shared).push(path);
+  return {shared,scenery};
+}
 let chapterRequest=0;
 // Atlases only the 2D tactical view draws, never painted 3D figures.
 export const TACTICAL_2D_ONLY=Object.freeze(['./assets/tactical/environment-props.webp','./assets/world/ground-materials.webp','./assets/world/natural-props.webp','./assets/world/camp-props.webp']);

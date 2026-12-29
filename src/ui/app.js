@@ -122,7 +122,9 @@ const scenePainting=createScenePainting({load:src=>loadArt(src)});
 function uses3D(){return screen!=='title'&&chapterHas3D(state)&&settings.battleView!=='2d'&&!failed3D;}
 // The chapter's 2D art is drawn by the 2D view (chosen, or after a 3D failure) and by painted 3D figures.
 const flatView=()=>settings.battleView==='2d'||failed3D;
-const wantsFlatArt=()=>flatView()||settings.figureStyle==='painted';
+const offlineView=()=>flatView()?'2d':settings.figureStyle==='painted'?'painted':'3d';
+// An older worker may still control the page until the next reload.
+const chapterRequest=chapter=>({chapter,view:offlineView(),flat:offlineView()!=='3d'});
 function boardHover(point){
   hoverTile=point;const label=document.querySelector('#board-hover');if(label)label.textContent=hoverText(state?.encounter,point,routeAt(point));
   if(uses3D())battleStage.stage?.setRoute?.(routeAt(point),reach());
@@ -1097,27 +1099,29 @@ function updateLoadingStatus(){
   }
   const progress=document.querySelector('#settings-offline-status');
   if(progress)progress.textContent=offline?`${allChapters.charAt(0).toUpperCase()+allChapters.slice(1)} are available offline.`:offlineProgress||(currentChapterOffline&&state?`Chapter ${roman(state.chapter)} `+
-    `is available offline. Later chapters download as you reach them.`:'The current chapter is not fully cached yet.');
+    `is available offline in this view. Changing views may need a connection.`:'The current chapter is not fully cached yet.');
 }
 // The offline pack follows the view: a change to the 2D view or painted figures requests the chapter's 2D art.
 function requestCurrentChapter({allowTitle=false}={}){
-  const flat=wantsFlatArt(),key=state&&`${state.chapter}:${flat}`;
+  const key=state&&`${state.chapter}:${offlineView()}`;
   if(!offlineWorker||(screen==='title'&&!allowTitle)||!state||cachedChapterRequest===key)return;
-  cachedChapterRequest=key;
-  offlineWorker.postMessage({type:'cache-chapter',chapter:state.chapter,flat});
-  offlineWorker.postMessage({type:'offline-status',chapter:state.chapter,flat});
+  cachedChapterRequest=key;currentChapterOffline=offline;
+  if(!fullDownloadRequested)offlineProgress='';
+  const request=chapterRequest(state.chapter);
+  offlineWorker.postMessage({type:'cache-chapter',...request});
+  offlineWorker.postMessage({type:'offline-status',...request});
 }
 function prepareChapterArt({retry=false,allowTitle=false}={}){
   if((screen==='title'&&!allowTitle)||!state)return;
-  const chapter=state.chapter;
-  if(loadedArtChapter!==chapter){
-    loadedArtChapter=chapter;currentChapterOffline=offline;const request=++artRequest;
+  const chapter=state.chapter,key=`${chapter}:${offlineView()}`;
+  if(loadedArtChapter!==key){
+    loadedArtChapter=key;currentChapterOffline=offline;const request=++artRequest;
     prefetchChapter(chapter,
       {retry,skip:path=>!viewDecodes(path,{flat:flatView(),painted:settings.figureStyle==='painted'}),
         shouldPrefetchNext:()=>request===artRequest&&screen!=='title'&&!document.hidden,
         onProgress:progress=>{if(request!==artRequest)return;artProgress=progress.completed<progress.total?`Preparing `+
       `chapter artwork · ${progress.completed}/${progress.total}`:progress.failed?'Some artwork is unavailable. Readable tactical '+
-      'symbols remain available.':'';updateLoadingStatus();}}).then(()=>{if(request===artRequest)offlineWorker?.postMessage({type:'offline-status',chapter,flat:wantsFlatArt()});});
+      'symbols remain available.':'';updateLoadingStatus();}}).then(()=>{if(request===artRequest)offlineWorker?.postMessage({type:'offline-status',...chapterRequest(chapter)});});
   }
   requestCurrentChapter({allowTitle});updateLoadingStatus();
 }
@@ -1951,8 +1955,14 @@ if(usesOfflineCache()&&'serviceWorker'in navigator){
     const data=event.data;
     if(data?.type==='offline-ready'){offline=true;currentChapterOffline=true;fullDownloadRequested=false;offlineProgress='';}
     else if(data?.type==='offline-progress'){offline=false;if(fullDownloadRequested)offlineProgress=`Downloading ${allChapters} · ${data.percent}%`;}
-    else if(data?.type==='chapter-offline'&&state?.chapter===data.chapter&&Boolean(data.flat)===wantsFlatArt()){currentChapterOffline=data.ready;}
-    else if(data?.type==='offline-error'){if(data.chapter&&state?.chapter!==data.chapter)return;offlineProgress=data.message;fullDownloadRequested=false;}
+    else if(data?.type==='chapter-offline'||data?.type==='offline-error'){
+      if(data.chapter&&(state?.chapter!==data.chapter||data.view&&data.view!==offlineView()))return;
+      if(data.type==='chapter-offline'){
+        if(!data.view&&Boolean(data.flat)!==chapterRequest(data.chapter).flat)return;
+        currentChapterOffline=data.ready;
+        if(data.ready&&!fullDownloadRequested)offlineProgress='';
+      }else if(!data.chapter||!fullDownloadRequested){offlineProgress=data.message;fullDownloadRequested=false;}
+    }
     updateLoadingStatus();
   });
   try{
@@ -1960,7 +1970,10 @@ if(usesOfflineCache()&&'serviceWorker'in navigator){
     const registration=await navigator.serviceWorker.register('./sw.js');
     watchEditionUpdates(registration,{hadController,onReady:()=>toast('A new edition is downloaded. Close and reopen the game after saving to use it.')});
     const ready=await navigator.serviceWorker.ready;offlineWorker=ready.active;
-    offlineWorker?.postMessage({type:'offline-status',chapter:state?.chapter,flat:wantsFlatArt()});
+    offlineWorker?.postMessage({type:'offline-status',...chapterRequest(state?.chapter)});
+    window.addEventListener('online',()=>{
+      if(!currentChapterOffline&&screen==='game'){cachedChapterRequest=0;requestCurrentChapter();}
+    });
     requestCurrentChapter();
   }catch{/* Source preview has no generated worker; production build includes it. */}
 }

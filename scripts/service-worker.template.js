@@ -23,11 +23,16 @@ async function report(source){
   await send({type:completed===FILES.length?'offline-ready':'offline-progress',completed,loaded:completed,total:FILES.length,assets:completed,percent:Math.floor(completed*100/FILES.length),revision:'__REVISION__'},source);
   return completed;
 }
-const chapterFiles=(chapter,flat)=>[...new Set([...INITIAL,...CHAPTERS[chapter],...(flat?FLAT[chapter]??[]:[])])];
-async function reportChapter(chapter,source,flat=false){
+// Older pages requested both the painted 3D and tactical art with flat:true.
+const viewOf=data=>data.view??(data.flat?'painted':'3d');
+function chapterFiles(chapter,view){
+  const {shared,scenery}=CHAPTERS[chapter];
+  return [...new Set([...INITIAL,...shared,...(view==='2d'?[]:scenery),...(view==='3d'?[]:FLAT[chapter]??[])])];
+}
+async function reportChapter(chapter,source,view){
   if(!CHAPTERS[chapter])return;
-  const required=chapterFiles(chapter,flat),completed=await count(required);
-  await send({type:'chapter-offline',chapter:Number(chapter),flat:Boolean(flat),ready:completed===required.length,completed,total:required.length,percent:Math.floor(completed*100/required.length),revision:'__REVISION__'},source);
+  const required=chapterFiles(chapter,view),completed=await count(required);
+  await send({type:'chapter-offline',chapter:Number(chapter),view,flat:view!=='3d',ready:completed===required.length,completed,total:required.length,percent:Math.floor(completed*100/required.length),revision:'__REVISION__'},source);
 }
 // Whether the file had to be fetched: a pack that is mostly cached reports no progress for the cached part.
 async function ensure(path){
@@ -41,16 +46,19 @@ async function ensure(path){
   })().finally(()=>inflight.delete(url)));
   await inflight.get(url);return true;
 }
-async function download(paths,{chapter,flat=false,source}={}){
+async function download(paths,{chapter,view,source}={}){
   try{
     for(const path of paths){
       if(!await ensure(path))continue;
-      if(chapter)await reportChapter(chapter,source,flat);else await report(source);
+      if(chapter)await reportChapter(chapter,source,view);else await report(source);
     }
   }catch{
-    await send({type:'offline-error',chapter:chapter||null,message:'Some artwork is not downloaded yet. Reconnect and try again; saved progress stays on this device.'},source);
+    const message=chapter&&view!=='2d'&&await count(chapterFiles(chapter,'2d'))===chapterFiles(chapter,'2d').length
+      ?'Some 3D artwork is unavailable. The 2D view is ready offline. Reconnect to finish downloading.'
+      :'Some artwork is unavailable. Reconnect and try again. Saved progress stays on this device.';
+    await send({type:'offline-error',chapter:chapter||null,view,message},source);
   }
-  if(chapter)await reportChapter(chapter,source,flat);else await report(source);
+  if(chapter)await reportChapter(chapter,source,view);else await report(source);
 }
 
 self.addEventListener('install',event=>event.waitUntil(Promise.all(INITIAL.map(ensure))));
@@ -77,11 +85,11 @@ self.addEventListener('fetch',event=>{
 });
 self.addEventListener('message',event=>{
   const data=event.data;
-  if(data==='offline-status'||data?.type==='offline-status')event.waitUntil((async()=>{await report(event.source);if(data.chapter)await reportChapter(data.chapter,event.source,data.flat);})());
+  if(data==='offline-status'||data?.type==='offline-status')event.waitUntil((async()=>{await report(event.source);if(data.chapter)await reportChapter(data.chapter,event.source,viewOf(data));})());
   if(data?.type==='cache-chapter'&&CHAPTERS[data.chapter]){
-    const flat=Boolean(data.flat),key=`${data.chapter}:${flat}`;
-    if(!chapterDownloads.has(key))chapterDownloads.set(key,download(chapterFiles(data.chapter,flat),{chapter:data.chapter,flat,source:event.source}).finally(()=>chapterDownloads.delete(key)));
-    event.waitUntil(chapterDownloads.get(key).then(()=>reportChapter(data.chapter,event.source,flat)));
+    const view=viewOf(data),key=`${data.chapter}:${view}`;
+    if(!chapterDownloads.has(key))chapterDownloads.set(key,download(chapterFiles(data.chapter,view),{chapter:data.chapter,view,source:event.source}).finally(()=>chapterDownloads.delete(key)));
+    event.waitUntil(chapterDownloads.get(key).then(()=>reportChapter(data.chapter,event.source,view)));
   }
   // Only an explicit user request should send this message. No install/activate full warm.
   if(data==='cache-campaign'){

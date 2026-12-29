@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 import {PRESENTATION_BUDGET as budget} from '../src/ui/presentation-budget.js';
 import {CONFIG} from '../src/config.js';
-import {BUILD_ONLY,chapterAudioAssets} from '../src/ui/art.js';
+import {BUILD_ONLY,chapterAudioAssets,chapterFlatAssets,splitChapterPack} from '../src/ui/art.js';
 import {chapterBodies,chapterHorses,desktopOnlyBodyFiles} from '../src/ui/actor-body-catalog.js';
 import {chapterKitFiles,desktopOnlyKitFiles} from '../src/showcase/actor-kit-catalog.js';
 import {chapterWorldFiles,desktopOnlyWorldFiles,worldFiles} from '../src/ui/world-catalog.js';
@@ -28,9 +28,11 @@ assert.equal(builtConfig.version,build.version);
 assert.ok(build.initialGzipBytes<=budget.initialGzipBytes&&build.chapterOneGzipBytes<=budget.chapterOneGzipBytes&&build.completeGzipBytes<=budget.completeGzipBytes);
 assert.equal(Object.keys(build.chapterDownloadGzipBytes).length,12);
 for(const [chapter,sizes]of Object.entries(build.chapterDownloadGzipBytes)){
-  assert.ok(sizes.view3D<=sizes.view2D&&sizes.view2D<=budget.chapterGroupGzipBytes,'Chapter '+chapter+' download '+JSON.stringify(sizes));
+  assert.ok(sizes.view3D<=sizes.painted3D&&sizes.view2D<sizes.painted3D&&sizes.painted3D<=budget.chapterGroupGzipBytes,'Chapter '+chapter+' download '+JSON.stringify(sizes));
   if(chapter==='1')assert.equal(sizes.view3D,build.chapterOneGzipBytes,'Chapter I as the budget counts it');
 }
+assert.equal(build.chapterDownloadGzipBytes[1].view2D,build.chapterOneFlatGzipBytes);
+assert.equal(build.largestChapterGzipBytes,Math.max(...Object.values(build.chapterDownloadGzipBytes).flatMap(Object.values)));
 assert.equal(Object.keys(build.chapterAssets).length,12);
 for(const paths of Object.values(build.chapterAssets))for(const path of paths)assert.ok(build.initialAssets.includes(path)||build.deferredAssets.includes(path),path);
 for(const path of [...build.initialAssets,...build.deferredAssets].filter(path=>path.startsWith('./assets/')))assert.ok(manifest.assets.some(asset=>'./'+asset.path===path),'Missing provenance: '+path);
@@ -137,8 +139,22 @@ assert.ok(!stores.get(cacheName).has(normalize(retiredCharacterAtlas)),'Cold Sen
 assert.ok(!stores.get(cacheName).has(normalize('./assets/scenes/danube.webp')),'Cold later restore must not require opening chapter art');
 console.log('PASS cold Chapter XI restore retries missing shared renderer and caches its own complete resource group');
 
+const first=splitChapterPack(build.chapterAssets[1]);
+const uncached=first.scenery.filter(path=>!stores.get(cacheName).has(normalize(path)));
+assert.ok(uncached.length>0);
+await event('message',{data:{type:'cache-chapter',chapter:1,view:'2d'},source:client});
+assert.equal(messages.at(-1).view,'2d');assert.equal(messages.at(-1).ready,true);
+for(const path of [...first.shared,...chapterFlatAssets(1)])assert.ok(stores.get(cacheName).has(normalize(path)),path);
+for(const path of uncached)assert.ok(!stores.get(cacheName).has(normalize(path)),'2D loaded scenery: '+path);
+await event('message',{data:{type:'offline-status',chapter:1,view:'painted'},source:client});
+assert.equal(messages.at(-1).ready,false,'Painted 3D still needs the chapter scenery');
+console.log('PASS 2D caches shared dependencies and tactical art without preloading 3D scenery');
+
 await event('message',{data:{type:'cache-chapter',chapter:1},source:client});
 assert.equal(messages.at(-1).type,'chapter-offline');assert.equal(messages.at(-1).ready,true);
+for(const path of first.scenery)assert.ok(stores.get(cacheName).has(normalize(path)),path);
+await event('message',{data:{type:'offline-status',chapter:1,view:'painted'},source:client});
+assert.equal(messages.at(-1).ready,true,'Switching from tactical to 3D also completes the painted view');
 assert.ok(!stores.get(cacheName).has(normalize('./assets/portraits/hero-emperor.webp')));
 assert.ok(!messages.some(m=>m.type==='offline-ready'));
 console.log('PASS chapter 1 caches separately and never claims all chapters are offline');

@@ -7,7 +7,9 @@ const template=await readFile(new URL('../scripts/service-worker.template.js',im
 const base='https://imperium.test/game/',revision='test-edition';
 const initial=['./index.html','./src/ui/app.js','./assets/title.webp'];
 const groups={1:['./assets/first.webp'],12:['./assets/final.webp']},flatGroups={1:['./assets/first-2d.webp']};
-const files=[...initial,...groups[1],...groups[12],...flatGroups[1]];
+const scenery='./assets/models/scenery/test.glb';
+const packs={1:{shared:groups[1],scenery:[scenery]},12:{shared:groups[12],scenery:[]}};
+const files=[...initial,...groups[1],...groups[12],...flatGroups[1],scenery];
 
 function harness(){
   const handlers={},stores=new Map(),messages=[],fetches=[];
@@ -24,7 +26,7 @@ function harness(){
   };
   const client={postMessage:message=>messages.push(message)};
   const self={registration:{scope:base},location:{origin:new URL(base).origin},clients:{matchAll:async()=>[client],claim:async()=>{}},skipWaiting:()=>{skipCalls++;},addEventListener:(name,handler)=>handlers[name]=handler};
-  const code=template.replaceAll('__REVISION__',revision).replace('__ALL_FILES__',JSON.stringify(files)).replace('__INITIAL_FILES__',JSON.stringify(initial)).replace('__CHAPTER_FILES__',JSON.stringify(groups)).replace('__CHAPTER_FLAT_FILES__',JSON.stringify(flatGroups));
+  const code=template.replaceAll('__REVISION__',revision).replace('__ALL_FILES__',JSON.stringify(files)).replace('__INITIAL_FILES__',JSON.stringify(initial)).replace('__CHAPTER_FILES__',JSON.stringify(packs)).replace('__CHAPTER_FLAT_FILES__',JSON.stringify(flatGroups));
   vm.runInNewContext(code,{self,caches:{open:async name=>cache(name),keys:async()=>[...stores.keys()],delete:async name=>stores.delete(name)},fetch:fetcher,URL,Request,Response,console});
   const fire=async(name,data={})=>{let result;handlers[name]({...data,waitUntil:p=>{result=p;},respondWith:p=>{result=p;}});return result;};
   return {fire,client,messages,stores,fetches,cache,normalize,cacheName:'imperium-'+revision,setFail:path=>{fail=path?normalize(path):null;},setOffline:value=>{offline=value;},skipCalls:()=>skipCalls};
@@ -42,7 +44,8 @@ test('CACHE-02 current chapter caching reports chapter-ready without claiming th
   const h=harness();await h.fire('install');
   await h.fire('message',{data:{type:'cache-chapter',chapter:1},source:h.client});
   const status=h.messages.at(-1);assert.equal(status.type,'chapter-offline');assert.equal(status.ready,true);assert.equal(status.chapter,1);
-  assert.equal(h.stores.get(h.cacheName).size,initial.length+1);
+  assert.equal(h.stores.get(h.cacheName).size,initial.length+2);
+  assert.ok(h.stores.get(h.cacheName).has(h.normalize(scenery)));
   assert.equal(h.messages.some(m=>m.type==='offline-ready'),false);
 });
 test('CACHE-03 failed chapter fetch stays incomplete and a retry completes only that chapter',async()=>{
@@ -107,4 +110,32 @@ test('CACHE-09 a 3D player’s chapter leaves the 2D art out; the 2D view adds o
   assert.deepEqual(h.fetches.slice(before).map(f=>f.url),flatGroups[1].map(h.normalize),'Only the 2D art is fetched; the 3D pack is reused');
   await h.fire('message',{data:{type:'cache-chapter',chapter:12,flat:true},source:h.client});
   assert.equal(h.messages.at(-1).ready,true,'A chapter without 2D art is ready for the 2D view with its pack alone');
+});
+test('CACHE-10 a cold 2D chapter stays usable offline while painted 3D waits for scenery',async()=>{
+  const h=harness();await h.fire('install');
+  const request=async(view,type='cache-chapter')=>{
+    await h.fire('message',{data:{type,chapter:1,view,flat:view!=='3d'},source:h.client});
+    const status=h.messages.at(-1);assert.equal(status.view,view);return status.ready;
+  };
+  assert.equal(await request('2d'),true);
+  const store=h.stores.get(h.cacheName);
+  assert.ok(store.has(h.normalize(groups[1][0]))&&store.has(h.normalize(flatGroups[1][0])));
+  assert.ok(!store.has(h.normalize(scenery)));
+  h.setOffline(true);
+  assert.equal(await request('painted'),false);
+  assert.ok(h.messages.some(m=>m.type==='offline-error'&&m.view==='painted'&&/2D view is ready/.test(m.message)));
+  assert.equal(await request('3d','offline-status'),false);
+  assert.equal(await request('2d','offline-status'),true);
+  h.setOffline(false);
+  const before=h.fetches.length;
+  assert.equal(await request('painted'),true);
+  assert.deepEqual(h.fetches.slice(before).map(f=>f.url),[h.normalize(scenery)]);
+  h.setOffline(true);
+  for(const view of ['2d','3d','painted'])assert.equal(await request(view),true);
+});
+test('CACHE-11 a cold painted chapter fetches both kinds of art and shares concurrent 2D requests',async()=>{
+  const h=harness();await h.fire('install');
+  await Promise.all(['2d','painted'].map(view=>h.fire('message',{data:{type:'cache-chapter',chapter:1,view,flat:true},source:h.client})));
+  for(const view of ['2d','painted'])assert.ok(h.messages.some(m=>m.type==='chapter-offline'&&m.view===view&&m.ready));
+  for(const path of [...groups[1],...flatGroups[1],scenery])assert.equal(h.fetches.filter(f=>f.url===h.normalize(path)).length,1,path);
 });

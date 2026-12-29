@@ -2,7 +2,7 @@ import {mkdir,cp,readdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {resolve,relative,join,dirname,basename} from 'node:path';
 import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
-import {chapterFlatAssets,chapterOfflineAssets} from '../src/ui/art.js';
+import {chapterFlatAssets,chapterOfflineAssets,splitChapterPack} from '../src/ui/art.js';
 import {PRESENTATION_BUDGET as budget} from '../src/ui/presentation-budget.js';
 import {CONFIG} from '../src/config.js';
 import {moduleClosure,staticImportClosure,studyAssets,initialAssets} from './module-closure.mjs';
@@ -148,13 +148,14 @@ const showcaseAssets=studyAssets(assets,{shellModules}),showcaseSet=new Set(show
 const initial=initialAssets(assets,{shellModules,openingArt});
 // The chapters this edition plays: all twelve, or the demo's.
 const chapterGroups=Object.fromEntries(Array.from({length:lastChapter},(_,i)=>[i+1,chapterOfflineAssets(i+1,assets,{desktop})]));
+const chapterPacks=Object.fromEntries(Object.entries(chapterGroups).map(([chapter,paths])=>[chapter,splitChapterPack(paths)]));
 // The 2D art each chapter adds for the 2D view and painted figures.
 const chapterFlatGroups=Object.fromEntries(Array.from({length:lastChapter},(_,i)=>[i+1,chapterFlatAssets(i+1)]));
 for(const groups of [chapterGroups,chapterFlatGroups])for(const [chapter,paths]of Object.entries(groups))for(const path of paths)if(!assets.includes(path))throw new Error(`Chapter ${chapter} requires missing asset ${path}`);
 // Offline play: every module the page can load, on demand included, is in the shell or in every chapter's pack.
-for(const url of await moduleClosure(dist,'src/ui/app.js'))if(!initial.includes(url))for(const [chapter,paths]of Object.entries(chapterGroups))
-  if(!paths.includes(url))throw new Error(`Chapter ${chapter}'s offline pack lacks ${url}, which the page can load`);
-const sw=workerTemplate.replaceAll('__REVISION__',revision).replace('__ALL_FILES__',JSON.stringify(assets)).replace('__INITIAL_FILES__',JSON.stringify(initial)).replace('__CHAPTER_FILES__',JSON.stringify(chapterGroups)).replace('__CHAPTER_FLAT_FILES__',JSON.stringify(chapterFlatGroups));
+for(const url of await moduleClosure(dist,'src/ui/app.js'))if(!initial.includes(url))for(const [chapter,{shared}]of Object.entries(chapterPacks))
+  if(!shared.includes(url))throw new Error(`Chapter ${chapter}'s offline pack lacks ${url}, which the page can load`);
+const sw=workerTemplate.replaceAll('__REVISION__',revision).replace('__ALL_FILES__',JSON.stringify(assets)).replace('__INITIAL_FILES__',JSON.stringify(initial)).replace('__CHAPTER_FILES__',JSON.stringify(chapterPacks)).replace('__CHAPTER_FLAT_FILES__',JSON.stringify(chapterFlatGroups));
 // The offline packs are still worked out on the desktop (they check every chapter's assets are present), but only the
 // web build has a worker to carry them.
 if(!desktop)await writeFile(join(dist,'sw.js'),sw);
@@ -166,15 +167,16 @@ const initialBytes=sum(initialRecords,'bytes')+workerBytes,initialGzipBytes=sum(
 const chapterOneFiles=[...new Set([...initial,...chapterGroups[1]])];
 const chapterOneRecords=records.filter(r=>chapterOneFiles.includes(r.url));
 const chapterOneBytes=sum(chapterOneRecords,'bytes')+workerBytes,chapterOneGzipBytes=sum(chapterOneRecords,'gzipBytes')+workerGzipBytes;
-// Chapter I as the 2D view and painted figures download it.
-const chapterOneFlatGzipBytes=chapterOneGzipBytes+sum(records.filter(r=>chapterFlatGroups[1].includes(r.url)&&!chapterOneFiles.includes(r.url)),'gzipBytes');
 const completeBytes=bytes+workerBytes,completeGzipBytes=gzipBytes+workerGzipBytes;
-// A device's first visit to each chapter: the shell, the chapter's pack and the
-// worker, for the 3D view and with the 2D art that view and painted figures add.
+// Cold downloads include the shell and worker. Painted 3D uses both sets of art.
 const gzipOf=Object.fromEntries(records.map(r=>[r.url,r.gzipBytes]));
 const download=paths=>[...new Set(paths)].reduce((total,url)=>total+gzipOf[url],0)+workerGzipBytes;
-const chapterDownloadGzipBytes=Object.fromEntries(Object.entries(chapterGroups).map(([chapter,paths])=>[chapter,{view3D:download([...initial,...paths]),view2D:download([...initial,...paths,...chapterFlatGroups[chapter]])}]));
-const largestChapterGzipBytes=Math.max(...Object.values(chapterDownloadGzipBytes).map(sizes=>sizes.view2D));
+const chapterDownloadGzipBytes=Object.fromEntries(Object.entries(chapterPacks).map(([chapter,{shared,scenery}])=>{
+  const base=[...initial,...shared],flat=chapterFlatGroups[chapter];
+  return [chapter,{view3D:download([...base,...scenery]),view2D:download([...base,...flat]),painted3D:download([...base,...scenery,...flat])}];
+}));
+const chapterOneFlatGzipBytes=chapterDownloadGzipBytes[1].view2D;
+const largestChapterGzipBytes=Math.max(...Object.values(chapterDownloadGzipBytes).flatMap(Object.values));
 // Keep the initial shell small; authored animation and environments arrive by chapter.
 // The download limits are the web's: the desktop app installs every file at once.
 if(!desktop&&(initialGzipBytes>budget.initialGzipBytes||chapterOneGzipBytes>budget.chapterOneGzipBytes||largestChapterGzipBytes>budget.chapterGroupGzipBytes||completeGzipBytes>budget.completeGzipBytes))throw new Error('Compressed initial '+initialGzipBytes+' / chapter 1 '+chapterOneGzipBytes+' / largest chapter '+largestChapterGzipBytes+' / complete '+completeGzipBytes+' exceed the declared presentation budgets.');
