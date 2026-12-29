@@ -180,7 +180,6 @@ export function pruneSmokeClouds(world){
 export function tickChampionTelegraphs(world){
   if(world.peaceful===true||world.status!=='active')return;
   const hero=actorById(world,world.controlled);
-  if(!hero?.alive||hero.down)return;
   for(const champ of world.actors){
     if(!champ.alive||champ.down||champ.side!=='enemy'||champ.role!=='champion')continue;
     const sig=CHAMPION_SIGNATURES[champ.id];if(!sig)continue;
@@ -188,17 +187,20 @@ export function tickChampionTelegraphs(world){
       if(staggered(world,champ)){champ.telegraph=null;continue;}
       if(world.tick<champ.telegraph.contact)continue;
       const t=champ.telegraph;champ.telegraph=null;
-      const dx=hero.x-champ.x,dz=hero.z-champ.z,d=span(dx,dz),cos=d>1e-4?(dx*t.fx+dz*t.fz)/d:1;
+      // Changing party control during the wind-up cannot redirect a committed blow.
+      const target=actorById(world,t.targetId);
+      if(!target?.alive||target.down)continue;
+      const dx=target.x-champ.x,dz=target.z-champ.z,d=span(dx,dz),cos=d>1e-4?(dx*t.fx+dz*t.fz)/d:1;
       if(d<=t.radius&&cos>=t.arc){
-        world.blows.push({attackerId:champ.id,defenderId:hero.id,profile:sig.damage,telegraphed:true});
+        world.blows.push({attackerId:champ.id,defenderId:target.id,profile:sig.damage,telegraphed:true});
       }else{
         // Player dodged the telegraphed heavy strike: champion overextends and staggers briefly.
         champ.staggerStart=world.tick;champ.staggerUntil=world.tick+ticksOf(1.0);
-        emit(world,{kind:'telegraph-dodged',actorId:champ.id,byId:hero.id,name:sig.name});
+        emit(world,{kind:'telegraph-dodged',actorId:champ.id,byId:target.id,name:sig.name});
       }
       continue;
     }
-    if(world.telegraphsEnabled!==true)continue;
+    if(!hero?.alive||hero.down||world.telegraphsEnabled!==true)continue;
     if(staggered(world,champ)||champ.action||world.tick<(champ.cooldowns?.signature??0))continue;
     if(distanceBetween(champ,hero)<=sig.radius*.95&&champ.ai?.state==='engage'){
       const dx=hero.x-champ.x,dz=hero.z-champ.z,d=Math.max(.001,span(dx,dz));

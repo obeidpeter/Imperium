@@ -86,7 +86,7 @@ export function menFor(role,side,maxStrength){
   const full=SQUAD_MEN[role]??SQUAD_MEN.infantry,reference=REFERENCE_STRENGTH[side==='enemy'?'enemy':'ally'];
   return Math.max(MIN_MEN,Math.min(full,Math.round(full*Math.min(1,maxStrength/reference))));
 }
-export function spawnSquad(world,spec){
+export function spawnSquad(world,spec,{reachableRanks=false}={}){
   if(squadById(world,spec.id))return null;
   const maxStrength=spec.maxStrength??spec.strength,maxMen=spec.men??menFor(spec.role,spec.side,maxStrength),perMan=maxStrength/maxMen;
   const strength=Math.min(maxStrength,spec.strength??maxStrength),men=Math.max(1,Math.min(maxMen,Math.ceil(strength/perMan-1e-9)));
@@ -99,7 +99,9 @@ export function spawnSquad(world,spec){
     contact:null,counterRound:0,guard:null,members:[],...(spec.temperament?{temperament:spec.temperament}:{}),...(spec.lying?{lying:true}:{}),...(spec.holds?{holds:true}:{})};
   const slots=formationSlots(shapeOf(squad),men),grid=navGrid(world.map);
   for(let i=0;i<men;i++){
-    let p=clampToMap(grid,slotPoint(squad,slots[i]));if(!walkable(grid,p.x,p.z)){const c=nearestWalkable(grid,p.x,p.z);if(c>=0)p=cellCentre(grid,c);}
+    let p=clampToMap(grid,slotPoint(squad,slots[i]));
+    if(reachableRanks)p=findRoute(grid,squad,p).stopPoint;
+    else if(!walkable(grid,p.x,p.z)){const c=nearestWalkable(grid,p.x,p.z);if(c>=0)p=cellCentre(grid,c);}
     const id=`${squad.id}-${i+1}`,m=spec.member;
     const actor=makeActor({id,name:m.name,side:spec.side,role:squad.role,attributes:m.attributes,kit:m.kit,ammo:m.ammo,mounted:!!m.mounted,faction:spec.faction,
       at:[p.x,p.z],face:[squad.fx,squad.fz],drawn:true,ai:false,squadId:squad.id,slot:i,unitId:null,loot:m.loot,hidden:!!spec.lying});

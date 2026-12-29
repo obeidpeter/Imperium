@@ -234,14 +234,15 @@ test('4. Animated Living Camps: Ambient Patrols, G4 Animal Motion & Reactive Cam
 
   const state=Game.newGame('Aurelius');
   assert.equal(campfireCheckIn(state),null,'no campfire check-in before first battle');
-  state.chapter=4;state.completed=[{id:'ch3-station',title:'The Road Station',losses:0}];
+  state.chapter=4;state.completed=[1,2,3];
+  state.history=[{id:'ch3-station',chapter:3,kind:'battle',result:'won',losses:0}];
   state.company=[{id:'varro',name:'Optio Varro',recovery:1}];
   state.soldier={...(state.soldier??{}),decorations:['phalerae']};
   const fire=campfireCheckIn(state);
   assert.ok(fire&&fire.lines.length>=3);
-  assert.ok(fire.lines.some(l=>l.speaker==='Varro'&&/Road Station/.test(l.text)));
+  assert.ok(fire.lines.some(l=>l.speaker==='Varro'&&/The silent station.*Every formation held/.test(l.text)));
   assert.ok(fire.lines.some(l=>l.speaker==='Firmus'&&/Varro/.test(l.text)));
-  assert.ok(fire.lines.some(l=>l.speaker==='Aelia'&&/phalerae/.test(l.text)));
+  assert.ok(fire.lines.some(l=>l.speaker==='Aelia'&&/Phalerae/.test(l.text)));
 });
 
 test('5. Multi-Theatre Frontier Skirmish & Archive War-Room Doctrine Mutators',()=>{

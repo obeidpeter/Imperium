@@ -29,7 +29,23 @@ function camp(id){
 const started=id=>{const s=camp(id);assert.equal(G.startEncounter(s,{controls:'realtime'}).ok,true);return s;};
 
 test('the bot plays the whole campaign in real time from New Game by legal commands, to the accession: every battle won and every chapter’s capability shown',()=>{
-  const {state,encounters}=runRealtimeCampaign({throughChapter:12});
+  let warnings=0,escalations=0;
+  const {state,encounters}=runRealtimeCampaign({throughChapter:12,seed:275,difficulty:'standard',
+    play(s,options){
+      if(s.encounter.id!=='ch12-confrontation')return playRealtime(s,options);
+      return playRealtime(s,{...options,onTick(w){
+        for(const event of w.events){
+          if(event.kind==='champion-telegraph')warnings++;
+          if(event.kind!=='finale-escalation')continue;
+          escalations++;
+          const hero=w.actors.find(a=>a.id===w.heroId),reserve=w.actors.filter(a=>a.squadId==='reinforce-praetorian');
+          assert.ok(reserve.length>0);
+          for(const man of reserve)assert.equal(findRoute(navGrid(w.map),hero,man).reasonCode,undefined,man.id);
+        }
+      }});
+    }});
+  assert.ok(warnings>0,'the champion uses heavy attacks in autoplay');
+  assert.equal(escalations,1,'one reachable Praetorian reserve');
   const battles=encounters.filter(e=>e.world===undefined&&e.rounds!==undefined);
   assert.deepEqual(battles.filter(e=>e.chapter>=4).map(e=>e.id),['ch4-gate','ch4-wall','ch5-mine','ch5-wall','ch6-wells','ch6-eagle','ch7-legion','ch8-ferry','ch8-crossing',
     'ch9-wing','ch9-city','ch10-road','ch12-confrontation']);

@@ -94,9 +94,9 @@ export const SKIRMISH_MODES=Object.freeze({
 export const SKIRMISH_DOCTRINES=Object.freeze(['adaptive','flank-left','pincer','fix','feint']);
 
 const PATH_LOADOUTS=Object.freeze({
-  legionary:{kit:['tunic','hamata','helmet_iron','gladius_fine','scutum_rim','belt_pila'],reserveWeapon:'spear',ammo:{pilum:3}},
-  explorator:{kit:['tunic','jerkin','helmet_iron','spatha_fine','parma_bossed','belt_pila'],reserveWeapon:'bow',ammo:{pilum:2,arrow:12}},
-  librarius:{kit:['tunic','hamata','helmet_iron','ring_sword','scutum_light','belt_pila'],reserveWeapon:'spear',ammo:{pilum:3}}
+  legionary:{kit:['tunic','hamata','galea','gladius_fine','scutum_rim','ring_belt'],reserveWeapon:'spear',ammo:{pilum:3}},
+  explorator:{kit:['tunic','jerkin','galea','spatha_fine','parma_bossed','cingulum'],reserveWeapon:'bow',ammo:{pilum:2,arrow:12}},
+  librarius:{kit:['tunic','hamata','galea','ring_sword','scutum_light','ring_belt'],reserveWeapon:'spear',ammo:{pilum:3}}
 });
 
 function enemyMember(factionKey,role='infantry'){
@@ -124,7 +124,7 @@ export function createSkirmishWorld({
   const t=SKIRMISH_THEATRES[theatre]??SKIRMISH_THEATRES['danube-road'];
   const f=SKIRMISH_FACTIONS[faction]??SKIRMISH_FACTIONS.goths;
   const m=SKIRMISH_MODES[mode]??SKIRMISH_MODES.cohort;
-  const pKey=TRAINING_PATHS[path]?path:'legionary';
+  const pKey=Object.hasOwn(TRAINING_PATHS,path)?path:'legionary';
   const loadout=PATH_LOADOUTS[pKey];
   const terrain=t.buildTerrain(t.width,t.height);
   const wMetres=t.width*2.5,hMetres=t.height*2.5,midZ=hMetres/2;
@@ -147,7 +147,7 @@ export function createSkirmishWorld({
     actors.push({
       id:'varro',name:'Optio Varro',side:'player',role:'companion',
       attributes:{str:13,agi:11,con:14,per:10,combat:10,field:8},
-      kit:['tunic','hamata','helmet_iron','gladius','scutum'],ammo:{pilum:2},bandages:2,
+      kit:['tunic','hamata','galea','gladius','scutum'],ammo:{pilum:2},bandages:2,
       at:[7,midZ-2.5],face:[1,0],downs:true,standingPreset:'shieldmate',drawn:true,
       abilities:['strike','brace','throw_pilum','bind_wounds']
     });
@@ -207,6 +207,12 @@ export function createSkirmishWorld({
     :{mode:'clear',goal,goalTile:{x:Math.floor(t.width/2),y:Math.floor(t.height/2)},points:[],
       holdRequired:0,heldTicks:0,occupiedTicks:0,radius:6,followRange:14,deadline:16,waves:[],escorts:[],required:[],defence:100,pressure:0,objectId:null,completed:[]};
 
+  // Combat ignores unknown gear. Check authored kits before it builds actors, including later waves.
+  for(const unit of [...actors,...squads.map(s=>s.member),...waves.map(w=>w.squad.member)]){
+    for(const id of [...unit.kit,...(unit.reserveWeapon?[unit.reserveWeapon]:[])]){
+      if(!Object.hasOwn(ITEMS,id))throw new Error(`Unknown skirmish item ${id} for ${unit.name}`);
+    }
+  }
   const world=createWorld({
     map,seed:seed>>>0,actors,controlled:'hero',party,mission,difficulty,weather:resolvedWeather,timeOfDay,
     scale:3,chapter:t.chapter,...(squads.length?{squads,command:3}:{})

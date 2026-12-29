@@ -1,5 +1,5 @@
 import {ABILITIES,MOVEMENT,TIME} from '../../data/realtime-rules.js';
-import {clampToMap,clearLine,findRoute,navGrid,span,speedFactor,traversableStep,walkable} from './navigation.js';
+import {TILE,clampToMap,clearLine,findRoute,navGrid,span,speedFactor,traversableStep,walkable} from './navigation.js';
 import {arcOf,braced,derivedValues} from './combat.js';
 import {actorById,distanceBetween,hostile,staggered} from './abilities.js';
 // Walking only: his own choice (W), or the soldier under a march penalty (the engineer
@@ -54,6 +54,19 @@ export function orderRange(world,actor,order,target){
   if(order.kind==='talk'||order.kind==='loot')return MOVEMENT.talkRange;
   return 0;
 }
+// A crossing can span several blocked tiles. Work from the nearest edge of its
+// footprint, using the same reach test when approaching and when starting work.
+export function withinOrderRange(world,actor,order,target){
+  const range=orderRange(world,actor,order,target);
+  if(order.kind==='interact'&&['gate','bridge'].includes(target.kind)&&target.cells?.length){
+    return target.cells.some(([x,z])=>{
+      const dx=Math.max(0,Math.abs(actor.x-(x+.5)*TILE)-TILE/2);
+      const dz=Math.max(0,Math.abs(actor.z-(z+.5)*TILE)-TILE/2);
+      return span(dx,dz)<=range;
+    });
+  }
+  return distanceBetween(actor,target)<=range;
+}
 // Abilities used where the soldier stands walk him to their target first.
 export const approaches=order=>order?.kind==='interact'||order?.kind==='ability'&&ABILITIES[order.abilityId]?.approach;
 // A waypoint another body stands on is reached as near as he lets you come: the
@@ -76,7 +89,7 @@ export function moveActors(world){
     if(order&&(['attack','approach','advance','guard','talk','loot'].includes(order.kind)||approaches(order))){
       const gone=!target||target.alive===false&&!target.down&&!order.allowFallen;
       if(gone){actor.path=[];actor.gait=null;continue;}
-      const close=distanceBetween(actor,target)<=orderRange(world,actor,order,target);
+      const close=withinOrderRange(world,actor,order,target);
       if(close||actor.action){actor.path=[];actor.gait=null;continue;}
       if(world.tick>=actor.repathAt||!actor.path.length){
         setRoute(world,actor,order.kind==='attack'?chaseGoal(world,actor,target):{x:target.x,z:target.z},{run:walksOnly(world,actor)||actor.carrying?false:null});

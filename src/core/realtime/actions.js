@@ -2,7 +2,7 @@ import {ABILITIES,COMBAT,MISSILES,TIME} from '../../data/realtime-rules.js';
 import {clampToMap,navGrid,span} from './navigation.js';
 import {derivedValues} from './combat.js';
 import {actorById,distanceBetween,hostile,staggered,validate} from './abilities.js';
-import {facingWithin,helpless,inReach,objectById,orderRange,reachOf,turnToward} from './motion.js';
+import {facingWithin,helpless,inReach,objectById,reachOf,turnToward,withinOrderRange} from './motion.js';
 import {useSpecial} from './specialists.js';
 import {fieldProblem,useFieldObject} from './field-objects.js';
 import {containerProblem,isContainer,openContainer} from './containers.js';
@@ -57,7 +57,7 @@ function startAbility(world,actor,order){
   const ability=ABILITIES[order.abilityId],target=order.targetId?actorById(world,order.targetId):null,point=target??(Number.isFinite(order.x)?order:actor);
   const reason=validate(world,actor.id,order.abilityId,target?{actorId:target.id}:Number.isFinite(order.x)?{x:order.x,z:order.z}:{},{acting:true});
   if(reason){actor.order=actor.lock?{kind:'attack',targetId:actor.lock}:null;if(actor.side!=='enemy')emit(world,{kind:'rejected',actorId:actor.id,reason});return;}
-  if(ability.approach&&target&&target!==actor&&distanceBetween(actor,target)>orderRange(world,actor,order,target))return;
+  if(ability.approach&&target&&target!==actor&&!withinOrderRange(world,actor,order,target))return;
   if(target!==actor&&point!==actor){turnToward(actor,point.x-actor.x,point.z-actor.z);if(!facingWithin(actor,point,.7))return;}
   const effect=ability.effects[0];
   switch(effect.type){
@@ -94,7 +94,7 @@ function startInteraction(world,actor,order){
   const object=objectById(world,order.targetId);if(!object||object.done&&!object.toggle){actor.order=null;return;}
   const problem=isContainer(object)?containerProblem(world,actor,object,{force:!!order.force}):fieldProblem(world,object,{force:!!order.force});
   if(problem){emit(world,{kind:'rejected',actorId:actor.id,reason:problem});actor.order=null;return;}
-  if(distanceBetween(actor,object)>orderRange(world,actor,order,object))return;
+  if(!withinOrderRange(world,actor,order,object))return;
   turnToward(actor,object.x-actor.x,object.z-actor.z);
   // Forcing a container's lock takes its own time (containers.js); other forced work twice as long.
   const seconds=isContainer(object)&&order.force?FORCE_WORK_S:(object.work_s??3)*(order.force?2:1);

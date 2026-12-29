@@ -33,6 +33,8 @@ import {campFor,CAMP_PLACES} from '../data/camps.js';
 import {createCampWorld,placeAt as campPlaceAt,campPresentationFor} from './realtime/camp-world.js';
 import {createAftermathWorld,syncAftermath,fieldUnsearched,aftermathExitFor} from './realtime/aftermath.js';
 import {planDoctrine} from './realtime/squad-ai.js';
+import {availableFinaleRoutes,quartermasterRoutes,preparePracticeRoute} from './finale-routes.js';
+export {finaleRouteAdvisor} from './finale-routes.js';
 import {commitOperationResult} from './progression-operations.js';
 import {commitFieldReport,finaleCareerSupport} from './campaign-consequences.js';
 export {campaignDispatches,careerEvidence,finaleCareerSupport} from './campaign-consequences.js';
@@ -83,7 +85,14 @@ export function startEncounter(state,options={}){const optionProblem=campaignOpt
 // outcome when the fight ends. Turn commands do not apply to them.
 function initializeRealtime(state){
   const e=state.encounter;if(!realtimeMissionSupported(e))return;
-  const world=createEncounterWorld(state,{seed:state.rng});e.controls='realtime';e.realtime={version:1,scale:world.scale,world:JSON.parse(snapshotWorld(world))};
+  const world=createEncounterWorld(state,{seed:state.rng});
+  // Both first deployment and Retry build the playable checkpoint here.
+  if(state.archiveReplay?.doctrine){
+    world.doctrineOverride=state.archiveReplay.doctrine;
+    planDoctrine(world);
+  }
+  e.controls='realtime';
+  e.realtime={version:1,scale:world.scale,world:JSON.parse(snapshotWorld(world))};
   // The battle's weather, drawn within the chapter's set (realtime/variety.js), is the encounter's.
   if(world.weather)e.weather=world.weather;
 }
@@ -292,7 +301,22 @@ export function commitEncounter(state){const e=state.encounter;if(state.phase!==
 export function advanceChapter(state,{lastChapter=null}={}){if(state.phase!=='promotion')return result(false,'Complete every required encounter before advancement.');if(lastChapter!=null&&state.chapter>=lastChapter)return result(false,`The demo ends with Chapter ${['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][lastChapter-1]??lastChapter}. Keep a save code to continue this chronicle in the full game.`);const missing=chapterRequirements(state).filter(r=>!r.done);if(missing.length)return result(false,`Demonstrate the chapter’s capabilities before advancing: ${missing.map(r=>r.id).join(', ')}.`);const chapter=getChapter(state);if(state.history.filter(h=>h.chapter===state.chapter).length!==chapter.encounters.length)return result(false,'A required challenge remains uncommitted.');if(state.chapter===12&&(!state.milestones.includes('senator')||!state.milestones.includes('confrontation')))return result(false,'Accession requires both Senate admission and the final confrontation.');if(!state.completed.includes(state.chapter))state.completed.push(state.chapter);addMilestone(state,`chapter:${state.chapter}`);if(state.soldier){rewardCapabilities(state);issuePromotions(state,state.chapter);}
   if(state.chapter===9)addMilestone(state,'dux');if(state.chapter===10)addMilestone(state,'governorship');if(state.chapter===11)addMilestone(state,'senator');if(state.chapter===12){addMilestone(state,'augustus');state.rank='Augustus';state.phase='epilogue';campaignLog(state,'The army acclaims you Augustus. The Senate confirms. The oath returns to the hand that first held the lead seal.');return result(true,'The campaign is complete. Read the accession and epilogue.');}
   const equipment={1:'Military belt and mail',3:'Optio’s staff',4:'Centurion’s vine stick',6:'Equestrian gold ring and narrow-striped tunic',9:'General’s cloak',11:'Senatorial broad stripe'}[state.chapter];if(equipment&&!state.inventory.includes(equipment))state.inventory.push(equipment);campaignLog(state,`${chapter.promotion}: ${chapter.reward}`);state.chapter++;state.rank=RANKS[state.chapter-1];state.encounterIndex=0;state.phase='camp';state.preparation=null;state.stratagem=null;state.route=null;return result(true,`Chapter ${state.chapter}: ${getChapter(state).title}.`);}
-export function finaleForecast(state){const {army,political,public:confidence}=state.meters;const allies=finaleCompanySize(state),enemies=Math.max(3,6-Math.floor(confidence/30));const routes=[{id:'backer',label:'Accept costly backing',description:'A guaranteed relief force joins you. Defeat every rival field formation by turn 16; owe two years of revenue to the army’s creditors.'},{id:'battle',label:'Win the field',description:'Defeat every rival field formation by turn 16 through manoeuvre and command. No new accession debt.'}];if(army>=55)routes.push({id:'defection',label:'Win the legions',description:'Rally within three tiles of rival infantry to lower morale by 40. At 25 morale or less they pledge allegiance. Secure three pledges by turn 16; defeating the remaining rivals also wins.'});if(political>=50)routes.push({id:'settlement',label:'Negotiate a settlement',description:'Escort the Senate’s envoy within one tile of 7D. Bring the commander within two tiles, Rally, and sustain the meeting through two end turns by turn 16.'});if(confidence>=60&&political>=40)routes.push({id:'surrender',label:'Receive the surrender',description:'Secure both approaches at 5B and 5G: a friendly unit within one tile, with no enemy within one. Then bring the commander within one tile of the standard at 7D by turn 16.'});return {routes,allies,enemies,description:`${allies} loyal formations against ${enemies} rival formations. ${state.decisions.ch2==='leave'?'Sabinus commands the minimum relief legion in Lucan’s absence.':'Lucan brings the minimum relief legion.'} ${political>=50?'Senatorial backing lowers enemy morale and opens settlement.':'The rival retains senatorial cover.'} ${confidence>=60?'The gates stand open.':'The city watches behind its walls.'} The costly backer remains available even at zero standing. The commander must survive every route.${state.progressionVersion===1?" Real-time battle: "+finaleCareerSupport(state).description:""}`,enemyMorale:Math.max(20,80-Math.floor(political/2)),enemyDamage:Math.max(2,4-Math.floor(political/50)),enemyHealth:Math.max(8,12-Math.floor(confidence/30))};}
+export function finaleForecast(state){
+  const {political,public:confidence}=state.meters;
+  const allies=finaleCompanySize(state),enemies=Math.max(3,6-Math.floor(confidence/30));
+  const routes=availableFinaleRoutes(state.meters);
+  const description=[
+    `${allies} loyal formations against ${enemies} rival formations.`,
+    state.decisions.ch2==='leave'?'Sabinus commands the minimum relief legion in Lucan’s absence.':'Lucan brings the minimum relief legion.',
+    routes.some(r=>r.id==='settlement')?'Senatorial backing lowers enemy morale and opens settlement.':'The rival retains senatorial cover.',
+    confidence>=60?'The gates stand open.':'The city watches behind its walls.',
+    'The costly backer remains available even at zero standing. The commander must survive every route.'
+  ];
+  if(state.progressionVersion===1)description.push('Real-time battle: '+finaleCareerSupport(state).description);
+  return {routes,allies,enemies,description:description.join(' '),
+    enemyMorale:Math.max(20,80-Math.floor(political/2)),enemyDamage:Math.max(2,4-Math.floor(political/50)),
+    enemyHealth:Math.max(8,12-Math.floor(confidence/30))};
+}
 export function quartermasterForecast(state){
   const supplies=state?.supplies??0;
   const openObligations=(state?.obligations??[]).filter(o=>o.status==='open').map(o=>({...o,cost:Number(o.cost)||2,due:o.due??12,dueNow:(state?.chapter??1)>=(o.due??12)}));
@@ -303,30 +327,8 @@ export function quartermasterForecast(state){
   const dueNowCost=openObligations.filter(o=>o.dueNow).reduce((n,o)=>n+o.cost,0)+openAgreements.filter(a=>a.dueNow).reduce((n,a)=>n+a.cost,0);
   const dueNowCount=openObligations.filter(o=>o.dueNow).length+openAgreements.filter(a=>a.dueNow).length;
   const netBalance=supplies-totalCommittedCost,solvent=netBalance>=0,shortfall=Math.max(0,-netBalance);
-  const {army=0,political=0,public:confidence=0}=state?.meters??{};
-  const finaleRoutes=[
-    {id:'backer',label:'Accept costly backing',unlocked:true,requirement:'Always available (adds 6-supply debt)',progress:'Ready'},
-    {id:'battle',label:'Win the field',unlocked:true,requirement:'Always available (tactical victory)',progress:'Ready'},
-    {id:'defection',label:'Win the legions',unlocked:army>=55,requirement:'55+ Army Loyalty',progress:`Army ${army}/55`},
-    {id:'settlement',label:'Negotiate a settlement',unlocked:political>=50,requirement:'50+ Political Backing',progress:`Political ${political}/50`},
-    {id:'surrender',label:'Receive the surrender',unlocked:confidence>=60&&political>=40,requirement:'60+ Public & 40+ Political',progress:`Public ${confidence}/60 · Political ${political}/40`},
-  ];
+  const finaleRoutes=quartermasterRoutes(state?.meters);
   return {supplies,openObligations,openAgreements,obligationCost,agreementCost,totalCommittedCost,dueNowCount,dueNowCost,netBalance,solvent,shortfall,finaleRoutes,unlockedRouteCount:finaleRoutes.filter(r=>r.unlocked).length};
-}
-export function finaleRouteAdvisor(state){
-  const {army=0,political=0,public:confidence=0}=state?.meters??{};
-  const routes=[
-    {id:'defection',label:'Win the legions (Defection)',unlocked:army>=55,
-      deficits:army>=55?[]:[`+${55-army} Army Loyalty`],
-      tip:army>=55?'Ready: swear Rally oaths within reach of rival cohorts before Rome.':'Build Army Loyalty via battlefield victories, frontier decisions, and river convoys in Chapter X.'},
-    {id:'settlement',label:'Negotiate a settlement',unlocked:political>=50,
-      deficits:political>=50?[]:[`+${50-political} Political Backing`],
-      tip:political>=50?'Ready: escort the Senate envoy to the claimant and steady the parley with Rally.':'Build Political Backing via Curia votes, honoured agreements, and town granary relief in Chapter X.'},
-    {id:'surrender',label:'Receive the surrender',unlocked:confidence>=60&&political>=40,
-      deficits:[...(confidence<60?[`+${60-confidence} Public Confidence`]:[]),...(political<40?[`+${40-political} Political Backing`]:[])],
-      tip:confidence>=60&&political>=40?'Ready: secure both approaches before Aurelian’s walls, then advance to the claimant’s standard.':'Build Public Confidence by protecting columns, honouring promises, and avoiding civilian harm or threats.'}
-  ];
-  return {chapter:state?.chapter??1,meters:{army,political,public:confidence},routes,unlockedCount:routes.filter(r=>r.unlocked).length};
 }
 export function legalCommands(state){if(state.phase!=='encounter')return [];return state.encounter.units.flatMap(unit=>getActions(state,unit.id).flatMap(action=>getTargets(state,unit.id,action).map(target=>({unitId:unit.id,action,x:target.x,y:target.y,...(target.unitId?{targetId:target.unitId}:{})}))));}
 export function voteCount(state){return state.encounter?.kind==='contest'?votes(state.encounter):null;}
@@ -357,12 +359,11 @@ export function createArchiveReplay(state,encounterId,options={}){
   if(ch.id===10){sandbox.allocation??={river:2,farms:2,town:2};sandbox.judgment??=sandbox.decisions.ch10;}
   for(const v of sandbox.company??[])v.recovery=0;
   if(options.difficulty&&['story','standard','veteran'].includes(options.difficulty)){sandbox.campaignRules=2;sandbox.difficulty=options.difficulty;sandbox.companyOrders??={priority:(sandbox.company??[]).map(v=>v.id),package:'none'};}
-  if(ch.id===12&&data.type==='confrontation'&&options.route&&['backer','battle','defection','settlement','surrender'].includes(options.route)){if(options.route==='defection')sandbox.meters.army=Math.max(sandbox.meters.army,55);if(options.route==='settlement')sandbox.meters.political=Math.max(sandbox.meters.political,50);if(options.route==='surrender'){sandbox.meters.public=Math.max(sandbox.meters.public,60);sandbox.meters.political=Math.max(sandbox.meters.political,40);}}
+  if(ch.id===12&&data.type==='confrontation')preparePracticeRoute(sandbox.meters,options.route);
   const startOpts=ch.id===12&&data.type==='confrontation'?{...options,route:options.route??entry.recordedRoute??sandbox.route??'backer'}:{...options};
   const doctrine=options.doctrine&&['flank-left','pincer','fix','feint'].includes(options.doctrine)?options.doctrine:null;
   sandbox.archiveReplay={encounterId:entry.id,title:entry.title,chapter:entry.chapter,chapterTitle:entry.chapterTitle,recordedTurns:entry.recordedTurns,recordedLosses:entry.recordedLosses,recordedRoute:entry.recordedRoute,difficulty:sandbox.difficulty??'standard',weather:options.weather??null,timeOfDay:options.timeOfDay??null,route:startOpts.route??null,doctrine,controls:options.controls??null,stratagem:sandbox.stratagem??null,preparation:sandbox.preparation??null};
   const started=startEncounter(sandbox,startOpts);if(!started.ok)return started;
-  if(doctrine&&sandbox.encounter?.realtime?.world){sandbox.encounter.realtime.world.doctrineOverride=doctrine;planDoctrine(sandbox.encounter.realtime.world);}
   return {...result(true,`Archive replay opened: ${entry.title} (Chapter ${entry.chapter}). Your primary campaign save remains untouched.`),state:sandbox};
 }
 
