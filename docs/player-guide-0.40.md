@@ -147,6 +147,12 @@ The full guide remains available offline.
   valid save. **Begin a new chronicle** starts again, and offers to
   export the current one first.
 
+- Choose **Frontier skirmish** on the title screen or under **Menu →
+  More** during a campaign. Pick a theatre, opponent and training path,
+  then choose **Deploy to skirmish**. **Exit skirmish** returns you to
+  the screen you left. The skirmish has its own equipment and results.
+  You can restart it or change the setup without replacing your save.
+
 - **Try a standalone skirmish** opens one separate 3D battle with the
   full real-time controls. It never changes your chronicle or grants
   campaign progress.
@@ -1347,7 +1353,9 @@ struck stops the work. Using an object spends no Command and no Stamina.
   knows where your soldier is, seen or not. He fights blow by blow, as
   the raiders of Chapters I–III do, so your weapon, armour and shield
   count against him. Once he falls, take his fine or named kit, or the
-  key he carries. He is the same on every level.
+  key he carries. He is the same on every level. When a champion warns
+  of a heavy attack, move the threatened soldier out of the arc.
+  Switching to a companion leaves the original target in danger.
 
 - **Battlefield containers.** Most battles hide one or two: an officer's
   strongbox, a raider's cache, abandoned baggage. Open one during the
@@ -1485,6 +1493,17 @@ another order. Hold takes the usual delivery delay; it is not an instant
 stop.
 
 ## Orders
+
+**Mouse.** Select squads, then hold the right button and drag across
+open ground. Each squad receives its own Advance destination along the
+line. Each accepted order reserves one point of Command. If you run
+short, pause and choose **Review orders** to see who can move.
+
+**Controller.** Hold **RB** to open Squad orders. Use left or right on
+the D-pad to pick a squad, point the right stick at an order, then
+release **RB**. Press **B** to cancel before releasing. If Advance needs
+a destination, move the marker with the left stick and press **A**.
+For Attack, use **Y** to select an enemy and **A** to confirm.
 
 | **Order**              | **How to give it**                                  | **Effect**                                                                                                                                                                                                        |
 |------------------------|-----------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -1901,10 +1920,10 @@ downloaded and discarded it, your chronicle saves again.
 
 ## Playing offline
 
-- Each chapter's artwork and 3D files download as you reach the chapter;
-  suitable connections also fetch the next chapter ahead of time. **This
-  chapter is ready offline** does not mean later chapters are. In a camp
-  these notices sit on the strip at the top, beside **Chronicle saved**.
+- Each chapter downloads the artwork for your current view. The 2D view
+  skips the chapter's 3D scenery. Switching views can require additional
+  files. To use both views offline, open each while connected and wait
+  for **This chapter is ready offline**, or download all chapters.
 
 - To take the whole campaign offline, choose **Menu → Settings → Saves &
   offline → Download all chapters** and wait for **All chapters available
@@ -1926,8 +1945,9 @@ The desktop app for Windows is the same game, with these differences:
 - **Your chronicle is a file** on your computer, in the game's own
   folder: **%APPDATA%\Imperium\saves** on Windows. Each save writes it, and
   the copy before it is kept beside it. If the file cannot be written,
-  the game says so and keeps the save in its own store; export a save
-  code to be safe.
+  the game shows a warning and keeps the save in its own store. Choose
+  **Menu → Save & load → Retry file save** to try again. You can also
+  export a save code for a separate backup.
 
 - **Progress that did not reach the file is not lost.** The next launch
   writes it to the file, as long as the file has not changed in the
@@ -2074,7 +2094,7 @@ measurements under **Performance diagnostics**.
 
 **How to play** in the Menu opens the in-game help. **Menu → Campaign**
 holds the current mission, the campaign map and the mission journal, and
-**Menu → More** the historical notes and credits.
+**Menu → More** holds Frontier skirmish, historical notes and credits.
 
 # Accessibility
 

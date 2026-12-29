@@ -2,6 +2,15 @@
 
 ## Unreleased — 0.40: real time with pause, Phases 0–4
 
+### Campaign, saves and field controls
+
+- Campaign autoplay and the live field use the same champion attacks and Chapter XII reserves. The reserve forms up on reachable ground. Soldiers can breach a gate or repair a bridge from its edge. Changing the controlled soldier keeps the champion's original target.
+- Desktop close saves the live fight. If the desktop file write fails after a local save, the game displays the saved chronicle and offers a retry.
+- Controller and right-drag orders now reach the selected squads. The tactical strip keeps the battlefield steady when paused.
+- Frontier skirmish works before New Game and returns to the screen you left. During a campaign, find it under **Menu → More**. Starting kits use the combat catalogue.
+- Archive retries preserve the selected doctrine. Campfire conversations use the battle record, including withdrawals, decorations and the Chapter II choice.
+- The 2D offline download defers regional 3D scenery until needed.
+
 ### Tactical combat depth, regional audio, living chambers & camps, Frontier Skirmish, Gamepad support & finale upgrades
 
 Seven major gameplay, presentation, and accessibility systems layered cleanly onto 0.40 real-time with pause (`WORLD_VERSION = 7` preserved; zero save breaks):
