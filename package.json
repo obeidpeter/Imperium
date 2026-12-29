@@ -18,6 +18,7 @@
     "audit:characters": "node scripts/audit-character-assets.mjs",
     "autoplay:expanded": "node scripts/expanded-autoplay.mjs",
     "smoke": "node scripts/browser-smoke.mjs",
+    "smoke:skirmish": "node scripts/skirmish-smoke.mjs",
     "smoke:polish": "node scripts/realtime-polish-smoke.mjs",
     "smoke:cavalry": "node scripts/cavalry-controls-smoke.mjs",
     "smoke:orders": "node scripts/order-review-smoke.mjs",

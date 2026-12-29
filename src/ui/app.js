@@ -60,7 +60,7 @@ import {previewBadge,previewBadges} from '../showcase/stage-readout.js';
 import {runPerformanceCheck,createCheckBand} from './performance-check.js';
 import {helpSearchResults} from './guide-help-view.js';
 import {GUIDE_HELP} from '../data/guide-help.js';
-import {createSkirmishWorld} from '../core/realtime/skirmish.js';
+import {startSkirmish,retainField} from './skirmish-session.js';
 import {DEFAULT_SKIRMISH_CONFIG,skirmishBanner,skirmishSetupView} from './skirmish-view.js';
 import {campfireCheckIn} from '../data/campfire-scenes.js';
 import {speakLine} from './regional-audio.js';
@@ -119,7 +119,8 @@ const battleStage=createBattleStageController({onError:message=>{failed3D=true;r
 const ceremony=createCeremonyController({onError:()=>{}});
 // Story paintings drift in 2.5D over their still image; any failure keeps the still image.
 const scenePainting=createScenePainting({load:src=>loadArt(src)});
-function uses3D(){return screen!=='title'&&chapterHas3D(state)&&settings.battleView!=='2d'&&!failed3D;}
+const activeSession=()=>screen==='skirmish'?skirmish:state;
+function uses3D(){return screen!=='title'&&chapterHas3D(activeSession())&&settings.battleView!=='2d'&&!failed3D;}
 // The chapter's 2D art is drawn by the 2D view (chosen, or after a 3D failure) and by painted 3D figures.
 const flatView=()=>settings.battleView==='2d'||failed3D;
 const offlineView=()=>flatView()?'2d':settings.figureStyle==='painted'?'painted':'3d';
@@ -165,7 +166,7 @@ const desktop=inDesktopApp()?desktopBridge():null,desktopApp=desktop?{fullscreen
 const {showNew,showMap,showLedger,showSettings,showPerformanceCheck,showHelp,showHistory,showJournal,showCharacter,showRestore,showNavigation,showCredits,
   showPrivacy,showExportCode,showRecoveryRecords,showRecoveryVerified,showImportVerified,showStorageUnavailable,showRetry,showTakeover,showSharePreview}=createPanels(()=>({state,
     screen,settings,offline,currentChapterOffline,offlineProgress,showModal,meters,requirements,preservedUnreadable,downloadedUnreadable,devMenu,keymap,
-    worldCamp:screen!=='title'&&!!state&&campMode(),desktopApp,demo}));
+    worldCamp:campMode(),desktopApp,demo,activeDifficulty:activeSession()?.difficulty}));
 function announce(text){document.querySelector('#announcement').textContent=text;}
 function toast(text,{problem=false}={}){
   // The inventory says what happened in its own status line (a live region) under the pack's heading (release 13).
@@ -257,7 +258,8 @@ function render(){
   // A running performance check owns the 3D stage; the page catches up after it.
   if(renderHold.defer())return;
   // Time and pace follow this chronicle's difficulty until the player chooses their own.
-  followDifficulty(settings,state?.difficulty);
+  const session=activeSession();
+  followDifficulty(settings,session?.difficulty);
   cleanupSiteMedia();
   stopMotion();
   replay.stop();
@@ -267,9 +269,9 @@ function render(){
   if(newView){pendingScroll=true;renderedLocation=viewKey;pageOverlay='';}
   // The vote's result takes the middle of the chamber: the members' list closes for it.
   if(pageOverlay==='records'&&state?.encounter?.status!=='active')pageOverlay='';
-  document.documentElement.dataset.phase=screen==='title'?'title':state?.phase||'camp';
-  document.documentElement.dataset.kind=state?.encounter?.kind||'';
-  document.documentElement.dataset.stage=state?.phase==='epilogue'||(state?.chapter===12&&state?.phase==='promotion')?'imperial':'service';
+  document.documentElement.dataset.phase=screen==='title'?'title':session?.phase||'camp';
+  document.documentElement.dataset.kind=session?.encounter?.kind||'';
+  document.documentElement.dataset.stage=session?.phase==='epilogue'||(session?.chapter===12&&session?.phase==='promotion')?'imperial':'service';
   document.documentElement.dataset.reduced=settings.reducedMotion;
   document.documentElement.dataset.quality=graphics.mode;
   document.documentElement.dataset.contrast=settings.highContrast?'high':'standard';
@@ -305,12 +307,12 @@ function render(){
   if(field&&!target)disposeField();
   // A restore can replace the encounter while its previous field still exists.
   // Use the reconciled runtime so old health/results cannot colour the new mix.
-  soundscape.update(state,screen,field?.runtime?.world);
+  soundscape.update(session,screen,field?.runtime?.world);
   mountCeremony();mountPainting();
   void mountIdentityPreview();
   for(const id of openPanels){const panel=document.getElementById(id);if(panel)panel.open=true;}
   if(screen==='title')cleanupSiteMedia=setupSiteMedia(app);
-  prepareChapterArt();
+  if(screen!=='skirmish')prepareChapterArt();
   renderScheduler.schedule({activeId});
   askSoldier();
   offerStory();
@@ -324,7 +326,7 @@ function recruitChoice(){
 // Choosing grants the training points of the chapters it has completed; until then the rules read a Legionary.
 let soldierAsked=false;
 function askSoldier(){
-  if(soldierAsked||!state||state.soldier||screen==='title'||state.phase!=='camp'||state.archiveReplay||settings.controlsModel!=='realtime'||modal.open)return;
+  if(soldierAsked||!state||state.soldier||screen!=='game'||state.phase!=='camp'||state.archiveReplay||settings.controlsModel!=='realtime'||modal.open)return;
   soldierAsked=true;queueMicrotask(()=>{if(!modal.open&&!state.soldier)showSoldierPanel('adopt');});
 }
 // ——— The story, told in scenes over the page (story-scene.js): a chapter's opening, what a decision or a result
@@ -333,8 +335,8 @@ function askSoldier(){
 let story=null,storyOffered=null;
 const storyMode=()=>({live:controlsFor(settings,state.chapter)==='realtime'});
 function offerStory(){
-  const key=screen==='title'||settings.storyScenes===false?null:storyDue(state);if(!key||key===storyOffered)return;
-  queueMicrotask(()=>{if(modal.open||screen==='title'||key===storyOffered||storyDue(state)!==key)return;storyOffered=key;openStory();});
+  const key=screen!=='game'||settings.storyScenes===false?null:storyDue(state);if(!key||key===storyOffered)return;
+  queueMicrotask(()=>{if(modal.open||screen!=='game'||key===storyOffered||storyDue(state)!==key)return;storyOffered=key;openStory();});
 }
 function openStory({replay=false}={}){
   story={...currentStory(state,storyMode()),state,replay,index:0};
@@ -347,8 +349,32 @@ function openCampfire(){
   if(settings.audio)(field?.runtime?.stage?.sound??battleStage.stage?.sound)?.cue?.('story-chord',{intensity:.7});
   showModal(story.heading.title,storyScene(story),{pause:true,scene:true});mountCeremony();mountPainting();
 }
+function deploySkirmish(seed){
+  // Menu has paused the campaign. Keep its exact world (including queued orders)
+  // and make it available to the normal close/save path while we are away.
+  const saved=syncFieldIntoChronicle();
+  if(!saved.ok){toast(saved.message,{problem:true});return;}
+  skirmish=startSkirmish(skirmishConfig,{screen,field,previous:skirmish,seed});
+  modal.close();screen='skirmish';render();
+}
+function skirmishCallbacks(session){
+  return {
+    onMenu:menuOrClose,
+    onPanel(name){
+      if(name==='options')showSettings();
+      else if(name==='help')showHelp('battles');
+      else toast('Campaign panels are unavailable in a skirmish.');
+    },
+    onHud:world=>soundscape.update(session,screen,world),
+    onEnd(world){
+      if(session!==skirmish)return;
+      session.encounter.status=world.status;
+      render();
+    }
+  };
+}
 function skirmishView(){
-  return `${header({immersive:true})}<main id="main" class="encounter-frame realtime-frame world-first" data-outcome="${esc(skirmish.world.status)}" data-key="rt-main:${esc(skirmish.id)}">`+
+  return `<main id="main" class="encounter-frame realtime-frame world-first" data-outcome="${esc(skirmish.world.status)}" data-key="rt-main:${esc(skirmish.id)}">`+
     `${skirmishBanner({config:skirmishConfig,world:skirmish.world})}<div id="rt-host" class="rt-host" data-key="rt-host:${esc(skirmish.id)}"></div></main>`;
 }
 // The next passage or the one before, in place; Continue on the last one ends the scene.
@@ -407,11 +433,11 @@ function togglePageOverlay(name){
 // Esc from the scene closes a page overlay before it opens the Menu.
 const menuOrClose=()=>{if(pageOverlay){togglePageOverlay(pageOverlay);return;}showNavigation();};
 // What the field plays: a fight's saved world, or (a chamber) the Contest itself, which a retry or a load replaces.
-const fieldSource=()=>chamberMode()?state.encounter:state?.encounter?.realtime?.resume??state?.encounter?.realtime?.world??null;
+const fieldSource=()=>screen==='skirmish'?skirmish.world:chamberMode()?state.encounter:state?.encounter?.realtime?.resume??state?.encounter?.realtime?.world??null;
 // A camp walks in real time when its chapter does (and the 3D view is on: 2D parity comes with its own view).
-function campMode(){return !!state&&screen!=='title'&&state.phase==='camp'&&!state.archiveReplay&&controlsFor(settings,state.chapter)==='realtime'&&!!campFor(state.chapter);}
+function campMode(){return !!state&&screen==='game'&&state.phase==='camp'&&!state.archiveReplay&&controlsFor(settings,state.chapter)==='realtime'&&!!campFor(state.chapter);}
 // A Contest is walked as a chamber once its chapter's chamber exists (chamberFor), in practice too.
-function chamberMode(){return !!state&&screen!=='title'&&state.phase==='encounter'&&state.encounter?.kind==='contest'&&chamberFor(settings,state.chapter);}
+function chamberMode(){return !!state&&screen==='game'&&state.phase==='encounter'&&state.encounter?.kind==='contest'&&chamberFor(settings,state.chapter);}
 // What the page's field shows now: a real-time fight, a walkable camp, a chamber, or nothing.
 function fieldTarget(){
   if(screen==='skirmish'&&skirmish)return {kind:'field',key:`skirmish:${skirmish.id}`,skirmish:true};
@@ -432,7 +458,7 @@ function mountField(target){
   const host=document.querySelector('#rt-host');if(!host)return;
   if(field&&(field.kind!==target.kind||!field.element.isConnected||(target.kind==='field'&&field.key!==target.key)))disposeField();
   if(field){
-    if(field.runtime&&target.kind==='field'&&field.source!==fieldSource()){
+    if(field.runtime&&target.kind==='field'&&!target.skirmish&&field.source!==fieldSource()){
       // A retry or a load brings another fight here: the same field plays it.
       walking=null;field.source=fieldSource();field.runtime.load(Game.realtimeWorld(state),state.encounter);
     }else if(field.runtime&&target.kind==='chamber'){
@@ -446,27 +472,27 @@ function mountField(target){
     }else if(field.runtime&&target.kind==='camp')refreshCampMarks();
     mountFieldStage();return;
   }
-  const markupState=target.skirmish?{chapter:skirmish.encounter.chapter,encounter:skirmish.encounter}:state;
+  const markupState=activeSession();
   host.insertAdjacentHTML('beforeend',fieldMarkup({state:markupState,keymap,kind:target.kind}));
   const element=host.querySelector('.rt-field'),ticket={};watchWorldArea(element);
   // A field built again for another view (rebuildField) takes over the world its predecessor held.
   const kept=keptField?.kind===target.kind&&keptField.key===target.key?keptField:null;keptField=null;
-  field={ticket,kind:target.kind,key:target.key,chapter:target.skirmish?skirmish.encounter.chapter:state.chapter,encounterId:target.skirmish?skirmish.encounter.id:state.encounter?.id??null,source:target.skirmish?skirmish.world:fieldSource(),element,runtime:null};
+  field={ticket,kind:target.kind,key:target.key,chapter:markupState.chapter,encounterId:markupState.encounter?.id??null,source:fieldSource(),element,runtime:null};
   Promise.all([import('../showcase/realtime-field.js'),import('../core/realtime/chamber-world.js')]).then(([{createRealtimeField,fieldDom},{createChamberWorld}])=>{
     if(field?.ticket!==ticket||!element.isConnected)return;
     // A hearing's chamber has its presiding magistrate at the tribunal.
     const camp=target.kind==='camp',chamber=target.kind==='chamber';field.makeWorld=s=>createChamberWorld(s,{magistrate:Chamber.isHearing(s)});
     const world=kept?.world??(target.skirmish?skirmish.world:camp?Game.createCampWorld(state):chamber?field.makeWorld(state):walkingNow()?Game.createAftermathWorld(state):Game.realtimeWorld(state));
     const base=target.skirmish?skirmish.encounter:camp?campBase(world):chamber?state.encounter:fightBase();
-    const cbs=target.skirmish?{onMenu:menuOrClose,onPanel:name=>openPanel(name),onEnd:w=>{skirmish.world=w;render();}}:camp?campCallbacks():chamber?chamberCallbacks():fieldCallbacks();
-    field.runtime=createRealtimeField({dom:fieldDom(element),world,base,options:settings,keymap,appearance:()=>state?.soldier?.appearance,
+    const cbs=target.skirmish?skirmishCallbacks(markupState):camp?campCallbacks():chamber?chamberCallbacks():fieldCallbacks();
+    field.runtime=createRealtimeField({dom:fieldDom(element),world,base,options:settings,keymap,appearance:()=>activeSession()?.soldier?.appearance,
       holdDelay:()=>settings.holdDelay??450,callbacks:cbs,kind:target.kind});
     syncSessionControls();handOverNote(field.runtime);
     if(kept?.paused)field.runtime.keepPaused();
     // A panel may open while the runtime module is still loading. Inherit its
     // pause before attaching a renderer, and leave keyboard focus in the panel.
     if(modal.open&&modal.dataset.stagePause!=='false')field.runtime.pauseFor('panel');
-    mountFieldStage();if(camp)refreshCampMarks();if(!modal.open&&(camp||state.encounter?.status==='active'||walkingNow()))element.querySelector('canvas')?.focus({preventScroll:true});
+    mountFieldStage();if(camp)refreshCampMarks();if(!modal.open&&(camp||markupState.encounter?.status==='active'||walkingNow()))element.querySelector('canvas')?.focus({preventScroll:true});
     // A chamber built again for another view (the 3D view failing) keeps the conversation that was open: Escape still
     // closes it, rather than opening the Menu, and the failure's notice is the last thing said.
     if(kept?.talking)field.runtime.chamber?.talk(kept.talking,{quiet:true});
@@ -514,7 +540,7 @@ function practiceOptions(source,id,options={}){
 }
 // ——— Camp: conversations, places and the people with something new to say. ———
 function refreshTrackedErrand(){
-  const guide=state?errandTracker.read(state):null,grid=screen!=='title'&&state?.phase==='camp'&&!state.archiveReplay?app.querySelector('.rt-camp-grid,.camp-grid'):null;
+  const guide=state?errandTracker.read(state):null,grid=screen==='game'&&state?.phase==='camp'&&!state.archiveReplay?app.querySelector('.rt-camp-grid,.camp-grid'):null;
   let host=app.querySelector('#tracked-errand');
   if(!guide||!grid){host?.remove();return;}
   if(!host){host=document.createElement('section');host.id='tracked-errand';host.className='tracked-errand';host.dataset.live='true';host.setAttribute('aria-label','Tracked optional errand');grid.before(host);}
@@ -695,7 +721,7 @@ function mountFieldStage(){
     return;
   }
   if(field.flat){field.flat.dispose();field.flat=null;}
-  const own=battleStage.mount(canvas,{encounter:runtime.stageView(),chapter:field.chapter??state?.chapter??1,rank:state?.rank??'Tribune',commendations:{},live:true,input:false,
+  const own=battleStage.mount(canvas,{encounter:runtime.stageView(),chapter:field.chapter??state?.chapter??1,rank:activeSession()?.rank??'Tribune',commendations:{},live:true,input:false,
     quality:graphics.mode,figureStyle:settings.figureStyle,actionCamera:settings.actionCamera!==false,battleRemains:settings.battleRemains!==false,
     adaptiveResolution:settings.adaptiveResolution,motionSpeed:1,holdDelay:settings.holdDelay,reducedMotion:settings.reducedMotion,audio:settings.audio,
     audioVolume:settings.audioVolume,paused:modal.open&&modal.dataset.stagePause!=='false',
@@ -724,7 +750,7 @@ function watchWorldArea(element){
 // player chose stand where they were. Only the page's own state (lists, camera, selection) starts afresh.
 function rebuildField(){
   const old=field;if(!old?.runtime)return;
-  keptField={kind:old.kind,key:old.key,world:old.runtime.world,paused:old.runtime.pausedByPlayer,talking:old.runtime.chamber?.talking??null};
+  keptField=retainField(old);
   disposeField();const target=fieldTarget();if(target)mountField(target);else keptField=null;
 }
 // For the automated checks (browser smoke): a read-only view of the fight and the same commands a player gives.
@@ -1297,7 +1323,7 @@ const keysOpen=()=>{const list=modal.querySelector('details.key-map');if(list)li
 // The shared map changes in place: the field's keys, bars and hints follow at once.
 function useKeymap(next){
   for(const action of Object.keys(keymap))keymap[action]=[...next[action]];settings.realtimeKeys=keymapChanges(keymap);saveSettings();
-  if(field)relabelField(field.element,{state,keymap,kind:field.kind});field?.runtime?.relabel?.();
+  if(field)relabelField(field.element,{state:activeSession(),keymap,kind:field.kind});field?.runtime?.relabel?.();
 }
 document.addEventListener('keydown',event=>{
   if(!rebinding)return;
@@ -1559,16 +1585,14 @@ case 'launch-skirmish':{
     weather:modal.querySelector('#skirmish-weather')?.value??skirmishConfig.weather,
     timeOfDay:modal.querySelector('#skirmish-time')?.value??skirmishConfig.timeOfDay
   };
-  const built=createSkirmishWorld(skirmishConfig);
-  skirmish={id:`${built.encounter.id}:${Date.now()}`,...built};
-  modal.close();screen='skirmish';render();toast(`Deployed to ${built.world.title}. Primary save untouched.`);break;
+  deploySkirmish();break;
 }
-case 'skirmish-retry':{
-  const built=createSkirmishWorld({...skirmishConfig,seed:((Date.now()&0xfffffff)^275251)>>>0});
-  skirmish={id:`${built.encounter.id}:${Date.now()}`,...built};
+case 'skirmish-retry':deploySkirmish(((Date.now()&0xfffffff)^275251)>>>0);break;
+case 'exit-skirmish':{
+  modal.close();disposeField();
+  screen=skirmish.origin.screen;keptField=skirmish.origin.field;skirmish=null;
   render();break;
 }
-case 'exit-skirmish':disposeField();skirmish=null;screen=state?'game':'title';render();break;
 case 'choose':await change(()=>Game.choose(state,id));break;
 case 'oath':await change(()=>Game.swearOath(state));break;
 case 'prepare':await change(()=>Game.prepare(state,id));break;
@@ -1878,7 +1902,7 @@ document.addEventListener('change',async event=>{
 });
 // Panel keys away from the field (camp, promotion, the record): I, C, J, Q, L, M, R, A, O and ?.
 document.addEventListener('keydown',event=>{
-  if(event.defaultPrevented||event.repeat||modal.open||screen==='title'||!state||Game.isRealtime(state)||sessionGate.busy)return;
+  if(event.defaultPrevented||event.repeat||modal.open||screen!=='game'||!state||Game.isRealtime(state)||sessionGate.busy)return;
   if(event.target?.closest?.('input,select,textarea,[contenteditable="true"],canvas'))return;
   const action=actionFor(event,keymap);if(!action)return;
   if(action==='quick_save'){event.preventDefault();quickSave();return;}
@@ -1887,7 +1911,7 @@ document.addEventListener('keydown',event=>{
   event.preventDefault();openPanel(name);
 });
 document.addEventListener('keydown',event=>{
-  if(event.defaultPrevented||event.repeat||event.altKey||event.ctrlKey||event.metaKey||modal.open||screen==='title'||state?.phase!=='encounter'||sessionGate.busy)return;
+  if(event.defaultPrevented||event.repeat||event.altKey||event.ctrlKey||event.metaKey||modal.open||screen!=='game'||state?.phase!=='encounter'||sessionGate.busy)return;
   // A real-time field or a chamber takes its keys on its own scene (realtime-field.js).
   if(Game.isRealtime(state)||chamberMode())return;
   if(event.target?.closest?.('input,select,textarea,[contenteditable="true"]'))return;

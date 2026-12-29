@@ -78,6 +78,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
   const camp=kind==='camp',chamber=kind==='chamber',chapter=chapterOf(state),key=action=>esc(actionLabel(action,keymap));
   const e=camp?{id:`camp-${state.chapter}`,title:campFor(state.chapter)?.title??'The camp',objective:campFor(state.chapter)?.purpose??'Prepare, speak to people, and depart through the gate.'}:state.encounter;
   const {label,keys}=fieldHints({state,keymap,kind});
+  const panels=e.type==='skirmish'?[['options','Settings','panel_options'],['help','Help','help']]:FIELD_PANELS;
   const missionStrip=`<section class="rt-status-strip" aria-label="${camp?'Camp briefing':'Current mission'}">
       ${camp?'':`<div class="rt-mission-summary"><p class="rt-objective" data-role="missionHeadline">${esc(chamber?e.issue??e.objective??'':e.objective??'')}</p>
         <span class="rt-progress" data-role="progressBadge"></span><span class="rt-deadline" data-role="deadlineBadge"></span><span class="rt-order-feedback" data-role="orderBadge"></span></div>`}
@@ -108,7 +109,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
       <button data-role="advanceButton" class="primary rt-advance" type="button">Sound the advance</button>
     </div>
     ${chamber?'<div class="rt-rivals" data-role="rivalsBand" role="status" aria-live="polite" hidden></div>':''}
-    ${!camp&&!chamber?'<div class="rt-command-pause" data-role="commandPauseBanner" role="status" aria-live="polite" hidden></div>':''}
+    ${!camp&&!chamber?'<div class="rt-command-pause" data-role="commandPauseBanner" role="status" aria-live="polite" tabindex="0" hidden></div>':''}
     <div class="rt-workspace">
       <aside class="rt-notice" data-role="notice" role="status" hidden><div><strong data-role="noticeTitle"></strong><p data-role="noticeBody"></p></div><button type="button" data-role="dismissNotice" aria-label="Dismiss battlefield update">×</button></aside>
       <div class="rt-scene" data-action-region="clear">
@@ -185,7 +186,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
       </div>
       <nav class="rt-panels" data-role="panels" aria-label="Panels">
         <button type="button" class="rt-panels-toggle" data-role="panelsToggle" aria-expanded="false" aria-controls="rt-panel-list">Panels</button>
-        <div class="rt-panel-list" id="rt-panel-list" data-role="panelList">${FIELD_PANELS.map(([name,label,action])=>
+        <div class="rt-panel-list" id="rt-panel-list" data-role="panelList">${panels.map(([name,label,action])=>
           `<button type="button" data-panel="${name}" data-shortcut="${action}" data-title="${label}" aria-keyshortcuts="${key(action)}" title="${label} (${key(action)})"><span>${label}</span><kbd>${key(action)}</kbd></button>`).join('')}</div>
       </nav>
     </footer>

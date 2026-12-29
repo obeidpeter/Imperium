@@ -13,7 +13,7 @@ export async function menuCommand(page,command){
   if(await page.locator('#modal[open]').count())target=page.locator(`#modal[open] [data-cmd="${command}"]:visible`).first();
   if(!await target.count()){
     // In a real-time camp How to play sits under More (release 12: Camp takes its place).
-    const group={character:'campaign',map:'campaign',journal:'campaign',ledger:'campaign',history:'about',credits:'about',privacy:'about',home:'about',help:'about'}[command];
+    const group={'skirmish-setup':'about',character:'campaign',map:'campaign',journal:'campaign',ledger:'campaign',history:'about',credits:'about',privacy:'about',home:'about',help:'about'}[command];
     if(group)await page.locator(`#modal [data-cmd="menu-section"][data-id="${group}"]`).click();
   }
   await target.click();

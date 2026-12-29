@@ -141,7 +141,7 @@ export function createPanels(context){
     const ctx=context();
     const options=(rows,current)=>rows.map(([value,label])=>`<option value="${value}" ${current===value?'selected':''}>${label}</option>`).join('');
     ctx.showModal('Settings',settingsView(ctx,{page:settingsPage,
-      pace:ctx.settings.controlsModel==='realtime'?pacePreferences(ctx.settings,ctx.state?.difficulty):'',
+      pace:ctx.screen==='skirmish'||ctx.settings.controlsModel==='realtime'?pacePreferences(ctx.settings,ctx.activeDifficulty??ctx.state?.difficulty):'',
       development:ctx.devMenu?developmentSettings(ctx.settings,options):''}),{menu:true});
   }
   // Time and pace (guide "Settings reference"): the real-time encounters' game speed, auto-pause
@@ -350,15 +350,23 @@ export function createPanels(context){
   function showNavigation(page='main'){
     const {state,screen,showModal,worldCamp,desktopApp}=context();
     const item=(cmd,label,hint='',id='')=>`<button class="menu-link" data-cmd="${cmd}"${id?` data-id="${id}"`:''}><strong>${label}</strong>${hint?`<span>${hint}</span>`:''}</button>`;
+    const frontier=item('skirmish-setup','Frontier skirmish','Sandbox theatres, formations & champion duels');
+    if(screen==='skirmish'){
+      const links=[item('close-modal','Resume skirmish'),item('skirmish-retry','Restart skirmish'),
+        item('skirmish-setup','Configure skirmish'),item('settings','Settings'),item('help','How to play'),
+        item('exit-skirmish','Exit skirmish'),desktopApp?item('quit','Quit to desktop'):''];
+      showModal('Menu',`<nav class="menu-links menu-simple" aria-label="Skirmish">${links.join('')}</nav>`,{menu:true,back:null});
+      return;
+    }
     const soldier=state?.soldier;
     const groups={
       main:[state?item('continue',screen==='game'?'Resume game':'Continue game'):item('new','New game'),
         state?item('menu-section',soldier?'Soldier & company':'Your character','Equipment, training and companions','soldier'):'',
         state?item('menu-section','Campaign','Mission, progress and commitments','campaign'):'',
         // In a real-time camp (release 12) the camp list takes How to play's place: the bar's Help and More keep it.
-        item('skirmish-setup','Frontier skirmish','Sandbox theatres, formations & champion duels'),
+        state?'':frontier,
         state?item('saves','Save & load'):'',item('settings','Settings'),worldCamp?item('page-overlay','Camp','People, places, preparations and departure','services'):item('help','How to play'),
-        item('menu-section','More','Title screen, history and credits','about'),
+        item('menu-section','More',state?'Skirmish, title screen, history and credits':'Title screen, history and credits','about'),
         // The desktop app (platform.js): the chronicle is saved before it closes.
         ...(desktopApp?[item('quit','Quit to desktop',state?'Your chronicle is saved first':'')]:[])],
       soldier:soldier?[item('soldier-panel','Equipment','Wear, compare and manage items','kit'),item('soldier-panel','Training','Attributes and techniques','character'),
@@ -367,7 +375,7 @@ export function createPanels(context){
         item('ledger','Obligations & alliances','Promises, costs and due dates'),item('character','Career record','Rank and standing'),
         ...(state?.encounter?.status==='active'?[item('retry','Restart this encounter','Restore its starting checkpoint')]:[]),
         ...(soldier?[item('soldier-panel','Story so far','','chronicle')]:[])],
-      about:[...(worldCamp?[item('help','How to play')]:[]),item('home','Title screen'),item('history','Historical notes'),item('credits','Credits'),item('privacy','Privacy & local data')]
+      about:[state?frontier:'',...(worldCamp?[item('help','How to play')]:[]),item('home','Title screen'),item('history','Historical notes'),item('credits','Credits'),item('privacy','Privacy & local data')]
     };
     const current=Object.hasOwn(groups,page)?page:'main';
     const titles={main:'Menu',soldier:soldier?'Soldier & company':'Your character',campaign:'Campaign',about:'More'};

@@ -14,13 +14,14 @@ assert.ok(start>0&&end>start,'The actual render lifecycle block is available');
 const reconciliation=source.slice(start,end);
 const state=()=>({chapter:5,phase:'encounter',encounter:{id:'restored-battle',kind:'battle',status:'active',turn:1,turnLimit:10,units:[{id:'hero',side:'player',hp:10,maxHp:10,x:0,y:0}]}});
 const world=(hp,status='active')=>({kind:'field',tick:0,status,actors:[{id:'hero',side:'player',hp,maxHp:10,x:0,z:0}],mission:{deadline:10,defence:100}});
-function reconcile({oldWorld,newWorld=null}){
+function reconcile({oldWorld,newWorld=null,skirmish=null}){
   const updates=[],calls=[];
-  const context={state:state(),screen:'game',field:{runtime:{world:oldWorld}},syncSessionControls(){},
+  const campaign=state();
+  const context={state:campaign,session:skirmish??campaign,screen:skirmish?'skirmish':'game',field:{runtime:{world:oldWorld}},syncSessionControls(){},
     fieldTarget:()=>newWorld?{kind:'field',key:'replacement'}:null,uses3D:()=>false,battleStage:{release:()=>calls.push('release-stage')},
     mountField(){calls.push('mount');context.field={runtime:{world:newWorld}};},
     disposeField(){calls.push('dispose');context.field=null;},
-    soundscape:{update(state,screen,live){calls.push('audio');updates.push({world:live,direction:audioDirection(state,screen,live)});}}};
+    soundscape:{update(state,screen,live){calls.push('audio');updates.push({session:state,world:live,direction:audioDirection(state,screen,live)});}}};
   runInNewContext(reconciliation,context);
   return {updates,calls};
 }
@@ -40,4 +41,12 @@ test('a replaced or continuing real-time field supplies current live pressure af
     assert.equal(updates[0].world,current);assert.equal(updates[0].direction.mood,'urgent');
     assert.ok(calls.indexOf('mount')<calls.indexOf('audio'));
   }
+});
+
+test('a skirmish uses its own encounter for audio even when a campaign is loaded',()=>{
+  const skirmish={...state(),chapter:3},duel=world(2);
+  const {updates}=reconcile({oldWorld:world(10,'won'),newWorld:duel,skirmish});
+  assert.equal(updates[0].session,skirmish);
+  assert.equal(updates[0].world,duel);
+  assert.equal(updates[0].direction.mood,'urgent');
 });
