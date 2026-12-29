@@ -6,7 +6,7 @@ const HISTORY_LIMIT=3;
 const conflict=()=>Object.assign(new Error('A newer save exists in another tab. Reload or explicitly take over before continuing.'),{code:'SAVE_CONFLICT'});
 const unavailable=()=>Object.assign(new Error('Safe browser storage is unavailable. Continue in memory and export a save code to keep this chronicle.'),{code:'SAVE_UNAVAILABLE'});
 const preservationUnavailable=()=>Object.assign(new Error('The unreadable save could not be preserved, so it has not been replaced. Download it in Settings → Saves, then discard it there or free storage, and try again.'),{code:'SAVE_UNAVAILABLE',unreadable:true});
-const fileUnavailable=()=>Object.assign(new Error('The save file could not be written. Progress is kept in the app; export a save code to keep a copy.'),{code:'SAVE_FILE_UNAVAILABLE'});
+const fileUnavailable=()=>Object.assign(new Error('The save file could not be written. Progress is saved in the app. The next save will try again. You can also export a save code.'),{code:'SAVE_FILE_UNAVAILABLE'});
 const fileUnreadable=()=>Object.assign(new Error('The save file cannot be read right now. It has not been replaced. Your local progress is kept; try saving again or export a save code.'),{code:'SAVE_FILE_UNAVAILABLE'});
 const fileChanged=()=>Object.assign(new Error('The save file changed outside the game. Your local progress is kept. Reopen the game to load the file and review both copies in recovery records.'),{code:'SAVE_FILE_UNAVAILABLE'});
 // A startup read failed with no file base on record: nothing shows whether the file changed, only that it was not checked.
@@ -236,10 +236,18 @@ export function createSaveStore(options={}){
         // History and current payload are mirrored in one atomic localStorage value.
         try{ls?.setItem(key,JSON.stringify(next));}catch{}
       }
-      adopt({...next,state:deserialize(next.payload)});broadcast(next);
+      const committedState=deserialize(next.payload);
+      adopt({...next,state:committedState});broadcast(next);
       if(!persistAsked){persistAsked=true;try{nav?.storage?.persist?.().catch(()=>{});}catch{}}
       // The store has the save; the file must have it too, or Steam Cloud and a reinstall would not.
-      if(!await writeMirror(next,disk))throw fileUnavailable();
+      try{
+        if(!await writeMirror(next,disk))throw fileUnavailable();
+      }catch(error){
+        // Recovery and takeover also save inside their load step. Give a replacement
+        // the exact committed snapshot even if its desktop file still needs a retry.
+        if(error.code==='SAVE_FILE_UNAVAILABLE')error.committedState=committedState;
+        throw error;
+      }
       return next.savedAt;
     };
     if(!useLocks)return write(false);

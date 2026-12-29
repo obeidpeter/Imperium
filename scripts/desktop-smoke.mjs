@@ -7,6 +7,7 @@
 //  3. The Menu's Quit closes the app after the save.
 //  4. Relaunched with only the save file (the profile's own storage deleted, as after a reinstall or on a second PC
 //     through Steam Cloud), it offers to continue the same chronicle.
+//  5. Closing the native window during a running drill keeps the latest battle tick through relaunch.
 // No request may leave app://imperium (data: and blob: URLs are the page's own).
 // PLAYWRIGHT_MODULE as for the other checks; SMOKE_CPU_THROTTLE slows the page as theirs do.
 import assert from 'node:assert/strict';
@@ -236,6 +237,34 @@ try{
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!document.querySelector('#modal[open]'));
     report.checks.push(`F11 and Alt+Enter toggle native fullscreen; the packaged window survives minimize and restore ${process.platform==='linux'?'in windowed mode':'from fullscreen'}, and Settings remains interactive`);
+    // Closing the native window bypasses the Menu's pause. The quit handshake
+    // must capture the live simulation even when the chronicle looks unchanged.
+    await page.evaluate(async()=>{
+      const G=await import('./src/core/game.js'),{saveLocal}=await import('./src/ui/storage.js');
+      const state=G.newGame('Close during drill',275,{featureEdition:35,progression:true,missions:true});
+      G.choose(state,G.getChapter(state).decision.options[0].id);
+      if(!G.startEncounter(state,{controls:'realtime'}).ok)throw Error('Could not start the drill');
+      localStorage.setItem('sacramentum.settings',JSON.stringify({battleView:'2d',storyScenes:false}));
+      await saveLocal(state,{replace:true});
+    });
+    await page.reload();
+    await page.locator('[data-cmd="continue"]').first().click();
+    await page.waitForFunction(()=>window.__realtime?.paused()&&window.__realtime.world()?.tick===0);
+    await page.locator('[data-role="pauseButton"]').click();
+    await page.waitForFunction(()=>window.__realtime.world().tick>=10);
+    const tick=await page.evaluate(()=>window.__realtime.world().tick),done=closed(app);
+    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close());
+    await Promise.race([done,new Promise((_,reject)=>setTimeout(()=>reject(Error('Native close did not finish')),30000))]);
+    const stored=JSON.parse(JSON.parse(readFileSync(join(userData,'saves','campaign.json'),'utf8')).payload);
+    assert.ok(stored.encounter.realtime.resume?.tick>=tick,'Closing captures at least the last observed tick');
+    report.drillTick=stored.encounter.realtime.resume.tick;
+  }
+  {
+    const {app,page}=await launch('relaunch during drill');
+    await page.locator('[data-cmd="continue"]').first().click();
+    await page.waitForFunction(()=>!!window.__realtime?.world());
+    assert.ok(await page.evaluate(()=>window.__realtime.world().tick)>=report.drillTick,'The drill resumes where the window closed');
+    report.checks.push('closing a running battle through the native window preserves its resume point through relaunch');
     await app.close();
   }
   assert.deepEqual(report.requests,[],'No request leaves app://imperium');

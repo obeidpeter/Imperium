@@ -14,6 +14,7 @@ import {casePreview} from './command-edition-views.js';
 import {CONTROL_DEFAULTS,controlAction,remapControl,holdDelay,controlKeys} from './control-preferences.js';
 import {createTurnReplay,turnReplaySteps} from './turn-replay.js';
 import {createSessionGate,commitReplacement} from './session-gate.js';
+import {setPaused} from '../core/realtime/clock.js';
 import {createSessionControls} from './session-controls.js';
 import {watchEditionUpdates} from './offline-updates.js';
 import {FIGURE_STYLES,createGraphicsQuality,phoneLike} from './graphics-quality.js';
@@ -749,12 +750,20 @@ function slotSummary(){
   return `Chapter ${roman(state.chapter)} · ${e&&state.phase==='encounter'?e.title:state.phase==='camp'?'In camp':ch.title}`;
 }
 // Bring the fight in progress into the chronicle first, so the save holds it exactly.
-function syncFieldIntoChronicle(){const w=field?.runtime?.world;if(w&&field.kind==='field'&&Game.isRealtime(state)&&state.encounter.status==='active')Game.saveRealtime(state,w);}
+function syncFieldIntoChronicle({pause=false}={}){
+  const runtime=field?.runtime;
+  if(screen!=='game'||field?.kind!=='field'||!runtime?.world||!Game.isRealtime(state)||state.encounter.status!=='active'||state.archiveReplay)return {ok:true};
+  // Native close can arrive mid-round without opening a menu or hiding the page.
+  if(pause)setPaused(runtime.clock,true);
+  const saved=Game.saveRealtime(state,runtime.world);
+  if(saved.ok)field.source=fieldSource();
+  return saved;
+}
 function quickSave(){saveToSlot('quick','Quick save');}
 function saveToSlot(id,name){
   const problem=Game.manualSaveProblem(state)??(modal.open&&modal.dataset.conversation?'Saving waits until the conversation ends.':null);
   if(problem){toast(problem);return false;}
-  syncFieldIntoChronicle();
+  const snapshot=syncFieldIntoChronicle();if(!snapshot.ok){toast(snapshot.message,{problem:true});return false;}
   try{writeSlot(id,state,{name,summary:slotSummary(),thumbnail:savePicture()});}catch(error){toast(error.message);return false;}
   toast(id==='quick'?'Quick saved. Menu → Saves loads it.':`Saved: ${name}.`);if(modal.open&&modal.dataset.panel==='saves')showSaves();return true;
 }
@@ -769,11 +778,20 @@ function confirmSlot(kind,id){
     `<p>${kind==='load'?'Your current session will be replaced. Save it first if you want to keep it.':'The previous save in this slot will be overwritten.'}</p>`+
     `<div class="panel-actions"><button class="primary" data-cmd="confirm-slot">${kind==='load'?'Load save':'Replace save'}</button><button data-cmd="saves">Cancel</button></div>`);
 }
+const canRetryFile=()=>desktop&&screen==='game'&&state&&!state.archiveReplay&&!memoryOnly&&saveProblem&&!saveConflict;
+async function retryFileSave(){
+  if(!canRetryFile()||sessionGate.busy)return;
+  const snapshot=syncFieldIntoChronicle();if(!snapshot.ok){toast(snapshot.message,{problem:true});return;}
+  const saved=await sessionGate.run(()=>persist());
+  render();if(modal.open&&modal.dataset.panel==='saves')showSaves();
+  toast(saved.ok?'The save file is up to date.':saveProblem,{problem:!saved.ok});
+}
 function showSaves(){
   pendingSlot=null;
   const problem=Game.manualSaveProblem(state),slots=listSlots();
   showModal('Saves',`<p class="panel-note">${problem?esc(problem):'Save your place or continue an earlier game.'}`+
     `${state?.ironDiscipline?' <button class="text-link" data-cmd="end-iron">Turn off Iron discipline (it cannot be turned on again)</button>':''}</p>`+
+    (canRetryFile()?`<p role="alert">${esc(saveProblem)} <button data-cmd="retry-file-save">Retry file save</button></p>`:'')+
     `<ul class="save-slots">${slots.map(s=>`<li class="save-slot">${s.thumbnail?`<img src="${esc(s.thumbnail)}" width="160" height="90" alt="">`:
       `<span class="save-slot-blank" aria-hidden="true">${s.id==='quick'?'F2':s.id}</span>`}<div><strong>${esc(s.id==='quick'?'Quick save':s.empty?`Slot ${s.id}`:s.name)}</strong>`+
       `<small>${s.empty?'Empty':`${esc(s.summary)} · ${esc(new Date(s.savedAt).toLocaleString())}`}</small>`+
@@ -785,11 +803,18 @@ async function loadSlot(id){
   let candidate;try{candidate=readSlot(id);}catch(error){toast(error.message);return;}
   disposeField();await replaceCampaign({load:async()=>candidate,save:value=>saveLocal(value,{replace:true}),message:'Save loaded.'});
 }
+// A live field normally keeps its DOM through an autosave. Refresh the
+// warning when a background write fails or its next retry succeeds.
+async function persistField(){
+  const previous=saveProblem,result=await persist();
+  if(previous!==saveProblem)render();
+  return result;
+}
 function saveField(world,{announced=false}={}){
   if(!Game.isRealtime(state)||state.encounter.status!=='active'||state.archiveReplay)return;
   const saved=Game.saveRealtime(state,world);if(!saved.ok)return;if(field)field.source=fieldSource();
   if(sessionGate.busy||saveConflict){if(announced)toast(saveConflict?saveProblem:'Saving… try again in a moment.');return;}
-  sessionGate.run(()=>persist()).then(result=>{
+  sessionGate.run(persistField).then(result=>{
     if(announced)toast(result?.ok?'Saved. The fight continues from here after a reload.':saveProblem);
   }).catch(error=>{if(error.code!=='SESSION_BUSY')console.error(error);});
 }
@@ -804,7 +829,7 @@ function fieldCallbacks(){
     onHud:world=>soundscape.update(state,screen,world),
     lesson:lessonFor('field'),onLessonProgress:rememberExercise,onSave:world=>saveField(world),
     // Play resumed: the resume point is discarded on this first tick, so it is never used twice.
-    onResume:()=>{if(Game.clearResume(state).ok){if(field)field.source=fieldSource();if(!sessionGate.busy&&!saveConflict)sessionGate.run(()=>persist()).catch(()=>{});}},
+    onResume:()=>{if(Game.clearResume(state).ok){if(field)field.source=fieldSource();if(!sessionGate.busy&&!saveConflict)sessionGate.run(persistField).catch(()=>{});}},
     onQuickSave:()=>quickSave(),
     onEnd:world=>recordFieldEnd(world),
     onMenu:menuOrClose,
@@ -1155,7 +1180,12 @@ async function persist(){
   if(memoryOnly||state?.archiveReplay)return {ok:true};
   saving=true;
   const label=document.querySelector('.save-status');if(label)label.textContent='Saving…';
-  try{lastSaved=await saveLocal(state);lastPersisted=JSON.stringify(state);saveProblem='';saveConflict=false;reportAchievements(state);return {ok:true};}
+  try{
+    // saveLocal captures this revision before it awaits storage. A pause or
+    // resume that happens during the write must still count as a change.
+    const revision=JSON.stringify(state);
+    lastSaved=await saveLocal(state);lastPersisted=revision;saveProblem='';saveConflict=false;reportAchievements(state);return {ok:true};
+  }
   catch(error){lastSaved='';saveProblem=error.message;saveConflict=error.code==='SAVE_CONFLICT';return {ok:false,error};}
   finally{
     // The page may go on without drawing again (a real-time world resumed, say), so the bar says now what the next
@@ -1196,14 +1226,16 @@ function refreshOpenLedger(){if(modal.open&&modal.dataset.panel==='obligations-a
 async function replaceCampaign({load,save,message,prepare=null}){
   if(sessionGate.busy){toast('Please wait for the current save to finish.');return {ok:false};}
   return sessionGate.run(async()=>{
-    let restored;
+    let fileProblem='';
     saving=true;
     try{
       await commitReplacement({load:async()=>{const candidate=await load();
-        if(pastDemo(candidate,demo))throw Object.assign(new Error(pastDemoMessage(candidate,demo)),{code:'PAST_DEMO'});return candidate;},save,publish:candidate=>{restored=candidate;}});
-      saving=false;prepare?.();
-      useRestoredState(restored);lastPersisted=JSON.stringify(restored);reportAchievements(restored);
-      toast(message);
+        if(pastDemo(candidate,demo))throw Object.assign(new Error(pastDemoMessage(candidate,demo)),{code:'PAST_DEMO'});return candidate;},save,
+        publish:(restored,warning)=>{
+          fileProblem=warning;saving=false;prepare?.();
+          lastPersisted=JSON.stringify(restored);useRestoredState(restored,warning);reportAchievements(restored);
+        }});
+      toast(fileProblem||message,{problem:!!fileProblem});
       return {ok:true};
     }catch(error){
       saving=false;if(error.code==='PAST_DEMO'){toast(error.message);return {ok:false,error};}
@@ -1369,12 +1401,12 @@ async function previewRecovery(id,sequence){
     showRecoveryVerified(restored);
   }catch(error){toast(error.message);}
 }
-function useRestoredState(restored){
+function useRestoredState(restored,fileProblem=''){
   battleStage.release();
   errandTracker.clear();
   memoryOnly=false;archivePrimaryState=null;story=null;storyOffered=null;
   renderedLocation='';state=restored;screen='game';selected='hero';action=null;target=null;orderDestination=null;focusTile=null;pendingMotion=null;
-  pendingReplay=null;saveProblem='';saveConflict=false;lastSaved=new Date().toISOString();modal.close();render();
+  pendingReplay=null;saveProblem=fileProblem;saveConflict=false;lastSaved=fileProblem?'':new Date().toISOString();modal.close();render();
 }
 function download(blob,name){
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -1423,6 +1455,7 @@ case 'untrack-errand':untrackErrand();break;
 case 'errand-destination':goToErrand(id);break;
 case 'command-list':modal.close();field?.runtime?.toggleList(true);break;
 case 'saves':showSaves();break;
+case 'retry-file-save':await retryFileSave();break;
 case 'slot-save':confirmSlot('save',id);break;
 case 'slot-load':confirmSlot('load',id);break;
 case 'confirm-slot':if(pendingSlot){const pending=pendingSlot;pendingSlot=null;if(pending.kind==='load')await loadSlot(pending.id);else if(saveToSlot(pending.id,pending.name))showSaves();}break;
@@ -1884,7 +1917,9 @@ window.addEventListener('resize',()=>{stopMotion();requestAnimationFrame(()=>{pa
 async function saveBeforeQuit(){
   for(let waited=0;sessionGate.busy&&waited<8000;waited+=100)await new Promise(resolve=>setTimeout(resolve,100));
   if(!state||state.archiveReplay)return true;
-  if(memoryOnly||saveConflict)return false;
+  if(memoryOnly||saveConflict||sessionGate.busy)return false;
+  const snapshot=syncFieldIntoChronicle({pause:true});
+  if(!snapshot.ok){toast(snapshot.message,{problem:true});return false;}
   if(JSON.stringify(state)===lastPersisted&&!saveProblem)return true;
   try{const result=await sessionGate.run(()=>persist());return !!result?.ok;}catch{return false;}
 }
