@@ -130,7 +130,7 @@ test('PCM decoding is serialized and page hiding cancels voice plus all pending 
 });
 
 test('Scene and briefing selection is read-only, all references are bundled recordings and unsupported audio is optional',async()=>{
-  const state=Object.freeze({...court(),encounter:Object.freeze(court().encounter)});assert.deepEqual(soundscapeFor(state),{music:'music-council',ambience:'ambience-council'});assert.equal(briefingFor(state).id,'council');assert.equal(Object.keys(SOUND_FILES).length,14);
+  const state=Object.freeze({...court(),encounter:Object.freeze(court().encounter)});assert.deepEqual(soundscapeFor(state),{music:'music-council',ambience:'ambience-council'});assert.equal(briefingFor(state).id,'council');assert.equal(Object.keys(SOUND_FILES).length,18);
   for(const url of Object.values(SOUND_FILES))assert.match(url,/assets\/audio\/[^/]+\.mp3$/);
   const unsupported=createSoundscape({AudioContext:null,document:null});unsupported.configure({music:true});assert.equal(await unsupported.unlock(),false);assert.equal(unsupported.cue('impact'),false);unsupported.dispose();
 });
@@ -170,4 +170,19 @@ test('V034 narration restores the pressure mix and rain transitions retain bound
   state.encounter.weather='rain';s.update(state);await settle();assert.ok(c.sources.some(x=>x.buffer.id==='ambience-rain'));assert.ok(s.stats().sources<=4);
   p.page.hidden=true;p.listeners.get('visibilitychange')();assert.equal(s.stats().sources,0);assert.ok(c.filters.every(f=>f.disconnected));
   s.update(state);await settle();assert.equal(s.stats().sources,0);s.dispose();
+});
+
+test('Music, speech and ambience each keep their own level and both beds recover when a line stops',async()=>{
+  const p=platform(),s=p.sound;
+  s.configure({music:true,ambience:true,voices:true,soundtrackVolume:.4,voiceVolume:.7,ambienceVolume:.3});
+  s.update(field());await s.unlock();await settle();
+  const channel=id=>p.contexts[0].sources.find(x=>x.buffer.id===id).target.gain;
+  const music=channel('music-battle'),ambient=channel('ambience-frontier'),m=music.value,a=ambient.value;
+  assert.ok(await s.speak('oath'));const voice=channel('voice-oath');
+  assert.ok(ambient.value<a&&music.value<m);assert.equal(voice.value,.7*.95);
+  s.configure({ambienceVolume:0});assert.equal(ambient.value,0);assert.equal(voice.value,.7*.95);
+  s.configure({ambienceVolume:.3,soundtrackVolume:.8});assert.equal(voice.value,.7*.95);
+  s.configure({voiceVolume:0});assert.equal(s.stats().voice,false);assert.equal(ambient.value,a);assert.equal(music.value,m*2);
+  assert.equal(await s.speak('sabinus'),false);assert.ok(!p.calls.some(x=>x.id==='voice-sabinus'));
+  s.configure({voiceVolume:.7});assert.equal(await s.speak('constructor'),false);s.dispose();
 });

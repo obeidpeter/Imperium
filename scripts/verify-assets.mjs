@@ -38,7 +38,7 @@ for(const paths of Object.values(build.chapterAssets))for(const path of paths)as
 for(const path of [...build.initialAssets,...build.deferredAssets].filter(path=>path.startsWith('./assets/')))assert.ok(manifest.assets.some(asset=>'./'+asset.path===path),'Missing provenance: '+path);
 console.log('PASS declared startup/chapter1/per-chapter/campaign budgets, chapter groups and bundled asset provenance');
 const audioPaths=manifest.assets.filter(a=>a.path.startsWith('assets/audio/')).map(a=>'./'+a.path);
-assert.equal(audioPaths.length,14,'All original generated audio files have provenance');
+assert.equal(audioPaths.length,18,'All original generated audio files have provenance');
 for(const path of audioPaths){assert.ok(build.deferredAssets.includes(path),'Audio stays out of installation: '+path);assert.ok(!build.initialAssets.includes(path));}
 for(let chapter=1;chapter<=12;chapter++){
   const bundled=build.chapterAssets[chapter].filter(path=>path.startsWith('./assets/audio/'));

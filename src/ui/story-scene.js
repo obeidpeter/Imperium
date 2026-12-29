@@ -3,7 +3,7 @@ import {OATH} from '../data/campaign.js';
 import {storyHeading,speakerCaption} from '../data/story-stages.js';
 import {chapterScene,speakerPortrait} from './art.js';
 import {esc,roman} from './view-helpers.js';
-import {campfireCheckIn} from '../data/campfire-scenes.js';
+import {VINE_STICK,campfireCheckIn} from '../data/campfire-scenes.js';
 
 // The story told in scenes: a chapter's opening, what a decision or a result brought, the oath and a chapter's close,
 // one passage at a time over a painting of the place. The words are the rules' own (core/game.js storyLines, from
@@ -37,13 +37,14 @@ const AFTER_SCENE={closing:'To the appointment',acclamation:'See your reign'};
 // so the painting stays, the button keeps the focus, and the live region reads each new passage.
 export function storyPassage({chapter,heading,lines,index=0,replay=false}){
   const line=lines[index],who=storySpeaker(line.speaker,chapter),sworn=line.text===OATH;
+  const recording=sworn?'oath':line.text===VINE_STICK?'instructor':null;
   const picture=sworn?'<img class="scene-seal" src="./assets/portraits/oath-seal.webp" width="256" height="256" alt="">'
     :who.portrait?`<img class="scene-portrait" src="${who.portrait}" width="336" height="336" alt="">`:'';
   const next=index<lines.length-1?'Continue':replay?'Close':AFTER_SCENE[heading.kind]??'To the camp';
   return `<div class="scene-speech" aria-live="polite" aria-atomic="true"><div class="scene-line${picture?' has-picture':''}${who.narrator?' is-narrated':''}${sworn?' is-oath':''}" data-key="passage-${index}">${picture}`+
     `<div class="scene-copy">${who.narrator?'':`<p class="scene-speaker"><strong>${esc(who.name)}</strong>${who.caption?` <span>${esc(who.caption)}</span>`:''}</p>`}`+
     `<p id="scene-words" class="scene-words">${sworn?`“${esc(line.text)}”`:esc(line.text)}</p></div></div></div>`+
-    `<div class="scene-controls"><span class="scene-count"><span>Passage </span>${index+1} of ${lines.length}</span><button type="button" class="scene-speak" data-cmd="scene-speak" title="Read this passage aloud">Read aloud</button><button data-cmd="scene-back"${index?'':' disabled'}><span aria-hidden="true">←</span> Back</button>`+
+    `<div class="scene-controls"><span class="scene-count"><span>Passage </span>${index+1} of ${lines.length}</span>${recording?`<button type="button" class="scene-speak" data-cmd="voice-briefing" data-id="${recording}">Hear ${sworn?'the oath':'the instructor'}</button>`:'<button type="button" class="scene-speak" data-cmd="scene-speak" title="Read this passage aloud">Read aloud</button>'}<button data-cmd="scene-back"${index?'':' disabled'}><span aria-hidden="true">←</span> Back</button>`+
     `<button class="scene-next" data-cmd="scene-next">${next} <span aria-hidden="true">→</span></button></div>`;
 }
 

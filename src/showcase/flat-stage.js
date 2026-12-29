@@ -1,3 +1,6 @@
+import {paintTerrain,paintSurround} from './flat-terrain.js';
+import {paintFieldFigure,paintAid} from './flat-figures.js';
+import {createBattleSound} from './battle-sound.js';
 import {paintFacing,paintStandard,standardNumber} from '../ui/standards.js';
 // The real-time field in the 2D view (build brief "2D view parity"): the same
 // world drawn on a canvas in the 0.38 view's isometric projection, on the
@@ -14,17 +17,12 @@ const TILE=2.5,FALL_TICKS=16,FLOAT_MS=1300;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t;
 // The way a marked place out of sight lies (stage-label-layout.js edgeToward), as the 3D labels show it.
 export const EDGE_ARROWS={right:'→','down-right':'↘',down:'↓','down-left':'↙',left:'←','up-left':'↖',up:'↑','up-right':'↗'};
-const GROUND={grass:'#6d7b48',road:'#a08a68',marsh:'#56685b',sand:'#c3ab79',rock:'#77736a',ford:'#6a8b8b',river:'#466a79',high:'#8b8a5c',wall:'#5f5446',
-  stone:'#b8b09d',camp:'#8d7f5f',floor:'#a99b81',bench:'#8a6e4d',chamber:'#a99b81',rubble:'#8a7963',ditch:'#4c4a37'};
-const RAISED={wall:1.1,rock:.8,high:.45};
 const SIDE={player:'#9fd3d0',ally:'#9fd3d0',neutral:'#e6dfc8',enemy:'#ef8f74'};
-const BODY={player:'#c9b27c',ally:'#b7a57a',neutral:'#cdbf9f',enemy:'#9a5a45'};
-
 export class FlatStage{
   constructor(canvas,{onFrame=()=>{}}={}){
     this.canvas=canvas;this.flat=true;this.ctx=canvas.getContext('2d');this.onFrame=onFrame;this.live=null;this.cameraView='follow';this.selected='hero';
     this.focusMode=true;this.zoomLevel=1;this.point=null;this.paused=false;this.disposed=false;this.ready=Promise.resolve();this.revealed=true;this.quality='balanced';
-    this.reducedMotion=false;this.sound=null;this.terrain=null;
+    this.reducedMotion=false;this.sound=createBattleSound();this.cuesPlayed=0;this.terrain=null;
     // The 2D view does not turn: the arrow keys keep their screen directions (up is north-west on the board), the
     // real-time field's one bearing in both views (camera-bearing.js).
     this.orbit={pitch:.87,distance:12,target:{x:0,y:0,z:0},get yaw(){return FIELD_YAW;},set yaw(_){}};
@@ -35,7 +33,7 @@ export class FlatStage{
   }
   setLive(source){this.live=source??null;}
   sync(encounter){this.encounter=encounter;}
-  wake(){}rebuildRemains(){}applyQuality(q){this.quality=q;}setAudio(){}setReducedMotion(v){this.reducedMotion=!!v;}setPaused(v){this.paused=!!v;}
+  wake(){}rebuildRemains(){}applyQuality(q){this.quality=q;}setAudio(enabled,volume){this.sound.setEnabled(enabled,volume);}setReducedMotion(v){this.reducedMotion=!!v;}setPaused(v){this.paused=!!v;}
   zoom(delta){this.zoomLevel=clamp(this.zoomLevel*(delta<0?1.18:1/1.18),.45,3);this.terrain=null;}
   home(){this.cameraView='overview';this.terrain=null;this.lookOffset={x:0,z:0};}
   horizon(){}glance(){return false;}
@@ -59,7 +57,7 @@ export class FlatStage{
     if(anchor){this.lookOffset=boundedOffset(anchor,{x:x-anchor.x,z:z-anchor.z},this.boardBounds());return;}
     this.cameraView='point';this.point={x,z};
   }
-  dispose(){this.disposed=true;cancelAnimationFrame(this.frame);this.resize.disconnect();}
+  dispose(){this.sound.dispose();this.disposed=true;cancelAnimationFrame(this.frame);this.resize.disconnect();}
   tick(now){
     this.frame=requestAnimationFrame(t=>this.tick(t));
     if(this.disposed||document.hidden||this.paused)return;
@@ -94,28 +92,32 @@ export class FlatStage{
   }
   // The board's ground, drawn once for this tile size and kept.
   terrainImage(world,v){
-    const key=`${world.map.width}x${world.map.height}:${v.tw.toFixed(2)}:${world.map.id}:${world.map.rev??0}`;if(this.terrain?.key===key)return this.terrain;
+    const key=`${world.map.width}x${world.map.height}:${v.tw.toFixed(2)}:${world.map.id}:${world.map.rev??0}`;if(this.terrain?.key===key&&this.terrain.map===world.map)return this.terrain;
     const W=world.map.width,H=world.map.height,pad=v.tw*2,width=(W+H)*v.tw/2+pad*2,height=(W+H)*v.th/2+pad*2+v.th*2;
-    const canvas=document.createElement('canvas');canvas.width=Math.ceil(width);canvas.height=Math.ceil(height);const c=canvas.getContext('2d');
+    // The cached sheet can be much larger than the viewport at full zoom.
+    // Bound the raster only. Labels, danger geometry and picking stay native.
+    const ratio=Math.min(1,Math.sqrt(8e6/(width*height)),8192/Math.max(width,height));
+    const canvas=document.createElement('canvas');canvas.width=Math.ceil(width*ratio);canvas.height=Math.ceil(height*ratio);
+    const c=canvas.getContext('2d');c.scale(ratio,ratio);
     const at=(u,t)=>({x:pad+(u-t+H)*v.tw/2,y:pad+v.th*2+(u+t)*v.th/2});
-    for(let t=0;t<H;t++)for(let u=0;u<W;u++){
-      const type=world.map.terrain[t][u],p=at(u,t),q=at(u+1,t),r=at(u+1,t+1),s=at(u,t+1),lift=(RAISED[type]??0)*v.th;
-      c.beginPath();c.moveTo(p.x,p.y-lift);c.lineTo(q.x,q.y-lift);c.lineTo(r.x,r.y-lift);c.lineTo(s.x,s.y-lift);c.closePath();
-      c.fillStyle=GROUND[type]??GROUND.grass;c.fill();c.strokeStyle='#00000018';c.stroke();
-      if(lift){c.fillStyle='#00000040';c.beginPath();c.moveTo(s.x,s.y-lift);c.lineTo(r.x,r.y-lift);c.lineTo(r.x,r.y);c.lineTo(s.x,s.y);c.closePath();c.fill();
-        c.fillStyle='#00000026';c.beginPath();c.moveTo(r.x,r.y-lift);c.lineTo(q.x,q.y-lift);c.lineTo(q.x,q.y);c.lineTo(r.x,r.y);c.closePath();c.fill();}
-    }
+    paintSurround(c,world,v,at);paintTerrain(c,world,v,at);
     // Where map tile (0,0)'s top corner lands on the image.
-    this.terrain={key,canvas,origin:at(0,0)};return this.terrain;
+    this.terrain={key,map:world.map,canvas,ratio,origin:at(0,0)};return this.terrain;
   }
   draw(now){
     const world=this.live?.world?.();if(!world)return;
     // Release 12: the window-filling 2D view draws at most 4 megapixels, whatever the screen.
     const r=this.canvas.getBoundingClientRect(),d=Math.min(globalThis.devicePixelRatio||1,2,Math.sqrt(4e6/Math.max(1,r.width*r.height))),w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));
     if(this.canvas.width!==w)this.canvas.width=w;if(this.canvas.height!==h)this.canvas.height=h;
-    const c=this.ctx;c.setTransform(d,0,0,d,0,0);c.fillStyle='#1b211d';c.fillRect(0,0,r.width,r.height);
+    const c=this.ctx;c.setTransform(d,0,0,d,0,0);
+    if(!this.felt||this.felt.w!==w||this.felt.h!==h||this.felt.d!==d){
+      const x=r.width/2,y=r.height/2,ink=c.createRadialGradient?.(x,y,0,x,y,Math.max(1,Math.hypot(x,y)));
+      if(ink){ink.addColorStop(0,'#303d32');ink.addColorStop(.62,'#202d27');ink.addColorStop(1,'#0e1716');}
+      this.felt={w,h,d,ink:ink??'#1b211d'};
+    }
+    c.fillStyle=this.felt.ink;c.fillRect(0,0,r.width,r.height);
     const v=this.view(world);this.lastView=v;const img=this.terrainImage(world,v),o=this.screen(v,0,0);
-    c.drawImage(img.canvas,o.x-img.origin.x,o.y-img.origin.y);
+    c.drawImage(img.canvas,o.x-img.origin.x,o.y-img.origin.y,img.canvas.width/img.ratio,img.canvas.height/img.ratio);
     this.live?.draw?.(c,v,this,now);
   }
 }
@@ -125,6 +127,7 @@ export class FlatStage{
 // for neutrals), the route, the target, ranges, work, missiles and the marks
 // and numbers over people's heads. The field's presenter interface.
 export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeFrame=()=>{},view=()=>({}),paused=()=>false}={}){
+  const gestures=new Map(),pivots=new Set();
   // Floating numbers and the objective's ring are the player's to turn off (Settings → Display).
   const numbers=()=>view().numbers!==false,markers=()=>view().markers!==false;
   let formationDrag=null,route=null,planned=null,ranges=false,marks={},selection=[],marker=null,zone=null,shownIntentions=null,threat=null,reach=null;const floating=new Map(),volleys=[];
@@ -137,7 +140,11 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
     setDeployment(next){zone=next?{...next}:null;},
     setIntentions(list){shownIntentions=list?list.map(i=>({...i})):null;},setThreat(area){threat=area?{...area}:null;},
     // A chamber (chamber-control.js): the places the speaker may walk to this hour, and a member's new stance for a moment.
-    setReach(points){reach=points?.length?points.map(p=>({x:p.x,z:p.z})):null;},gesture(){},
+    setReach(points){reach=points?.length?points.map(p=>({x:p.x,z:p.z})):null;},
+    gesture(id,motion,{toward=null,ms=1600}={}){
+      gestures.set(id,{motion,toward,ms,until:performance.now()+ms});stage.wake?.();
+    },
+    setPivots(rows){pivots.clear();for(const row of rows)pivots.add(row.id);stage.wake?.();},
     note(id,text,color='#f1dfa2'){floating.set(id,{text,color,until:performance.now()+FLOAT_MS*1.6});},
     onEvents(events){
       const now=performance.now();
@@ -173,7 +180,7 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
       // passing number does not, so names do not jump while blows land.
       const names=[],display=view(),scale=clamp(display.textScale??1,1,2);
       const paper=display.highContrast?'#050804':'#10201d',ink=display.highContrast?'#ffffff':'#fff4d8';
-      let heroBody=null;
+      let heroBody=null;const faces=[];
       const name=(id,text,x,baseline,{size,weight=600,color='#f6efdb',priority=50,pin=false,tag=null,reserve=false,kind='name',badge=null})=>{
         size=Math.ceil(Math.max(12,Math.min(size,17))*scale);
         if(tag)tag={...tag,size:Math.ceil(clamp(tag.size,12,18)*scale)};
@@ -250,6 +257,7 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
       }
       // Figures, back to front.
       const shown=[...w.actors].filter(a=>!(a.hidden&&a.side==='enemy')&&(a.alive||r-a.diedAt<FALL_TICKS*6||a.loot?.length)).sort((a,b)=>(a.x+a.z)-(b.x+b.z));
+      const aid=[],appearance=view().appearance;
       for(const a of shown){
         let p=a.alive&&a.telegraph?flat.screen(v,a.telegraph.x,a.telegraph.z):at(a);const carrier=a.carriedBy?w.actors.find(x=>x.id===a.carriedBy):null;if(carrier){const q=at(carrier);p={x:q.x+v.tw*.18,y:q.y-v.th*1.2};}
         const lying=!a.alive||a.down||carrier,side=a.side;
@@ -263,22 +271,25 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
           // A wavering war band (Chapters I–III): the ring at each of its men's feet.
           if(!a.squadId&&w.band&&w.band.state!=='steady'&&w.band.members.includes(a.id))moraleRing(p,w.band.state==='broken');
         }
-        const civic=a.civic,color=!a.alive?'#4a4038':a.down||civic?.withdrawn?'#857868':civic?.bloc?BLOC_STYLE[civic.bloc]?.color??BODY.neutral:BODY[side]??BODY.neutral;
-        if(lying){c.beginPath();c.ellipse(p.x,p.y-v.th*.15,v.tw*.3,v.th*.22,0,0,Math.PI*2);c.fillStyle=color;c.fill();}
-        else{
-          const hgt=v.th*2.6,body=v.tw*.14;
-          // The soldier you control stays clear of names, as in the 3D view; his own name stands over him.
-          if(a.id===w.controlled)heroBody={id:`actor:${a.id}`,x:p.x-v.tw*.22,y:p.y-hgt,width:v.tw*.44,height:hgt+v.th*.3};
-          c.fillStyle='#00000040';c.beginPath();c.ellipse(p.x,p.y,body*1.6,body*.7,0,0,Math.PI*2);c.fill();
-          c.fillStyle=color;c.beginPath();c.roundRect?.(p.x-body,p.y-hgt*.82,body*2,hgt*.72,body);if(!c.roundRect)c.rect(p.x-body,p.y-hgt*.82,body*2,hgt*.72);c.fill();
-          c.beginPath();c.arc(p.x,p.y-hgt*.9,body*.85,0,Math.PI*2);c.fillStyle='#e0c4a4';c.fill();
-          // His facing, and a drawn weapon on that side.
-          const f=flat.screen(v,a.x+(a.fx??1)*.9,a.z+(a.fz??0)*.9),fp=flat.screen(v,a.x,a.z),dx=f.x-fp.x,dy=f.y-fp.y;
-          c.beginPath();c.moveTo(p.x,p.y-hgt*.45);c.lineTo(p.x+dx,p.y-hgt*.45+dy);c.lineWidth=a.drawn?3:1.5;c.strokeStyle=a.drawn?'#e8e4da':'#00000066';c.stroke();
+        const civic=a.civic,g=gestures.get(a.id),gesture=g?.until>now?g:null;
+        const to=gesture?.toward&&w.actors.find(member=>member.id===gesture.toward);
+        const response=gesture&&{motion:g.motion,weight:flat.reducedMotion?.82:Math.sin((g.until-now)/g.ms*Math.PI),
+          facing:to&&!flat.reducedMotion?Math.sign(at(to).x-p.x):0};
+        if(gesture)ellipse(p,v.tw*.38,'#f6db95',{width:2});
+        paintFieldFigure(c,a,squadsById.get(a.squadId),p,v,{tick:r,chapter:w.chapter??1,appearance,reduced:flat.reducedMotion,distant,response});
+        if(lying){
+          if(a.alive)aid.push({x:p.x,y:p.y-v.th*1.1,size:clamp(v.th*.75,13,22)});
+        }else{
+          const hgt=v.th*2.6;
+          if(a.id===w.controlled)heroBody={id:`actor:${a.id}`,x:p.x-v.tw*.28,y:p.y-hgt*1.16,width:v.tw*.56,height:hgt*1.16+v.th*.3};
           // In a chamber: a member's bloc letter and stance, a speaker's Resolve.
-          if(civic?.role==='voter'){const t=`${BLOC_STYLE[civic.bloc]?.letter??''} ${civic.stance>0?'+':''}${civic.stance}`,size=clamp(v.th*.42,10,15);c.font=`700 ${size}px system-ui`;
-            const tw=c.measureText(t).width+8;c.fillStyle=civic.stance>=1?'#33452ccc':'#4a2c26cc';c.fillRect(p.x-tw/2,p.y-hgt*1.12,tw,size+5);
-            c.fillStyle='#f6efdb';c.textAlign='center';c.fillText(t,p.x,p.y-hgt*1.12+size+1);}
+          if(civic?.role==='voter'){
+            const t=`${BLOC_STYLE[civic.bloc]?.letter??''} ${civic.stance>0?'+':''}${civic.stance}`;
+            const pivot=pivots.has(a.id);
+            if(pivot)faces.push({id:'delegate:'+a.id,x:p.x-v.tw*.18,y:p.y-hgt,width:v.tw*.36,height:v.th*1.24});
+            name('delegate:'+a.id,pivot?`${a.name} · ${t}`:t,p.x,p.y-hgt*1.13,
+              {size:clamp(v.th*.42,10,15),weight:700,color:display.highContrast?'#fff':civic.stance>=1?'#d3f5b8':'#ffbead',priority:pivot?89:42});
+          }
           else if(civic){const bw=v.tw*.5;c.fillStyle='#0d1715cc';c.fillRect(p.x-bw/2,p.y-hgt*1.18,bw,4);c.fillStyle='#8fb7d9';
             c.fillRect(p.x-bw/2,p.y-hgt*1.18,bw*clamp((civic.resolve??0)/Math.max(1,civic.maxResolve??1),0,1),4);}
           // Health over his head (a squad's strength is at its standard).
@@ -300,6 +311,7 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
           if(float&&!mark)name(`float:actor:${a.id}`,float.text,p.x,p.y-v.th*3.3-nameSize-4,{size:tagSize,weight:800,color:float.color,priority:10,kind:'float'});
         }else if(tag)name(`float:actor:${a.id}`,tag.text,p.x,p.y-v.th*3.6,{size:tagSize,weight:800,color:tag.color,priority:float?10:30,kind:'float'});
       }
+      for(const badge of aid)paintAid(c,badge.x,badge.y,badge.size);
       // Each squad's standard over its foremost man: its name, strength and morale (an amber
       // ring with a notch when shaken, a crimson ring split in two when broken).
       for(const q of w.squads??[]){
@@ -346,7 +358,7 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
       // the way it lies; a name moved from its place keeps a faint line to it.
       const avoid=presenter.labelSpace?.boxes()??[];
       flat.reservedBoxes=avoid;
-      const placed=layoutStageLabels(names,{width:v.w,height:v.h,obstacles:heroBody?[...avoid,heroBody]:avoid});
+      const placed=layoutStageLabels(names,{width:v.w,height:v.h,obstacles:heroBody?[...avoid,...faces,heroBody]:[...avoid,...faces]});
       // What was placed, for the browser checks (presentation only).
       flat.labelBoxes=[...placed.values()].filter(r=>r.visible).map(({id,x,y,width,height,reason})=>({id,x,y,width,height,reason}));
       for(const n of names){

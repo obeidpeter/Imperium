@@ -123,3 +123,12 @@ test('Recorded effects share interruption/mute/dispose cancellation and a failin
   sound.stop();assert.equal(stops,1);await sound.unlock();fail=true;assert.equal(sound.cue('clash'),true);assert.ok(p.contexts[0].sources.length>0);
   sound.setEnabled(false);assert.equal(stops,2);sound.dispose();assert.equal(stops,3);
 });
+
+test('Urgent cues displace ordinary foley inside the existing voice cap',async()=>{
+  for(const cue of ['champion-horn','order-refused','line-wavers']){
+    const p=platform(),sound=p.create();sound.setEnabled(true,.6);await sound.unlock();
+    let played=0;while(played<30&&sound.cue('shield'))played++;assert.ok(played>1&&played<30);assert.ok(sound.cue('wind'));assert.ok(sound.cue('wind'));
+    assert.ok(sound.cue(cue));assert.ok(p.contexts[0].sources.some(s=>s.disconnected));
+    assert.ok(p.contexts[0].sources.filter(s=>!s.disconnected).length<=20);sound.dispose();
+  }
+});

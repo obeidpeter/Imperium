@@ -14,7 +14,7 @@ export const SETTINGS_KEY='sacramentum.settings';
 export function defaultSettings({reducedMotion=false,saveData,deviceMemory,phone}={}){
   return {
     battleView:'3d',textScale:1,
-    audio:false,audioVolume:.5,music:false,ambience:false,voices:false,soundtrackVolume:.45,
+    audio:false,audioVolume:.5,music:false,ambience:false,voices:false,soundtrackVolume:.45,ambienceVolume:.45,voiceVolume:.45,
     // The story opens in scenes as the chronicle reaches it (story-scene.js); off, it waits in the camp list and the Chronicle.
     coach:true,guide:true,storyScenes:true,lessonProgress:lessonProgress(),
     adaptiveResolution:true,figureStyle:'sculpted',actionCamera:true,battleRemains:true,
@@ -49,6 +49,10 @@ export function loadSettings(stored,device){
   if(!Object.hasOwn(GRAPHICS_MODES,settings.qualityChoice)||!Object.hasOwn(saved??{},'qualityChoice'))settings.qualityChoice=settings.quality;
   settings.audioVolume=audioLevel(settings.audioVolume);
   settings.soundtrackVolume=audioLevel(settings.soundtrackVolume);
+  // Older installations used a single level for all three channels.
+  for(const key of ['ambienceVolume','voiceVolume']){
+    settings[key]=Number.isFinite(saved?.[key])?audioLevel(saved[key]):settings.soundtrackVolume;
+  }
   settings.keyBindings=controlBindings(settings.keyBindings);
   settings.holdDelay=holdDelay(settings.holdDelay);
   Object.assign(settings,normalizeControls(settings));

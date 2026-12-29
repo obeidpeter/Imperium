@@ -551,9 +551,11 @@ function createActorRig(unit={},options={},reuseGroup=null){
     if(lastPose&&lastMotion!==motion&&Number.isFinite(input.dt)&&input.dt>0&&(input.phase===undefined||input.phase<.12||motion==='idle'))transition={from:blendable(lastPose),elapsed:0,duration:performanceTransition(lastMotion,motion),settle:motion==='idle'&&['walk','run','retreat'].includes(lastMotion),start:lastMotion==='idle'&&['walk','run','retreat'].includes(motion)};
     if(transition){transition.elapsed+=Math.min(.05,Math.max(0,input.dt||0));pose=blendActorPose(transition.from,pose,transition.elapsed/transition.duration);if(transition.settle)applyPerformance(pose,'stop',transition.elapsed/transition.duration);if(transition.start&&!Number.isFinite(input.movementProgress))applyPerformance(pose,'start',transition.elapsed/transition.duration);if(transition.elapsed>=transition.duration)transition=null;}
     lastMotion=motion;
+    let turnRate=0;
     if(previousYaw!==null&&!input.reducedMotion&&input.dt>0){
       const turn=Math.atan2(Math.sin(pose.yaw-previousYaw),Math.cos(pose.yaw-previousYaw));
-      if(['walk','run','retreat'].includes(motion))applyGaitTurn(pose,turn/Math.max(.008,input.dt),{mounted});
+      turnRate=turn/Math.max(.008,input.dt);
+      if(['walk','run','retreat'].includes(motion))applyGaitTurn(pose,turnRate,{mounted});
       else if(motion==='idle'&&!mounted&&Math.abs(turn)>.008&&!pivot)pivot={elapsed:0,side:Math.sign(turn)};
     }
     if(pivot){if(motion==='idle'&&!input.reducedMotion){pivot.elapsed+=Math.min(.05,Math.max(0,input.dt||0));applyTurnPerformance(pose,pivot.elapsed/.32,pivot.side);if(pivot.elapsed>=.32)pivot=null;}else pivot=null;}
@@ -571,13 +573,18 @@ function createActorRig(unit={},options={},reuseGroup=null){
     let horseMotion=null;
     if(horse){
       const frame=horse.frame,distance=input.locomotionDistance,step=Number.isFinite(distance)&&Number.isFinite(horseDistance)?distance-horseDistance:NaN,moved=step>=0&&step<3;
-      if(moved&&input.dt>0){const now=step/input.dt;horseSpeed=horseSpeed===null?now:horseSpeed+(now-horseSpeed)*Math.min(1,input.dt/.35);}else if(!moved)horseSpeed=null;
+      let braking=0;
+      if(moved&&input.dt>0){
+        const now=step/input.dt;
+        horseSpeed=horseSpeed===null?now:horseSpeed+(now-horseSpeed)*Math.min(1,input.dt/.35);
+        if(now<1.3)braking=Math.max(0,(horseSpeed-now-.3)/4.5);
+      }else if(!moved)horseSpeed=null;
       const fast=['run','cavalry-move'].includes(motion);horseGait=fast?horseGaitForSpeed(horseSpeed,{current:horseGait}):null;
       let cycle;
       if(frame.motion&&Number.isFinite(distance)){const stride=frame.motion.gaits[horseGait??(fast?(Number.isFinite(input.locomotionWeight)&&input.locomotionWeight<.72?'trot':'canter'):'walk')].stride;
         horseCycle=moved&&horseCycle!==null?horseCycle+step/stride:distance/stride;cycle=horseCycle;}
       horseDistance=Number.isFinite(distance)?distance:null;
-      let authored=horsePose({...input,frame,cycle,...(horseGait?{gait:horseGait}:{})});
+      let authored=horsePose({...input,frame,cycle,braking,turnRate,...(horseGait?{gait:horseGait}:{})});
       if(lastHorsePose&&input.dt>0&&(lastHorseMotion!==motion||lastHorsePose.gait!==authored.gait))horseTransition={from:lastHorsePose,elapsed:0};
       if(horseTransition){horseTransition.elapsed+=Math.min(.05,Math.max(0,input.dt||0));authored=blendHorsePose(horseTransition.from,authored,horseTransition.elapsed/.24);if(horseTransition.elapsed>=.24)horseTransition=null;}
       lastHorsePose={...authored,feet:authored.feet.map(f=>({...f}))};lastHorseMotion=motion;

@@ -80,14 +80,14 @@ export function latinCommandCallout(events,world){
 }
 
 // Strictly opt-in voice synthesis (off by default); never blocks or throws in Node or headless browsers.
-export function speakLine(text,{enabled=false,rate=.96,pitch=.95,lang='en-US',synth=globalThis.speechSynthesis}={}){
+export function speakLine(text,{enabled=false,rate=.96,pitch=.95,volume=1,lang='en-US',synth=globalThis.speechSynthesis}={}){
   if(!enabled||!text||!synth||typeof globalThis.SpeechSynthesisUtterance!=='function')return false;
   try{
     synth.cancel?.();
     const u=new globalThis.SpeechSynthesisUtterance(String(text));
     u.rate=Math.max(.6,Math.min(1.4,rate));
     u.pitch=Math.max(.6,Math.min(1.4,pitch));
-    u.lang=lang;
+    u.volume=Math.max(0,Math.min(1,volume));u.lang=lang;
     synth.speak?.(u);
     return true;
   }catch{return false;}

@@ -86,7 +86,10 @@ function campPresentationBase(state){
   const stores=decision==='civilians'?'transport':decision==='countermine'?'secured':'unassigned';
   const summary=decision==='civilians'?'Households are gathering for the river route; transport has been committed.':
     decision==='countermine'?'Stores are secured for the countermine; households wait under shelter.':'Households and the engineer await your decision.';
-  return {decision,civilianOutcome,stores,waterDetail,engineeringRecovered,stage:state.encounterIndex>0?'river-gate':'tower',summary,
+  const ward={recovering:Math.min(2,(state.company??[]).filter(v=>v.recovery>0).length),
+    stretcher:state.decisions?.ch2==='carry'&&!!state.history?.some(h=>h.id==='ch2-marsh'&&h.result==='won'),
+    scarce:Number.isFinite(state.supplies)&&state.supplies<=2};
+  return {decision,civilianOutcome,stores,waterDetail,engineeringRecovered,ward,stage:state.encounterIndex>0?'river-gate':'tower',summary,
     places:CAMP_PLACES.map(id=>({id,name:campPlaceName(5,id),...point(id)})),
     interactions:interactionsOf(state,camp,point),smithy:smithyOf(camp,point),
     sceneryPads:(camp.sceneryPads??[]).map(p=>{

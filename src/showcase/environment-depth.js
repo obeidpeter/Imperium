@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import {hash,noise,isPlayable} from './environment-layout.js';
-import {keepAsCuriaStandIn} from './environment-curia.js';
+import {keepAsCuriaStandIn,seatObservers} from './environment-curia.js';
 
 // Perimeter architecture frames the actual rules grid. Nothing in this module
 // occupies an authored standing cell, changes terrain, or creates a blocker.
@@ -83,6 +83,7 @@ export function addEnvironmentDepth({root,e,p,m,profile,height,tileSize,quality,
     root.userData.interiorEnvelope={kind:profile.architecture,wallX,backZ,frontZ,wallHeight:8.8,apseDepth:radius,openRoof:true};
     // In Chapters XI and XII this hall is the Curia's stand-in (environment-curia.js).
     keepAsCuriaStandIn(g,{e,profile,geometries});
+    seatObservers({root,e,p,m,tileSize,profile,instance,quality});
     return;
   }
   if(profile.civic)return;

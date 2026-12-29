@@ -7,7 +7,8 @@ import {skyPalette} from './sky.js';
 export function readableLighting(profile){
   const night=profile.timeOfDay==='night',balance=profile.grade??{};
   return {ambient:Math.max(night?.95:1.4,(profile.ambientIntensity??2.1)*.86*(balance.ambient??1)),
-    fill:night?.38:profile.civic?.62:.52,fillColor:night?'#adc4e5':'#f1e6d0',environment:night?.48:.56};
+    fill:night?.38:profile.civic?.62:profile.setting==='accession'?.79:.52,
+    fillColor:night?'#adc4e5':'#f1e6d0',environment:night?.48:.56};
 }
 
 // Original, small HDR radiance field. The visible sky and the reflections use

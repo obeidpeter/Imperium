@@ -65,6 +65,9 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     if(op.kind==='speak'){
       const c=op.command,speaker=c.unitId??'hero',toward=c.targetId??null;presenter()?.gesture?.(speaker,'speak',{toward});
       const changes=(outcome.forecast??lastForecast)?.stanceChanges??[];
+      for(const v of respondingDelegates(changes)){
+        presenter()?.gesture?.(v.id,v.to>v.from?'assent':'dissent',{toward:speaker,ms:1450});
+      }
       let netDelta=0;
       for(const change of changes){
         const delta=change.to-change.from;netDelta+=delta;
@@ -396,6 +399,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     const el=dom.coalition,c=Chamber.coalitionView(state());if(!el||!c)return;
     const whip=c.whip,risk=new Set((whip?.atRisk??[]).filter(r=>r.losesVote||r.stanceAfter<r.stanceBefore).map(r=>r.id));
     const key=JSON.stringify([c.votes,c.committed,c.wavering,c.against,c.promisesLeft,whip?.projectedVotesAfterRivals,whip?.atRisk,whip?.oneSpeechFlips,whip?.pivots,whip?.early,contest()?.status]);if(key===coalitionKey)return;coalitionKey=key;
+    presenter()?.setPivots?.(whip?.pivots??[]);
     const v=c.votes,seat=(m,kind)=>`<button type="button" class="rt-seat ${kind}${risk.has(m.id)?' at-risk':''}" data-person="${esc(m.id)}" data-bloc="${esc(m.bloc)}" `+
       `title="${esc(`${m.name} (${m.bloc}), ${signed(m.stance)}: ${kind==='against'?'against':kind}${risk.has(m.id)?'; at risk from the rivals’ next lobbying':''}. Click to talk.`)}">`+
       `<span aria-hidden="true">${esc(m.letter??'')}</span><b>${kind==='against'?'−':'✓'}</b><span class="visually-hidden">${esc(`${m.name}, ${kind}${risk.has(m.id)?', at risk':''}`)}</span></button>`;
@@ -526,8 +530,15 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     talk(personId,{quiet=false}={}){if(show)skip();if(live()&&(unit(personId)||personId===MAGISTRATE&&magistrate()||personId===MOTION))openTalk(personId,{quiet});},toggleMotion,
     hover:hoverAt,press,act,update,sync,reset,options,use,rivalArrows,hideRivals,canControl,skip,
     // A new presenter (the stage rebuilt): the reach and the forecast marks are drawn again.
-    invalidate(){reachKey='';badgesKey='';hudKey='';barKey='';},
+    invalidate(){coalitionKey='';reachKey='';badgesKey='';hudKey='';barKey='';},
     speakers:()=>Chamber.speakers(state()).filter(s=>s.standing),
     dispose(){closeTalk();presenter()?.setReach?.(null);presenter()?.setMarks({});canvas.removeEventListener('dragover',onDragOver);canvas.removeEventListener('drop',onDrop);}
   };
+}
+
+// A change of vote comes before a change of conviction. Leave the forecast
+// in its original order for the accessible transcript.
+export function respondingDelegates(changes){
+  const weight=v=>((v.from>=1)!==(v.to>=1)?100:0)+Math.abs(v.to-v.from);
+  return changes.filter(v=>v.from!==v.to).sort((a,b)=>weight(b)-weight(a)).slice(0,2);
 }

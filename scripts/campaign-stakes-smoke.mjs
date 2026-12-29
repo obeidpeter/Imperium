@@ -3,7 +3,7 @@ import http from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {revealControl,settingsCommand,closedBy} from './ui-smoke-navigation.mjs';
+import {revealControl,settingsCommand,closedBy,closePanel,menuCommand} from './ui-smoke-navigation.mjs';
 import {rehearse,strategies} from './career-strategies.mjs';
 import * as G from '../src/core/game.js';
 const dist=fileURLToPath(new URL(process.env.SOURCE_SITE?'../':'../dist/',import.meta.url)),out=fileURLToPath(new URL('../tests/visual-results/campaign/',import.meta.url));
@@ -30,7 +30,7 @@ async function open(id,width=390){
   if(page)await page.context().close();
   page=await browser.newPage({viewport:{width,height:844},hasTouch:true});
   page.setDefaultTimeout(60000);page.on('pageerror',e=>{report.errors.push(e.message);console.error(e);});
-  await page.addInitScript(()=>localStorage.setItem('sacramentum.settings',JSON.stringify({
+  await page.addInitScript(()=>localStorage.getItem('sacramentum.settings')||localStorage.setItem('sacramentum.settings',JSON.stringify({
     controlsModel:'realtime',controlsChosen:true,battleView:'2d',quality:'performance',qualityChoice:'performance',coach:false,guide:false,
     reducedMotion:true,storyScenes:false,paceChosen:true
   })));
@@ -38,6 +38,46 @@ async function open(id,width=390){
   await page.click('[data-cmd="import-code"]');await closedBy(page,()=>page.click('[data-cmd="confirm-import"]'));
   await page.waitForSelector(id.startsWith('promotion-')?'#promotion-title':'.camp-page .rt-scene[data-ready="true"]');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no side scrolling at '+width);
+}
+async function voice(){
+  await open('promotion-3');
+  const hear=button('voice-briefing','lucan'),caption=page.locator('#voice-caption');
+  await menuCommand(page,'settings');
+  for(const [name,percent] of [['soundtrack',15],['ambience',35],['voice',75]]){
+    const slider=await revealControl(page,'#'+name+'-volume');
+    await slider.press('Home');
+    for(let i=0;i<percent/5;i++)await slider.press('ArrowRight');
+    assert.equal(await slider.getAttribute('aria-valuetext'),percent+'%');
+  }
+  await closePanel(page);
+  await hear.tap();await caption.waitFor({state:'visible',timeout:15000});
+  assert.match(await caption.innerText(),/Lucan.*last watch/);
+  await menuCommand(page,'settings');
+  await (await revealControl(page,'#voice-volume')).press('Home');
+  await caption.waitFor({state:'hidden'});await closePanel(page);
+  await hear.tap();await page.getByText(/Speech volume is zero/).first().waitFor({state:'visible'});
+  assert.ok(!await caption.isVisible());
+  await page.reload();await menuCommand(page,'settings');
+  for(const [channel,value]of [['soundtrack','15'],['ambience','35'],['voice','0']]){
+    const slider=await revealControl(page,'#'+channel+'-volume');
+    assert.equal(await slider.inputValue(),value);
+  }
+  // Real decode of each new mono master. This is independent of host
+  // playback volume and never asks the player to leave the campaign online.
+  const decoded=await page.evaluate(async()=>{
+    const audio=new OfflineAudioContext(1,32000,32000);
+    const decoded=[];
+    for(const voice of ['oath','lucan','sabinus','instructor']){
+      const response=await fetch('./assets/audio/voice-'+voice+'.mp3');
+      const clip=await audio.decodeAudioData(await response.arrayBuffer());
+      let peak=0;
+      for(const sample of clip.getChannelData(0))peak=Math.max(peak,Math.abs(sample));
+      decoded.push({voice,seconds:clip.duration,channels:clip.numberOfChannels,peak});
+    }
+    return decoded;
+  });
+  for(const clip of decoded)assert.ok(clip.seconds>2&&clip.seconds<18&&clip.channels===1&&clip.peak>.1&&clip.peak<1);
+  record('Independent levels persist, zero silences a witness, four spoken clips decode',{decoded});
 }
 async function seal(){
   await open('promotion-3');
@@ -79,7 +119,7 @@ async function decree(){
   record('A named renegotiation survives the oath and appears in the epilogue');
 }
 try{
-  const tasks={seal,map,milan:()=>hearing('ch7-council','survivor-witness',/Lucan.*allowance/s),
+  const tasks={seal,voice,map,milan:()=>hearing('ch7-council','survivor-witness',/Lucan.*allowance/s),
     rome:()=>hearing('ch11-accounts','public-accounts',/Milan.*both seals/s),decree};
   for(const name of process.env.STAKES_CASE?.split(',')??Object.keys(tasks)){
     console.log('Running '+name);await tasks[name]();

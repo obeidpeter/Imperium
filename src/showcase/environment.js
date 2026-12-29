@@ -56,6 +56,7 @@ export function* buildEnvironment(scene,encounter,{tileSize=TILE_SIZE,quality='b
   // A real-time battle's structures: its fortification record (full-height curtains, rampart
   // breastworks). With the board kit's loaded model (board-kit.js) its pieces draw them instead.
   const e={id:encounter.id,kind:encounter.kind,width:encounter.width,height:encounter.height,terrain:terrainSnapshot,
+    approach:encounter.route??encounter.mission?.mode,
     ...(encounter.campPresentation?{campPresentation:encounter.campPresentation}:{}),
     ...(encounter.fortifications?{fortifications:encounter.fortifications}:{}),...(boardKit?{boardKit:true}:{})};
   const perf=quality==='performance',high=quality==='high',halfX=e.width*tileSize/2,halfZ=e.height*tileSize/2,regional=hasRegionalWorld(e),riverZ=distantRiverCentre(e,tileSize);

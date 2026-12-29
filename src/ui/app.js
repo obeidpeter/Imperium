@@ -386,13 +386,17 @@ function skirmishView(){
 async function turnStory(by){
   if(!story)return;const index=story.index+by;if(index<0)return;
   if(index>=story.lines.length){await endStory();return;}
-  story.index=index;updatePage(modal.querySelector('.scene-passage'),storyPassage(story));modal.querySelector('.scene-passage').scrollTop=0;
+  stopPassage();story.index=index;updatePage(modal.querySelector('.scene-passage'),storyPassage(story));modal.querySelector('.scene-passage').scrollTop=0;
   // Back rests on the first passage: the focus must not rest on it.
   if(!index)modal.querySelector('[data-cmd="scene-next"]').focus({preventScroll:true});
 }
+function stopPassage(){
+  soundscape.stopVoice();
+  if(story?.reading)try{globalThis.speechSynthesis?.cancel();story.reading=false;}catch{}
+}
 async function endStory(){
   const told=story;if(!told)return;
-  story=null;if(modal.open)modal.close();mountCeremony();mountPainting();
+  stopPassage();story=null;if(modal.open)modal.close();mountCeremony();mountPainting();
   if(told.replay)return;
   // A save under way finishes first; by then another chronicle may be open, or the march begun.
   for(let waited=0;sessionGate.busy&&waited<8000;waited+=50)await new Promise(resolve=>setTimeout(resolve,50));
@@ -720,6 +724,7 @@ function mountFieldStage(){
       import('../showcase/flat-stage.js').then(({FlatStage})=>{
         if(field!==mine||!canvas.isConnected)return;mine.flatLoading=false;
         mine.flat=new FlatStage(canvas,{onFrame:cost=>{graphics.recordFrame(cost,{hidden:document.hidden,active:!modal.open});field?.runtime?.frameDone();}});
+        mine.flat.setAudio(settings.audio,settings.audioVolume);mine.flat.setReducedMotion(settings.reducedMotion);
         mine.runtime?.attach(mine.flat);canvas.parentElement.dataset.ready='true';
       }).catch(error=>{console.error(error);toast(`The 2D view could not start: ${error.message}`);});
     }
@@ -1423,8 +1428,8 @@ document.addEventListener('input',event=>{
   if(!results||!browse)return;
   results.hidden=!query;browse.hidden=!!query;results.innerHTML=query?helpSearchResults(GUIDE_HELP,query):'';
 });
-document.addEventListener('pointerdown',()=>{soundscape.unlock();if(settings.audio)battleStage.unlock();},{passive:true});
-document.addEventListener('keydown',()=>{soundscape.unlock();if(settings.audio)battleStage.unlock();});
+document.addEventListener('pointerdown',()=>{soundscape.unlock();if(settings.audio){battleStage.unlock();field?.flat?.sound?.unlock();}},{passive:true});
+document.addEventListener('keydown',()=>{soundscape.unlock();if(settings.audio){battleStage.unlock();field?.flat?.sound?.unlock();}});
 document.addEventListener('click',
   async event=>{
     const node=event.target.closest?.('.tabula-node[data-theatre]');
@@ -1550,7 +1555,9 @@ case 'story-scene':openStory({replay:true});break;
 case 'campfire-scene':openCampfire();break;
 case 'scene-speak':{
   const line=story?.lines?.[story.index];
-  if(!line||!speakLine(line.text,{enabled:true}))toast('Browser speech synthesis is unavailable on this device.');
+  if(!settings.voiceVolume){toast('Speech volume is zero. Adjust it in Sound settings.');break;}
+  if(!line||!speakLine(line.text,{enabled:true,volume:settings.voiceVolume}))toast('Browser speech synthesis is unavailable on this device.');
+  else story.reading=true;
   break;
 }
 case 'scene-next':await turnStory(1);break;
@@ -1601,8 +1608,12 @@ case 'company-up':
         const ids=[...Game.companyPlan(state).selectedIds],from=Number(id),to=from+(cmd==='company-up'?-1:1);
         if(to>=0&&to<ids.length){[ids[from],ids[to]]=[ids[to],ids[from]];await change(()=>Game.selectCompany(state,ids),{tone:null});}break;
       }
-case 'voice-briefing':settings.voices=true;saveSettings();soundscape.configure(settings);if(!await soundscape.speak(id))toast('The recording is unavailable. '+
-  'The complete briefing is shown beside this button.');break;
+case 'voice-briefing':{
+  if(!settings.voiceVolume){toast('Speech volume is zero. Adjust it in Sound settings.');break;}
+  settings.voices=true;saveSettings();soundscape.configure(settings);
+  if(!await soundscape.speak(id)&&b.isConnected)toast('The recording is unavailable. The complete line is printed here.');
+  break;
+}
 case 'negotiate':await change(()=>Game.negotiate(state,id));break;
 case 'stratagem':await change(()=>Game.selectStratagem(state,id));break;
 case 'judge':await change(()=>Game.judge(state,id));break;
@@ -1843,9 +1854,11 @@ document.addEventListener('change',async event=>{
   if(['music-setting','ambience-setting','voices-setting'].includes(control.id)){
     settings[control.id.replace('-setting','')]=control.checked;saveSettings();soundscape.configure(settings);soundscape.unlock();
   }
-  if(control.id==='soundtrack-volume'){
-    settings.soundtrackVolume=audioLevel(Number(control.value)/100);saveSettings();soundscape.configure(settings);soundscape.unlock();
-    const label=document.querySelector('#soundtrack-volume-value');if(label)label.textContent=Math.round(settings.soundtrackVolume*100)+'%';
+  if(['soundtrack-volume','ambience-volume','voice-volume'].includes(control.id)){
+    const channel=control.id.replace('-volume','Volume'),level=audioLevel(Number(control.value)/100);
+    settings[channel]=level;saveSettings();soundscape.configure(settings);soundscape.unlock();
+    const percent=Math.round(level*100)+'%',label=document.querySelector('#'+control.id+'-value');
+    if(label)label.textContent=percent;control.setAttribute?.('aria-valuetext',percent);
   }
   if(control.id==='figure-style'){
     settings.figureStyle=FIGURE_STYLES.includes(control.value)?control.value:'sculpted';saveSettings();battleStage.figures(settings.figureStyle);
@@ -1866,7 +1879,7 @@ document.addEventListener('change',async event=>{
   }
   if(control.id==='audio-volume'){
     settings.audioVolume=audioLevel(Number(control.value)/100);saveSettings();soundscape.configure(settings);soundscape.unlock();
-    battleStage.audio(settings.audio,settings.audioVolume);battleStage.unlock();const label=document.querySelector('#audio-volume-value');
+    battleStage.audio(settings.audio,settings.audioVolume);field?.flat?.setAudio(settings.audio,settings.audioVolume);battleStage.unlock();const label=document.querySelector('#audio-volume-value');
     if(label)label.textContent=Math.round(settings.audioVolume*100)+'%';sound('click',settings.audio,settings.audioVolume);
   }
   if(control.id==='desktop-fullscreen'){desktop?.window?.setFullscreen?.(control.checked);}
@@ -1888,7 +1901,7 @@ document.addEventListener('change',async event=>{
   if(['audio-setting','motion-setting'].includes(control.id)){
     stopMotion();pendingMotion=null;replay.stop();settings[control.id==='audio-setting'?'audio':'reducedMotion']=control.checked;saveSettings();
     soundscape.configure(settings);soundscape.unlock();document.documentElement.dataset.reduced=settings.reducedMotion;
-    battleStage.audio(settings.audio,settings.audioVolume);battleStage.reduced(settings.reducedMotion);mountPainting();
+    battleStage.audio(settings.audio,settings.audioVolume);field?.flat?.setAudio(settings.audio,settings.audioVolume);battleStage.reduced(settings.reducedMotion);field?.flat?.setReducedMotion(settings.reducedMotion);mountPainting();
     if(settings.audio){battleStage.unlock();if(!uses3D())sound('click',true,settings.audioVolume);}else stopAudio();paint();
   }
 });

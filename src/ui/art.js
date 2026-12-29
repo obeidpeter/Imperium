@@ -69,6 +69,9 @@ export function chapterAudioAssets(chapter=1){
   else keys.push('ambience-frontier'); // Chapter XI camp precedes its civic encounters.
   if(council)keys.push('music-council','ambience-council','voice-council');
   if(n===1)keys.push('voice-arrival','voice-varro');
+  if(n===1||n===12)keys.push('voice-oath');
+  if(n===3)keys.push('voice-lucan','voice-sabinus');
+  if(n===12)keys.push('voice-instructor');
   if(n>=4)keys.push('voice-rally');
   return [...new Set(keys)].map(key=>`./assets/audio/${key}.mp3`);
 }

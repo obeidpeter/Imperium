@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three/three.module.js';
-import {hash} from './environment-layout.js';
+import {hash,terrainAt,gridToWorld} from './environment-layout.js';
 import {stagingEdge} from './environment-staging.js';
 import {FINALE_CROWD_DATA,FINALE_CROWD_SOURCE,FINALE_CROWD_CLIPS} from './finale-crowd-data.js';
 import {aurelianWallBounds,aurelianWallPieces} from './aurelian-walls.js';
@@ -16,6 +16,16 @@ import {FINALE_STANDARD_MODELS,worldAssetShown} from '../ui/world-catalog.js';
 export function createMassedSoldierGeometry({detail='near'}={}){
   const data=FINALE_CROWD_DATA[detail]??FINALE_CROWD_DATA.near,geometry=new THREE.BufferGeometry();
   for(const name of ['position','normal','color'])geometry.setAttribute(name,new THREE.Float32BufferAttribute(data[name],3));
+  // At about a dozen pixels the face and shins used to disappear into the
+  // ranks behind. Recover the lit edges on the mesh itself, in linear space.
+  const {position,color}=geometry.attributes;
+  for(let i=0;i<position.count;i++){
+    const y=position.getY(i);if(y>1.73||Math.abs(position.getX(i))>.219)continue;
+    if(y>1.48){
+      const helmet=y>1.59;
+      color.setXYZ(i,helmet?.72:.69,helmet?.6:.39,helmet?.37:.23);
+    }else if(y>.11&&y<.5)color.setXYZ(i,.45,.33,.215);
+  }
   // The two joints each vertex follows through the baked clips, and their weights.
   geometry.setAttribute('crowdJoint',new THREE.Float32BufferAttribute(data.skinIndex,2));geometry.setAttribute('crowdWeight',new THREE.Float32BufferAttribute(data.skinWeight,2));
   geometry.setIndex(data.index);geometry.computeBoundingBox();geometry.computeBoundingSphere();geometry.userData.crowdSource=FINALE_CROWD_SOURCE;return geometry;
@@ -95,10 +105,66 @@ export function finaleStandardSpot(block){
 /** Each side's code-built vexilla, a batch of poles and one of cloths, where the side's generated vexillum (G2) can
  * stand in their place: the generated one hides them once it is placed (scenery-models.js). */
 export const finaleVexillumBatches=side=>Object.freeze([`finale vexillum poles: ${side}`,`finale vexillum cloths: ${side}`]);
+export function approachStyle(route){
+  if(route==='settlement'||route==='surrender')return 'parley';
+  return route==='defection'?'defection':'battle';
+}
+function stageVia({root,e,p,m,tileSize,instance,height,layout,style}){
+  const hx=e.width*tileSize/2,gate=layout.gateZ;
+  const cloth=style==='parley'?'#fff2c7':style==='defection'?'#822e52':'#ac382b';
+  let slabs=0;
+  const pave=(x,z,w,d,tone)=>{
+    const y=height(x,z),rise=height(x+w*.5,z)-height(x-w*.5,z);
+    instance('authored flagstones',p.box,m.marble,[x,y-.025,z],[w-.018,.078,d-.012],[0,0,Math.atan2(rise,w)],new THREE.Color(tone));
+    slabs++;
+  };
+  // Old basalt beneath the approach. Restrict in-board stones to road
+  // tiles so the gate, water, command posts and rock remain unmistakeable.
+  for(let y=0;y<e.height;y++)for(let x=0;x<e.width;x++){
+    if(terrainAt(e,x,y)!=='road')continue;
+    const point=gridToWorld({x,y},e,tileSize);
+    for(let row=-1;row<=1;row++)for(const side of [-1,1]){
+      const split=(row===0?.09:-.07)*tileSize;
+      pave(point.x+side*tileSize/4+split/2,point.z+row*tileSize/3,tileSize/2-side*split,tileSize/3,
+        row===0?'#bfafa4':'#ae9b88');
+    }
+  }
+  for(let i=0;i<9;i++)for(let row=-2;row<=2;row++)pave(hx+.5+i,gate+row*.824,1,.824,row===0?'#c9b299':'#b0967f');
+  // Battered scaffolds left and right of the gate, well outside the
+  // playable rectangle. Their cloth hangs toward the avenue.
+  for(const side of [-1,1]){
+    const x=layout.wallX-3.56,z=gate+side*7.85,y=height(x,z);
+    for(const u of [-1.26,1.26])for(const d of [-.58,.58]){
+      instance('finale timber',p.cylinder,m.wood,[x+d,y+3.3,z+u],[.079,7.55,.079]);
+    }
+    for(const sign of [-1,1]){
+      instance('finale timber',p.cylinder,m.wood,[x-.58,y+2.8,z],[.065,5.18,.065],[sign*.509,0,0]);
+    }
+    for(const lift of [2.65,5.18])instance('Via scaffold',p.box,m.wood,[x,y+lift,z],[1.65,.16,3]);
+    instance('massed legion shields',p.box,m.cloth,[x-.79,y+4.39,z],[.06,1.76,1.35],[0,0,0],new THREE.Color(cloth));
+    // The parley canopy carries plain linen. To invite defections the two
+    // sides' colours lean together. Battle flies separated red vexilla.
+    for(let i=0;i<3;i++){
+      const sx=hx+1.08+i*2.52,sz=gate+side*(style==='battle'?5.16:4.81-i*.64),base=height(sx,sz);
+      const lean=style==='defection'?-.31*side:0,top=style==='parley'?3.26:3.92+i*.32;
+      const dyed=style==='defection'?(i===0?'#48698c':i===1?'#b43a2e':cloth):cloth;
+      instance('finale timber',p.cylinder,m.wood,[sx,base+top/2,sz+Math.sin(lean)*top/2],[.056,top,.056],[lean,0,0]);
+      instance('massed legion shields',p.box,m.cloth,[sx,base+top-.73,sz+Math.sin(lean)*(top-.73)],[.09,1.12,.84],[lean,0,0],new THREE.Color(dyed));
+      if(style==='parley'&&i===1){
+        instance('massed legion shields',p.box,m.cloth,[sx,base+top-.37,sz],[5.14,.11,1.96],[side*.14,0,0],new THREE.Color('#fff2d1'));
+        instance('Via scaffold',p.box,m.wood,[sx,base+.91,sz],[2,.18,.84]);
+        for(const dx of [-.76,.76])instance('Via scaffold',p.box,m.wood,[sx+dx,base+.45,sz],[.18,.9,.62]);
+      }
+    }
+  }
+  root.userData.via={style,slabs,standards:6};
+}
 export function addFinaleApproach({root,e,p,m,profile,height,tileSize,quality,instance,geometries,animated=[],ownMaterial=material=>material,wallsKit=null,desktop}){
   if(profile.staging?.key!=='rome-approach')return null;
   const perf=quality==='performance',layout=finaleLayout(e,tileSize,{quality}),{wallX,gateZ,gateGap,reach}=layout;
   const tint=(hex,k)=>new THREE.Color(hex).multiplyScalar(.86+hash(k,17)*.24);
+  const style=approachStyle(e.approach);
+  stageVia({root,e,p,m,tileSize,instance,height,layout,style});
   const wall='squared mudbrick masonry';
   // Trees and ground cover keep off the walls' ground (environment.js), kit or code-built:
   // the curtain stands within the kit's footprint.
@@ -130,8 +196,11 @@ export function addFinaleApproach({root,e,p,m,profile,height,tileSize,quality,in
     for(let r=0;r<block.ranks;r++)for(let f=0;f<block.files;f++){
       const lx=(f-(block.files-1)/2)*FILE_GAP+(hash(b,r,f)-.5)*.12,lz=-(r-(block.ranks-1)/2)*RANK_GAP,x=block.x+c*lx+s*lz,z=block.z-s*lx+c*lz,y=height(x,z),yaw=block.yaw+(hash(f,r,b)-.5)*.16,k=b*100+r*10+f;
       const detail=!perf&&r===0,scale=.97+hash(k,31)*.06;root.userData.massedCrowd[detail?'near':'distant']++;
-      instance(detail?'massed legion front ranks':'massed legion figures',detail?body:distant,soldierMaterial,[x,y,z],[scale,scale,scale],[0,yaw,0],tint('#ffffff',k));
-      instance('massed legion shields',p.box,m.cloth,[x+Math.sin(yaw)*.3-Math.cos(yaw)*.12,y+.95,z+Math.cos(yaw)*.3+Math.sin(yaw)*.12],[.56,.86,.07],[0,yaw,0],tint(palette.shield,k+3));
+      instance(detail?'massed legion front ranks':'massed legion figures',detail?body:distant,soldierMaterial,[x,y,z],[scale,scale,scale],[0,yaw,0],tint('#ffffff',k).multiplyScalar(detail?1.12:1.38));
+      const cover=style==='parley'?.7:style==='defection'&&r%2?.75:1;
+      const level=(.78+cover*.16+hash(k,71)*.04)*scale;
+      instance('massed legion shields',p.box,m.cloth,[x+Math.sin(yaw)*.25-Math.cos(yaw)*.16,y+level,z+Math.cos(yaw)*.25+Math.sin(yaw)*.16],
+        [.48,.72*cover,.066],[.1*(r%2),yaw+.09*(r%3-1),.046*(f%3-1)],tint(palette.shield,k+3));
     }
     // One vexillum per block, its cloth in the block's colours. Where the side's generated vexillum can stand (the
     // desktop app, above Performance), the code-built ones are batches of their own, which it hides once placed;

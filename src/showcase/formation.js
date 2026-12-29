@@ -58,7 +58,12 @@ export function placeFollowers(group,{slots=[],visible=0,heightAt=null,max=8}={}
 // fixed fraction of a second later, so a swing or a step ripples through the
 // rank. Banks are chosen per man from his unit and slot, never at random.
 export const POSE_BANK_DELAYS=Object.freeze([0,.11,.23,.36]);
-export function poseBank(id,index){let h=2166136261;for(const c of `${id}:bank:${index}`)h=Math.imul(h^c.charCodeAt(0),16777619);return (h>>>0)%POSE_BANK_DELAYS.length;}
+export function poseBank(id,index){
+  // A file responds in order, with small offsets inside each rank. Keep
+  // the same four histories and a stable choice across rebuilds.
+  let h=2166136261;for(const c of `${id}:bank:${index}`)h=Math.imul(h^c.charCodeAt(0),16777619);
+  return Math.min(POSE_BANK_DELAYS.length-1,Math.floor(index/3)+(h&1));
+}
 const CROWD_VERTEX_HEAD='attribute vec4 crowdOffset;\nattribute float crowdBank;\nattribute vec2 crowdVariation;\nvarying float vCrowdTint;\nuniform float crowdBones;\nvec3 crowdTurn(vec3 v){float c=cos(crowdOffset.w),s=sin(crowdOffset.w);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}\n';
 const CROWD_SKIN_BASE=`#ifdef USE_SKINNING
   float crowdBoneBase=crowdBank*crowdBones;

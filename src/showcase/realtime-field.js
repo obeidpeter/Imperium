@@ -8,6 +8,7 @@ import {abilityKey,autoPauseReason,commandOptions,nearestUse,nextTarget,pointerI
 import {actorById,liftable,validate} from '../core/realtime/abilities.js';
 import {objectById} from '../core/realtime/motion.js';
 import {ABILITIES,FIELD_BAR,FIELD_ORDER,REASONS,TIME,capabilityTasks} from '../data/realtime-rules.js';
+import {createFieldAlerts} from '../ui/field-alerts.js';
 import {CARD} from '../data/realtime-squads.js';
 import {createLivePresenter,simPoint,stageEncounter,stageTile} from './live-figures.js';
 import {createFlatPresenter} from './flat-stage.js';
@@ -262,8 +263,10 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
 
   // Squads (from Chapter IV): the squad bar, Command pips, command card and order marker (squad-control.js).
   // A fight without squads (Chapters I–III, a camp) shows none of their controls.
+  const alerts=createFieldAlerts({say,cue:(id,options)=>{if(stage?.sound?.cue(id,options))stage.cuesPlayed++;}});
+  const squadFeedback=(text,options)=>options?.warning?alerts.refused(text):say(text,options);
   const makeSquads=()=>{
-    if(world.squads)return createSquadControl({world:()=>world,dom,issue:c=>issue(c),say,presenter:()=>presenter,keymap,canvas,place:(pointer,id,at)=>place(pointer,id,at)});
+    if(world.squads)return createSquadControl({world:()=>world,dom,issue:c=>issue(c),say:squadFeedback,presenter:()=>presenter,keymap,canvas,place:(pointer,id,at)=>place(pointer,id,at)});
     for(const el of [dom.squadBar,dom.clearButton,dom.commandPips,dom.commandCard])if(el)el.hidden=true;if(dom.abilityBar)dom.abilityBar.hidden=false;return null;
   };
   let squads=null;
@@ -278,7 +281,10 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     changed:()=>{squads?.update(true);readoutAt=-Infinity;saveResume('orders');}});
   function issue(command){
     const outcome=queueCommand(world,command);
-    if(!outcome.ok)say(REASONS[outcome.reason]??'That cannot be done now.',{warning:true});
+    if(!outcome.ok){
+      const reason=REASONS[outcome.reason]??'That cannot be done now.';
+      if(command.kind==='order')alerts.refused(reason);else say(reason,{warning:true});
+    }
     else{hurryClock(clock);showPlanned();if(command.actorId===world.controlled&&SPRING_BACK.has(command.kind))stage?.springBack?.();}
     return outcome;
   }
@@ -331,10 +337,11 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   function handleEvents(events){
     const report=(text,options={})=>say(text,{source:'simulation',...options});
     if(signalWorld!==world){signalWorld=world;signalTick=-Infinity;}
+    const urgent=alerts.watch(world,events);
     const signal=commandSoundCue(events,world);
     const latin=latinCommandCallout(events,world);
     const activeCue=latin?.cue&&['order-testudo','order-cuneus','order-charge'].includes(latin.cue)?latin.cue:signal;
-    if(activeCue&&world.tick-signalTick>=TIME.ticksPerSecond*1.6&&stage?.sound?.cue(activeCue,{intensity:.8})){signalTick=world.tick;stage.cuesPlayed++;}
+    if(!urgent&&activeCue&&world.tick-signalTick>=TIME.ticksPerSecond*1.6&&stage?.sound?.cue(activeCue,{intensity:.8})){signalTick=world.tick;stage.cuesPlayed++;}
     if(latin)presenter?.note?.(latin.squadId??latin.actorId??world.heroId,latin.latin,'#f3d48d');
     const mine=world.controlled,party=new Set([world.heroId,...world.party]);
     let pause=null;
@@ -351,7 +358,6 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       if(e.kind==='riposte-ready'&&e.actorId===mine)report('Timed guard! Counter-riposte ready (+6 Attack, +2 damage).',{announce:true,priority:2});
       if(e.kind==='path-technique'&&e.actorId===mine)report(`${pathTechniqueFor(me()).name}${e.latin?` — “${e.latin}!”`:''}`,{announce:true,priority:2});
       if(e.kind==='weapon-swap'&&e.actorId===mine)report(`Swapped to ${ITEMS[e.weapon]?.name??e.weapon}.`,{announce:true});
-      if(e.kind==='champion-telegraph')report(`${nameOf(e.actorId)} winds up ${e.name}: brace or step clear!`,{warning:true,announce:true,priority:3,ms:4200});
       if(e.kind==='telegraph-dodged')report(`${nameOf(e.actorId)}’s ${e.name} swings wide — strike while he staggers!`,{announce:true,priority:2});
       if(e.kind==='finale-escalation'){report(e.message,{warning:true,announce:true,priority:3,ms:6500});if(stage?.sound?.cue('champion-horn',{side:'enemy',intensity:1}))stage.cuesPlayed++;}
       if(e.kind==='stuck')report('The pilum sticks in his shield: it blocks half as often now.');
@@ -376,7 +382,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
         if(line)report(line.text,{announce:true,warning:e.what==='opportunities-closed'});}
       if(e.kind==='capability-needed')report(`The objective is held: now ${capabilityTasks(e.missing)}.`,{warning:true,announce:true,priority:2});
       if(e.kind==='work-stopped'&&e.actorId===mine)report('Your work is interrupted.',{warning:true,priority:2});
-      if(e.kind==='rejected'&&e.actorId===mine)report(REASONS[e.reason]??'That cannot be done now.',{warning:true,announce:true,source:'input'});
+      if(e.kind==='rejected'&&e.actorId===mine)alerts.refused(REASONS[e.reason]??'That cannot be done now.');
       if(e.kind==='blocked'&&e.actorId===mine)report(REASONS[e.reason],{warning:true,source:'input'});
       if(e.kind==='war-cry')report(`${nameOf(e.actorId)} raises the war cry.${world.party.length?' The companions answer: “Roma!”':''}`);
       if(e.kind==='talk'&&e.actorId===mine)openSoon(()=>callbacks.onTalk?.(e.targetId));
@@ -1011,7 +1017,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     // The 3D stage poses figures; the 2D view (flat-stage.js) draws them on its canvas.
     presenter=(stage.flat?createFlatPresenter:createLivePresenter)(stage,{world:()=>world,alpha:()=>clockAlpha(clock),beforeFrame,paused:()=>clock.paused&&!stepping(clock),
       // Floating numbers and objective markers are the player's to turn off (presentation only).
-      view:()=>({textScale:options.textScale??1,highContrast:options.highContrast,numbers:options.floatingNumbers!==false,markers:options.objectiveMarkers!==false,targetId:chamber?.target??keyTarget,selectedAbility:ability})});
+      view:()=>({appearance:appearance(),textScale:options.textScale??1,highContrast:options.highContrast,numbers:options.floatingNumbers!==false,markers:options.objectiveMarkers!==false,targetId:chamber?.target??keyTarget,selectedAbility:ability})});
     presenter.labelSpace=labelSpace;
     stage.objectiveMarkers=options.objectiveMarkers!==false;
     stage.setLive(presenter);presenter.setRanges(ranges);presenter.setMarks(marks);presenter.setSelection?.(squads?.selection??[]);presenter.setMarker?.(squads?.marker??null);

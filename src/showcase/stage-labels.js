@@ -35,8 +35,10 @@ export const stageLabels={
     label.dataset.type=readout.type;label.dataset.role=labelRole(u);if(u.bloc)label.dataset.bloc=u.bloc;else delete label.dataset.bloc;
     label.classList.toggle('named',namedFigure(u));
     const refs=this.labelRefs.get(u.id);refs.name.textContent=u.name||u.id;refs.signal.textContent=readout.signal;refs.detail.textContent=readout.detail;
-    refs.short.textContent=readout.type==='vote'?`${u.bloc||'Delegate'} · ${readout.value>=1?'Supports':readout.value===0?'Undecided':'Against'}`:readout.type==='resolve'?`${readout.value} R`:'';
-    refs.short.title=readout.signal;
+    refs.short.textContent=readout.type==='vote'?`${readout.value>0?'+':''}${readout.value}`:readout.type==='resolve'?`${readout.value} R`:'';
+    refs.short.title=readout.type==='vote'?`${u.name} · ${u.bloc??'Delegate'} · ${readout.signal}`:readout.signal;
+    refs.short.setAttribute('aria-label',refs.short.title);
+    refs.width=0;
     if(u.standard&&refs.standard!==u.standard){
       label.classList.add('has-standard');refs.standard=u.standard;
       const role=label.querySelector('.world-role');
@@ -62,7 +64,9 @@ export const stageLabels={
     this.lastLabelBoxes=protectedBoxes;if(unchanged&&!this.animation&&!this.labelSizeDirty&&!this.labelContentDirty)return;this.labelContentDirty=false;
     for(const [id,actor]of this.actors){
       const label=this.labels.get(id),refs=this.labelRefs.get(id);if(!actor.group.visible){label.dataset.layout='offscreen';continue;}
-      const screen=this.screenPoint.copy(actor.group.position);screen.y+=(actor.group.userData.actor?.height??2.03)+.12;screen.project(this.camera);
+      const aid=label.dataset.type==='aid',pivot=this.live?.pivotal?.(id)===true;
+      if(label.classList.contains('pivotal')!==pivot){label.classList.toggle('pivotal',pivot);refs.width=0;}
+      const screen=this.screenPoint.copy(actor.group.position);screen.y+=aid?1.4:(actor.group.userData.actor?.height??2.03)+.12;screen.project(this.camera);
       if(this.labelSizeDirty||!refs.width||refs.effectText!==refs.effect.textContent){
         refs.width=label.offsetWidth;refs.height=label.offsetHeight;refs.effectText=refs.effect.textContent;
       }
@@ -74,9 +78,9 @@ export const stageLabels={
         label.classList.toggle('ordered',chosen);
       }
       const effect=!!refs.effect.textContent,
-        priority=id===this.inspected||id===this.hovered?110:id===this.selected?100:standard?.chosen?90:effect?80:standard?52:label.dataset.type==='vote'?40:30;
+        priority=id===this.inspected||id===this.hovered?110:aid?105:id===this.selected?100:standard?.chosen?90:effect?80:pivot?77:standard?52:label.dataset.type==='vote'?40:30;
       const selectedActor=this.actors.get(this.selected),
-        relevant=standard?.chosen||contextualLabelVisible({view:this.cameraView,selected:id===this.selected,focused:id===this.inspected||id===this.hovered,effect,
+        relevant=aid||pivot||standard?.chosen||contextualLabelVisible({view:this.cameraView,selected:id===this.selected,focused:id===this.inspected||id===this.hovered,effect,
           vote:label.dataset.type==='vote',enemy:label.classList.contains('enemy'),
           distance:selectedActor?actor.group.position.distanceTo(selectedActor.group.position):Infinity});
       if(!relevant){label.style.visibility='hidden';label.dataset.layout='context';continue;}

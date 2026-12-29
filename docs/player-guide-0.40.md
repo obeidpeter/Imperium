@@ -1430,8 +1430,9 @@ struck stops the work. Using an object spends no Command and no Stamina.
   own: his attributes rise with his rank, and veterans with two
   completed deployments can specialise.
 
-- A companion whose Health reaches zero is **down**, not dead. Bind his
-  wounds or carry him to safety. A companion still down when the
+- A companion whose Health reaches zero is **down**. A cross marks him
+  while he can still be helped, even if there is no room for a name.
+  Bind his wounds or carry him to safety. A companion still down when the
   encounter ends is wounded, and spends a few encounters in the
   valetudinarium.
 
@@ -1658,7 +1659,9 @@ Talk to each member, or ask about his interests, before you speak. In
 the 3D chamber the members wear plain white togas, and a member's bloc
 is shown twice, so it never rests on colour alone: by the trim across
 his toga's folded band, from the left shoulder, and by the letter on his
-stance marker.
+stance marker. The two names picked out on the floor match **Watch**
+in the vote forecast. A raised hand or a refusal after a speech shows
+who changed their stance. Check **Votes & delegates** for the numbers.
 
 | **Bloc**        | **Toga trim and letter**                    | **Responds to**                            |
 |-----------------|---------------------------------------------|--------------------------------------------|
@@ -2137,8 +2140,14 @@ measurements under **Performance diagnostics**.
 | Sound effects                  | Optional, off by default, with an Effects volume. Every action is understandable without sound. Your soldier's footsteps follow the ground: paving, earth or wading through water.                                           |
 | Music                          | Original strings, reeds and percussion.                                                                                                                                                                                      |
 | Environmental ambience         | River, rain, courtyards and chambers. Walking through a camp adds short sounds of the place: the river, wind, a workshop or a room. At the principia and the valetudinarium, and in the chambers, it is quieter and muffled. |
-| Voiced briefings               | Selected moments, with the complete text always shown.                                                                                                                                                                       |
-| Music, ambience & voice volume | One volume for the soundscape.                                                                                                                                                                                               |
+| Speech                         | Hear the oath, briefings and selected witnesses. The complete text stays available.                                                                                                                                                                       |
+| Music, ambience & speech       | Set each level separately. Speech lowers the music and background sounds as it plays.                                                                                                                                                                                               |
+
+
+A horn and **⚠** warn of a heavy attack. Brace or move clear of the
+marked area. A falling note and **⚑** draw attention to a wavering
+line. A double knock and **×** give the reason for a refused order.
+These messages also appear with the sound turned off.
 
 ## Saves & offline
 

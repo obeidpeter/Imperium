@@ -1,3 +1,4 @@
+import {dressBanks,wheelRuts} from './environment-crossings.js';
 import * as THREE from '../../vendor/three/three.module.js';
 import {gridToWorld,terrainAt,hash,smooth,roadSegments,isTrainingGround,RIVER_WATER_LEVEL,MARSH_WATER_LEVEL,MARSH_SHEET_MARGIN,marshSheetAlpha} from './environment-layout.js';
 import {createRoadSurfaceSampler} from './environment-road-surface.js';
@@ -92,6 +93,7 @@ export function addCampaignTerrain({root,e,p,m,profile,height,tileSize,instance,
     geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
     const water=p.mesh(root,geometry,m.riverWater);water.name='authored river channel water';water.castShadow=false;water.receiveShadow=true;water.renderOrder=2;
   }
+  dressBanks({root,e,wet,tileSize,height,instance,pebble,reed,m,p});
   for(const cell of wet){
     const {x,y}=cell,point=gridToWorld(cell,e,tileSize);cells.push({type:cell.type,x,y});
     if(cell.type!=='ford')continue;
@@ -196,5 +198,6 @@ export function addCampaignTerrain({root,e,p,m,profile,height,tileSize,instance,
         instance(masonry(m.stone),p.masonryBlock,m.stone,[kx,height(kx,kz)+.05,kz],[ux?.42:.16,.12,ux?.16:.42],[0,(hash(s,side)-.5)*.06,0],tint('#cfc7b5',s*9,side+3));}
     }
   }
+  wheelRuts({root,e,roads,height,p,m});
   root.userData.terrainFeatures=cells;
 }

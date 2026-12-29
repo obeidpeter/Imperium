@@ -93,6 +93,11 @@ export function createEnvironmentMaterials({loadTextures=true,profile=null,quali
     m.red.color.set(a.accent);
     if(a.masonry==='mudbrick')m.brick.color.set('#b99a73');
     if(a.masonry==='brick')m.brick.color.set('#a77962');
+    // Aurelian's curtain carries its own earthy instance colours. Avoid
+    // multiplying a second dark red into the brick and tower shadows.
+    if(profile.setting==='accession'&&!profile.civic){
+      m.brick.color.set('#eed6c2');m.marble.color.set('#fbf1dd');
+    }
   }
   // The ground blends the photographed layers by the board's cells (terrain-material.js);
   // the stage sets its splat map once built. Performance draws them without normal maps.

@@ -7,8 +7,9 @@ import {politicalPosition, INTEREST_EFFECTS} from '../core/contest.js';
 import {BLOC_AFFINITIES} from '../data/contest-balance.js';
 const bounded = (n, max) => Math.max(0, Math.min(1, Number(n) / Math.max(1, Number(max)) || 0));
 export const civicActor = unit => ['speaker', 'voter'].includes(unit.role);
-export const actorVisible = unit => !unit.hidden && (civicActor(unit) || (unit.resolve ?? unit.hp ?? 0) > 0);
+export const actorVisible = unit => !unit.hidden && (!!unit.aid || civicActor(unit) || (unit.resolve ?? unit.hp ?? 0) > 0);
 export function actorReadout(unit, encounter) {
+  if(unit.aid)return {type:'aid',tone:'support',value:0,ratio:0,signal:'✚ '+unit.aid,detail:unit.name};
   if (unit.role === 'voter') {
     const stance = Number(unit.stance) || 0, promised = encounter.promises?.includes(unit.id);
     const agreed = encounter.staged?.agreements?.some(a => a.personId === (unit.negotiatorId || unit.id));

@@ -1,5 +1,6 @@
 import {payHearing,rollHistory} from '../core/hearings.js';
 import {decreeOptions,decreeAccount} from '../core/decrees.js';
+import {VOICE_LINES} from './soundscape-data.js';
 import {esc} from './view-helpers.js';
 
 export function rollCard(state){
@@ -10,9 +11,11 @@ export function rollCard(state){
 }
 export function payHearingPanel(state){
   const h=payHearing(state);if(!h)return state.payRoll?rollCard(state):'';
+  const id=h.witness.toLowerCase(),line=VOICE_LINES[id];
   return `<section class="appointment-choice" aria-labelledby="roll-title">
     <p class="eyebrow">THE CLERK’S BENCH · AFTER THE RECOVERY</p><h2 id="roll-title">One unpaid watch</h2>
     <p>${esc(h.opening)} The report already bears the name of ${esc(h.clerk)}. Which entry will you file?</p>
+    <blockquote>${esc(h.witness)} · “${esc(line.text)}” <button data-cmd="voice-briefing" data-id="${id}">Hear the witness</button></blockquote>
     <div>${h.options.map(o=>`<article><q>${esc(o.entry)}</q><p>${esc(o.summary)}</p>
       <button data-cmd="seal-roll" data-id="${o.id}" ${o.available?'':'disabled'}>${esc(o.label)}</button></article>`).join('')}</div>
     <p>One entry can be sealed. It follows you to Milan. Leave it blank and a later audit will need a reconstruction.</p>
@@ -29,7 +32,7 @@ export function decreePanel(state){
   return `<section class="appointment-choice" aria-labelledby="decree-title"><p class="eyebrow">THE FIRST PETITION</p>
     <h2 id="decree-title">Whose claim comes first?</h2>
     ${decreeAccount(state)?'<p>'+esc(decreeAccount(state))+'</p>':''}
-    ${plan.open?`<p>${plan.open} still open. On receiving the oath your declared terms will apply. ${esc(plan.defaultTerms)} ${esc(plan.balance)}.</p>`:''}
+    ${plan.open?`<blockquote>“Caesar, there is a name beneath your seal. What answer shall I take back?”</blockquote><p>${plan.open} still open. On receiving the oath your declared terms will apply. ${esc(plan.defaultTerms)} ${esc(plan.balance)}.</p>`:''}
     ${plan.claims.length?`<p>You may decide one petition separately. Renegotiation replaces part of the payment with imperial service and costs three Political.</p>
       <div>${plan.claims.map(c=>`<article><h3>${esc(c.name)}</h3><p>${esc(c.pledge)} · ${c.cost} supplies</p>
         ${c.options.map(o=>`<button data-cmd="first-decree" data-id="${esc(c.key)}" data-terms="${o.terms}" ${o.available?'':'disabled'}>${o.label} · ${esc(o.effect)}</button>`).join('')}

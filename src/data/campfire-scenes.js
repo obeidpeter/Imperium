@@ -6,6 +6,8 @@ import {CHAPTERS,present,recovering,commitments} from './campaign.js';
 import {campFor,campPersonPresent} from './camps.js';
 import {DECORATIONS} from './soldier.js';
 
+export const VINE_STICK='I brought Varro’s vine stick. See the notch below the grip? He cut it the night you came to camp. He said I should put it in your hand when you reached Rome.';
+
 const roman=n=>['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][n]??String(n);
 
 export function campfireCheckIn(state){
@@ -23,7 +25,7 @@ export function campfireCheckIn(state){
   if(state.chapter===12){
     lines.push({speaker:instructor,text:mentor?
       'The campfires burn all the way down the Via Flaminia. Men polish eagles they have carried since the Danube.':
-      'I brought Varro’s vine stick. See the notch below the grip? He cut it the night you came to camp. He said I should put it in your hand when you reached Rome.'});
+      VINE_STICK});
     lines.push({speaker:inCamp('crispus')?'Crispus':'Crispus · dispatch',text:state.meters?.political>=60
       ?'Word from the Curia is steadier than I dared hope. Senators who mocked our northern commissions now ask for private audience.'
       :'Rome’s walls are high, and the Senate is frightened. Every cohort you win before dawn saves a Roman street from fire.'});
