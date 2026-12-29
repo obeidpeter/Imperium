@@ -17,15 +17,16 @@ const worldPt=(world,p)=>({x:p.x-world.map.width*TILE/2,z:p.z-world.map.height*T
 export function commandPauseMarkup(intel,{paused=false}={}){
   if(!intel)return '';
   const danger=intel.telegraphs?.[0]??null;
-  if(!paused&&!danger&&!intel.riposteReady)return '';
   const bits=[];
   if(paused)bits.push('<strong class="rt-cmd-badge">COMMAND PAUSE</strong>');
   if(danger)bits.push(`<span class="rt-cmd-warn">⚠ ${esc(danger.name)} — brace or step clear</span>`);
   if(intel.riposteReady)bits.push('<span class="rt-cmd-riposte">⚔ Counter-riposte ready (+6 Attack, +2 dmg)</span>');
   if(paused&&intel.doctrine)bits.push(`<span class="rt-cmd-doc">Doctrine: ${esc(intel.doctrine)}</span>`);
   if(paused&&intel.routes?.length)bits.push(`<span class="rt-cmd-routes">${intel.routes.length} queued ${intel.routes.length===1?'route':'routes'}</span>`);
-  if(paused&&intel.pathTech)bits.push(`<span class="rt-cmd-tech">${esc(intel.pathTech.name)}: ${intel.pathTechReady?'Ready':'Recovering'}</span>`);
-  if(paused&&intel.reserveWeapon){const name=ITEMS[intel.reserveWeapon]?.name??intel.reserveWeapon;bits.push(`<span class="rt-cmd-swap">Reserve: ${esc(name)}</span>`);}
+  // Keep combat readiness visible while running. A pause or a warning can
+  // then use this same strip without pushing targets away from the pointer.
+  if(intel.pathTech)bits.push(`<span class="rt-cmd-tech">${esc(intel.pathTech.name)}: ${intel.pathTechReady?'Ready':intel.pathTechReason==='RECOVERING'?'Recovering':'Unavailable'}</span>`);
+  if(intel.reserveWeapon){const name=ITEMS[intel.reserveWeapon]?.name??intel.reserveWeapon;bits.push(`<span class="rt-cmd-swap">Reserve: ${esc(name)}</span>`);}
   return bits.length?`<div class="rt-cmd-strip">${bits.join('<span class="rt-cmd-sep" aria-hidden="true">·</span>')}</div>`:'';
 }
 

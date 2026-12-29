@@ -4,6 +4,9 @@ import {actorById} from '../core/realtime/abilities.js';
 import {squadById,squadCentre} from '../core/realtime/squads.js';
 import {clampToMap,navGrid} from '../core/realtime/navigation.js';
 import {deploying} from '../core/realtime/deployment.js';
+import {computeFormationLine} from '../core/realtime/path-combat.js';
+import {CARD} from '../data/realtime-squads.js';
+import {REASONS} from '../data/realtime-rules.js';
 import {actionLabel,ariaKeyShortcuts,DEFAULT_KEYMAP} from '../ui/action-map.js';
 import {squadCardStatus} from '../ui/realtime-assistance.js';
 
@@ -103,6 +106,50 @@ export function createSquadControl({world:getWorld,dom,issue,say,presenter,keyma
     return true;
   }
   function card(index){return send(cardOrder(world(),selection,index));}
+
+  // The wheel uses the same command builders as the keyboard and pointer. Without
+  // an explicit selection it addresses the whole company still on the field.
+  function radialOrder(kind,targetId){
+    const w=world(),ids=active()?liveSelection(w,selection):commandSquads(w).map(s=>s.id);
+    if(!ids.length||deploying(w)){
+      say(deploying(w)?REASONS.DEPLOYING:REASONS.NO_SQUAD_SELECTED,{warning:true});
+      return;
+    }
+    if(kind!=='attack'&&kind!=='advance')return send(cardOrder(w,ids,CARD.indexOf(kind)));
+    const attack=kind==='attack';
+    const result=markerOrder(w,ids,attack?{targetId}:{marker});
+    if(result.reason!=='NO_TARGET')return send(result);
+    // Stay in squad mode so the next A/Enter goes to these squads, not the soldier.
+    if(attack)marker=null;
+    setSelection(ids,{quiet:true});
+    say(attack?'Choose an enemy with Y, then press A to attack.':'Move the order marker with the left stick, then press A to advance.',{announce:true});
+  }
+  function cycleSquad(direction){
+    const ids=commandSquads(world()).map(s=>s.id);
+    if(!ids.length)return;
+    const current=ids.indexOf(selection.at(-1));
+    const next=current<0?(direction>0?0:ids.length-1):(current+direction+ids.length)%ids.length;
+    marker=null;
+    setSelection([ids[next]],{quiet:true});
+    say(`Selected: ${squadById(world(),ids[next]).name}. Choose an order with the right stick and release RB. B cancels.`,{announce:true});
+  }
+  function formationLine(start,end){
+    const w=world(),ids=liveSelection(w,selection);
+    if(!ids.length)return;
+    const slots=computeFormationLine(start,end,ids.length);
+    let accepted=0,reason=null;
+    for(const [i,id] of ids.entries()){
+      // Each advance spends its own Command. Later squads can run out even
+      // when the first order succeeded, or replace an earlier reservation.
+      const intent=orderIntent(w,[id],slots[i]??slots[0]);
+      const result=intent.command?issue(intent.command):intent;
+      if(result.ok)accepted++;
+      else reason??=result.reason;
+    }
+    if(accepted)update(true);
+    if(accepted===ids.length)say(`Formation line set for ${accepted} ${accepted===1?'squad':'squads'}.`,{announce:true});
+    else say(`${accepted} of ${ids.length} squads ordered. ${REASONS[reason]??'Cannot give that order.'}`,{announce:true,warning:true});
+  }
   return {
     get selection(){return liveSelection(world(),selection);},
     get active(){return active();},
@@ -117,7 +164,7 @@ export function createSquadControl({world:getWorld,dom,issue,say,presenter,keyma
     // The right button (a tap on touch) while squads are selected: an order.
     order(pick){if(!active())return false;return send(orderIntent(world(),selection,pick));},
     intent(pick){return active()?orderIntent(world(),selection,pick):null;},
-    card,
+    card,radialOrder,cycleSquad,formationLine,
     // The arrow keys move the order marker; Enter sends the squads to it (or against the T target).
     // While deploying the marker also places the soldier or companion controlled when no standard is chosen.
     moveMarker(dx,dz){

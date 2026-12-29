@@ -30,7 +30,7 @@ export function createGamepadController({
   deadzone=.18
 }={}){
   const prev=new Array(16).fill(false);
-  let inputMode='keyboard',activeRadial=null,radialIndex=-1,wasMoving=false,connected=false;
+  let inputMode='keyboard',activeRadial=null,radialIndex=-1,radialCancelled=false,wasMoving=false,connected=false;
 
   const setMode=next=>{if(next!==inputMode){inputMode=next;onInputModeChange(next);}};
 
@@ -38,14 +38,13 @@ export function createGamepadController({
     const pads=Array.from(getGamepads()??[]).filter(Boolean);
     const pad=pads.find(p=>p.connected!==false)??null;
     if(!pad){
-      if(connected){connected=false;if(activeRadial){activeRadial=null;radialIndex=-1;onRadial(null);}}
+      if(connected){connected=false;radialCancelled=false;prev.fill(false);if(activeRadial){activeRadial=null;radialIndex=-1;onRadial(null);}}
       return {connected:false,inputMode};
     }
     connected=true;
     const buttons=pad.buttons??[],axes=pad.axes??[];
     const cur=Array.from({length:16},(_,i)=>pressed(buttons[i]));
     const justPressed=i=>cur[i]&&!prev[i];
-    const justReleased=i=>!cur[i]&&prev[i];
 
     const lx=axisVal(axes[0]??0,deadzone),ly=axisVal(axes[1]??0,deadzone);
     const rx=axisVal(axes[2]??0,deadzone),ry=axisVal(axes[3]??0,deadzone);
@@ -54,12 +53,22 @@ export function createGamepadController({
 
     // Radial wheel handling: LB = Ability Wheel, RB = Squad Order Wheel.
     const nextRadial=cur[GAMEPAD_BUTTONS.LB]?'ability':cur[GAMEPAD_BUTTONS.RB]?'order':null;
-    if(nextRadial){
+    // B cancels even when released before the bumper. Keep the wheel closed
+    // until both bumpers are up so a held stick can't reselect the order.
+    if(justPressed(GAMEPAD_BUTTONS.B)&&(nextRadial||activeRadial))radialCancelled=true;
+    if(radialCancelled){
+      if(activeRadial){activeRadial=null;radialIndex=-1;onRadial(null);}
+    }else if(nextRadial){
       const items=nextRadial==='ability'?RADIAL_ABILITY_SLOTS:RADIAL_ORDER_SLOTS;
       const idx=radialSelectionFromAxis(rx,ry,items.length);
-      if(idx>=0)radialIndex=idx;
-      if(activeRadial!==nextRadial){activeRadial=nextRadial;radialIndex=idx;}
-      onRadial({kind:activeRadial,items,activeIndex:radialIndex});
+      const changed=activeRadial!==nextRadial||idx>=0&&radialIndex!==idx;
+      if(activeRadial!==nextRadial||idx>=0)radialIndex=idx;
+      activeRadial=nextRadial;
+      if(activeRadial==='order'){
+        if(justPressed(GAMEPAD_BUTTONS.DPAD_LEFT))onAction('squad_prev');
+        if(justPressed(GAMEPAD_BUTTONS.DPAD_RIGHT))onAction('squad_next');
+      }
+      if(changed)onRadial({kind:activeRadial,items,activeIndex:radialIndex});
     }else if(activeRadial){
       const items=activeRadial==='ability'?RADIAL_ABILITY_SLOTS:RADIAL_ORDER_SLOTS;
       const chosen=radialIndex>=0?items[radialIndex]:null;
@@ -70,7 +79,7 @@ export function createGamepadController({
     }
 
     // Standard button edge triggers (skipped while a radial is being chosen except cancel).
-    if(!activeRadial){
+    if(!activeRadial&&!radialCancelled){
       if(justPressed(GAMEPAD_BUTTONS.RT))onAction('pause');
       if(justPressed(GAMEPAD_BUTTONS.LT))onAction('slow_time');
       if(justPressed(GAMEPAD_BUTTONS.A))onAction('act_on_target');
@@ -85,8 +94,6 @@ export function createGamepadController({
       if(justPressed(GAMEPAD_BUTTONS.DPAD_RIGHT))onAction('party_next');
       if(justPressed(GAMEPAD_BUTTONS.DPAD_UP))onAction('snap_left');
       if(justPressed(GAMEPAD_BUTTONS.DPAD_DOWN))onAction('snap_right');
-    }else if(justReleased(GAMEPAD_BUTTONS.B)){
-      activeRadial=null;radialIndex=-1;onRadial(null);
     }
 
     // Left stick: smooth directional movement + analog walk (< 0.55) / run (>= 0.55).
@@ -100,7 +107,8 @@ export function createGamepadController({
     }
 
     // Right stick: camera pan when no radial menu is open.
-    if(!activeRadial&&Math.hypot(rx,ry)>.05)onCameraAxis({x:rx,y:ry,now});
+    if(!activeRadial&&!radialCancelled&&Math.hypot(rx,ry)>.05)onCameraAxis({x:rx,y:ry,now});
+    if(!nextRadial)radialCancelled=false;
 
     for(let i=0;i<16;i++)prev[i]=cur[i];
     return {connected:true,inputMode,activeRadial,radialIndex,moving:wasMoving};
@@ -112,6 +120,6 @@ export function createGamepadController({
     get inputMode(){return inputMode;},
     get connected(){return connected;},
     get activeRadial(){return activeRadial;},
-    dispose(){activeRadial=null;radialIndex=-1;wasMoving=false;onRadial(null);}
+    dispose(){activeRadial=null;radialIndex=-1;radialCancelled=false;wasMoving=false;onRadial(null);}
   };
 }

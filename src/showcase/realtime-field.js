@@ -26,7 +26,7 @@ import {latinCommandCallout} from '../ui/regional-audio.js';
 import {createOrderReview} from '../ui/squad-order-review.js';
 import {FIELD_PITCH,FIELD_YAW} from './camera-bearing.js';
 import {feedbackCanReplace,fieldTaskOptions,noticeRemaining,noticePriority} from '../ui/realtime-assistance.js';
-import {commandPauseIntel,computeFormationLine,pathTechniqueFor} from '../core/realtime/path-combat.js';
+import {commandPauseIntel,pathTechniqueFor} from '../core/realtime/path-combat.js';
 import {commandPauseMarkup} from './tactical-pause-overlay.js';
 import {ITEMS} from '../data/items.js';
 import {createGamepadController} from '../ui/gamepad.js';
@@ -75,7 +75,6 @@ const shownKey=world=>world.actors.filter(a=>!a.hidden||a.side!=='enemy').map(a=
 
 export function createRealtimeField({dom,world:initial,base:initialBase,options={},keymap=DEFAULT_KEYMAP,holdDelay=()=>450,callbacks={},kind='field',appearance=()=>null}){
   let world=initial,base=initialBase,stage=null,presenter=null,input=null,disposed=false;
-  if(kind==='field'&&!world.practice&&world.telegraphsEnabled===undefined)world.telegraphsEnabled=true;
   const clock=createClock({speed:SPEEDS.includes(Number(options.gameSpeed))?Number(options.gameSpeed):1});
   let ability='strike',keyTarget=null,hoverPoint=null,hoverDirty=false,pressMove=false,force=false,armed=null,ranges=false,arrows=new Set();
   let logShown=0,eventMessage=null,lastNow=0,hudKey='',partyKey='',barKey='',pausedFor=null,interrupted=false,ended=world.status!=='active',shown=shownKey(world);
@@ -89,24 +88,31 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   const canvas=dom.canvas;
   const hudRoot=canvas.closest('.rt-field'),unbindDisclosures=bindHudDisclosures(canvas.closest('.realtime-frame')??hudRoot);let coalitionSummaryKey='';
   const me=()=>actorById(world,world.controlled);
-  let lastGamepadMove=0;
+  let lastGamepadMove=-Infinity;
   const gamepad=createGamepadController({
     onInputModeChange:mode=>{if(globalThis.document?.documentElement)document.documentElement.dataset.inputMode=mode;},
     onRadial:r=>{
       if(!dom.radialOverlay)return;
       if(!r){dom.radialOverlay.hidden=true;dom.radialOverlay.innerHTML='';return;}
-      dom.radialOverlay.innerHTML=radialWheelMarkup(r.items,r.activeIndex,r.kind==='ability'?'Abilities':'Squad orders');
+      dom.radialOverlay.innerHTML=radialWheelMarkup(r.items,r.activeIndex,r.kind==='ability'?'Abilities':'Squad orders')+
+        (r.kind==='order'?'<span class="rt-radial-hint">D-pad ← / → selects a squad</span>':'');
       dom.radialOverlay.hidden=false;
     },
     onCameraAxis:({x,y})=>{stage?.pan?.(-x*16,-y*16);},
     onMoveAxis:({x,y,walk,stopped})=>{
       const h=me();if(!h?.alive||chamber||ended)return;
-      if(stopped){queueCommand(world,{actorId:world.controlled,kind:'stop'});return;}
+      const pointing=squads&&(squads.active||deploying(world));
+      if(stopped){
+        lastGamepadMove=-Infinity;
+        if(!pointing)queueCommand(world,{actorId:world.controlled,kind:'stop'});
+        return;
+      }
       const now=performance.now();if(now-lastGamepadMove<110)return;lastGamepadMove=now;
-      stage?.springBack?.();
-      if(h.walkMode!==walk)queueCommand(world,{actorId:world.controlled,kind:'setWalk',payload:{walk}});
       const yaw=stage?.orbit.yaw??FIELD_YAW,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
       const dx=rx*x-fx*y,dz=rz*x-fz*y,d=Math.hypot(dx,dz);if(d<1e-4)return;
+      if(pointing){squads.moveMarker(dx/d*2,dz/d*2);return;}
+      stage?.springBack?.();
+      if(h.walkMode!==walk)queueCommand(world,{actorId:world.controlled,kind:'setWalk',payload:{walk}});
       const dist=walk?2.2:10;
       queueCommand(world,{actorId:world.controlled,kind:'move',payload:{x:h.x+dx/d*dist,z:h.z+dz/d*dist}});
     },
@@ -114,14 +120,16 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       if(actionName==='menu'){callbacks.onMenu?.();return;}
       if(actionName==='snap_left'){stage?.snapBearing?.(-1);return;}
       if(actionName==='snap_right'){stage?.snapBearing?.(1);return;}
+      if(actionName==='squad_prev'||actionName==='squad_next'){squads?.cycleSquad(actionName==='squad_prev'?-1:1);return;}
       if(actionName==='radial_commit'&&detail?.slot){
         const slot=detail.slot;
         if(slot.kind==='pathTechnique')issue({actorId:world.controlled,kind:'pathTechnique',payload:{}});
         else if(slot.kind==='swapWeapon')issue({actorId:world.controlled,kind:'swapWeapon'});
         else if(slot.kind==='ability')chooseAbility(slot.abilityId);
-        else if(slot.kind==='order'&&squads){
-          const ids=squads.active?squads.selection:(world.squads??[]).filter(q=>q.side!=='enemy'&&q.strength>0).map(q=>q.id);
-          if(ids.length)issue({actorId:world.heroId,kind:'order',payload:{squadIds:ids,order:{kind:slot.order}}});
+        else if(slot.kind==='order'){
+          if(!squads){say('No squads in this fight.');return;}
+          if(slot.order==='advance')keyTarget=null;
+          squads.radialOrder(slot.order,keyTarget);
         }
         return;
       }
@@ -457,7 +465,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     hudRoot?.toggleAttribute('data-command-pause',paused&&kind==='field');
     const intel=kind==='field'?commandPauseIntel(world):null;
     if(dom.commandPauseBanner){
-      const html=commandPauseMarkup(intel,{paused});
+      const html=world.peaceful||ended?'':commandPauseMarkup(intel,{paused});
       if(dom.commandPauseBanner.innerHTML!==html)dom.commandPauseBanner.innerHTML=html;
       dom.commandPauseBanner.hidden=!html;
     }
@@ -911,9 +919,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       rightDragEnd:d=>{
         presenter?.setFormationDrag?.(null);const a=pickAt(d.start),b=pickAt(d.end);
         if(!a||!b||!Number.isFinite(a.x)||!Number.isFinite(b.x)||!squads?.active)return;
-        const slots=computeFormationLine(a,b,squads.selection.length);
-        squads.selection.forEach((id,i)=>{const slot=slots[i]??slots[0];issue({actorId:world.heroId,kind:'order',payload:{squadIds:[id],order:{kind:'advance',x:slot.x,z:slot.z}}});});
-        say(`Formation line set for ${squads.selection.length} ${squads.selection.length===1?'squad':'squads'}.`,{announce:true});
+        squads.formationLine(a,b);
       },
       pan:(dx,dy)=>{stage?.pan?.(dx,dy);},zoom:d=>stage?.zoom(d)},{holdDelay,swapButtons:()=>!!options.swapButtons});
   }
@@ -954,7 +960,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     stageView:sceneEncounter,
     // A different fight in the same place (a retry or a load): the HUD, log and figures start again from it.
     load(next,nextBase=base){
-      world=next;base=nextBase;if(kind==='field'&&!world.practice&&world.telegraphsEnabled===undefined)world.telegraphsEnabled=true;
+      world=next;base=nextBase;
       ended=world.status!=='active';shown=shownKey(world);logShown=0;hudKey='';partyKey='';barKey='';keyTarget=null;armed=null;force=false;noticeUntil=0;noticeAt=0;noticeLevel=0;noticeReading=false;guidance=null;guidanceKey='null';listFilter='';if(dom.actionSearch)dom.actionSearch.value='';if(dom.notice)dom.notice.hidden=true;
       eventMessage=null;hoverPoint=null;hoverDirty=false;hoverEnemy=null;pressMove=false;edge=null;arrows.clear();ability='strike';targetState='';readoutAt=-Infinity;missionWarningKey='';warnedAt.clear();
       pausedFor=null;resumePending=false;lastNow=0;lessonKey=null;listKey='';listActor=null;threatKey='';intentionsShown=false;marks={};marksKey='{}';wayOut=null;wayOutKey='null';seen.paused=false;seen.slowed=false;

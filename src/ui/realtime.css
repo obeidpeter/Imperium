@@ -754,13 +754,18 @@ html[data-world="full"] .rt-standard-name{display:block;white-space:nowrap;overf
 }
 
 /* v0.39 Major Upgrades: Command Pause Mode, Path Combat, Coalition Hemicycle, Gamepad Radial & Skirmish */
-.rt-command-pause{background:#232018;border-block:1px solid #d8b77880;padding:.35rem .8rem;font-size:.82rem;color:#f3e5c2}
+/* Combat readiness, warnings and Command Pause share a stable row. Longer
+   reports scroll within it so that pausing never changes the picking surface. */
+.rt-command-pause{box-sizing:border-box;display:grid;align-items:safe center;block-size:calc(1.4em + .5rem + 2px);overflow:auto;
+  background:#232018;border-block:1px solid #d8b77880;padding:.25rem .6rem;font-size:calc(.82rem * var(--text-scale,1));line-height:1.4;color:#f3e5c2}
+@container (max-width:960px){.rt-command-pause{block-size:calc(2.8em + .5rem + 2px)}}
+.rt-command-pause:focus-visible{outline:2px solid var(--rt-focus);outline-offset:-2px}
 .rt-command-pause[hidden]{display:none}
-.rt-cmd-strip{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .55rem}
-.rt-cmd-badge{color:#1b1811;background:#e8c77a;border-radius:.25rem;padding:.1rem .4rem;font-size:.7rem;letter-spacing:.08em}
+.rt-cmd-strip{min-inline-size:0;overflow-wrap:anywhere}
+.rt-cmd-badge{color:#1b1811;background:#e8c77a;border-radius:.25rem;padding:.08rem .4rem;font-size:.85em;letter-spacing:.08em;white-space:nowrap}
 .rt-cmd-warn{color:#ffb3a1;font-weight:700}
 .rt-cmd-riposte{color:#ffe699;font-weight:700}
-.rt-cmd-sep{opacity:.45}
+.rt-cmd-sep{opacity:.45;margin-inline:.45rem}
 .rt-field[data-command-pause] .rt-scene{box-shadow:inset 0 0 0 2px #d8b77899,inset 0 0 32px #2b210e99}
 .rt-field .rt-path-tech{border-color:#9fd3d0;color:#e6f6f4}
 .rt-field .rt-path-tech.unavailable{opacity:.55}
@@ -779,6 +784,7 @@ html[data-world="full"] .rt-standard-name{display:block;white-space:nowrap;overf
 /* Gamepad & Steam Deck Radial Overlay */
 .rt-radial-host{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:7}
 .rt-radial-host[hidden]{display:none}
+.rt-radial-hint{position:absolute;inset-block-end:.4rem;padding:.2rem .45rem;background:var(--rt-panel);color:var(--rt-focus);border-radius:.3rem}
 .rt-radial-wheel{background:#121714cc;border-radius:50%;padding:.35rem;box-shadow:0 8px 30px #000a;backdrop-filter:blur(4px)}
 html[data-input-mode="gamepad"] .rt-field .ability kbd{background:#3a3220;color:#ffe38f;padding:0 .25rem;border-radius:.2rem}
 

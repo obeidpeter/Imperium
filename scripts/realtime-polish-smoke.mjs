@@ -176,6 +176,8 @@ try{
   await pause(road,false);await road.click('[data-role="listButton"]');
   await road.locator('[data-role="listOptions"] button:not(:disabled)').first().focus();
   assert.equal(await road.evaluate(()=>document.activeElement?.textContent),'Use');
+  const boardBox=()=>road.locator('#rt-board').boundingBox();
+  const runningBox=await boardBox();
   // "Paused." shows for 2.6 s, which a slow frame can outlast: each change of the bar's event line is recorded as it
   // happens, with its tooltip and the world's height at that moment (read-only).
   await road.evaluate(()=>{const line=document.querySelector('[data-role="eventLine"]'),board=document.querySelector('#rt-board');window.__lineSnaps=[];
@@ -183,6 +185,8 @@ try{
       .observe(line,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['title']});});
   await road.keyboard.press('KeyP');await road.waitForFunction(()=>window.__realtime.paused());
   const stopped=await tick(road);await road.waitForTimeout(400);assert.equal(await tick(road),stopped,'P from a Use button stops every simulation tick');
+  await road.waitForSelector('.rt-cmd-badge');
+  assert.deepEqual(await boardBox(),runningBox,'Opening Command Pause keeps the same picking rectangle');
   // The owner's request after Gate 4: the bar's event line keeps its room, so a message coming or going never changes
   // the world's size. "Paused." is said, then clears while the world stays paused (nothing else is said meanwhile).
   await road.waitForFunction(()=>{const a=window.__lineSnaps,i=a.findIndex(x=>x.text==='Paused.');return i>=0&&a.slice(i+1).some(x=>x.text==='');},null,{timeout:15000})
@@ -198,6 +202,8 @@ try{
   await road.evaluate(()=>{const status=document.querySelector('.save-status');window.__saveSnaps=[];
     new MutationObserver(()=>window.__saveSnaps.push(status.textContent)).observe(status,{childList:true,characterData:true,subtree:true});});
   await road.keyboard.press('KeyP');await road.waitForFunction(t=>window.__realtime.world().tick>t,stopped);
+  await road.waitForSelector('.rt-cmd-badge',{state:'hidden'});
+  assert.deepEqual(await boardBox(),runningBox,'Leaving Command Pause keeps the same picking rectangle');
   await road.waitForFunction(()=>window.__saveSnaps.includes('Saving…')&&document.querySelector('.save-status')?.textContent==='Saved',null,{timeout:15000})
     .catch(async()=>assert.fail(`Resuming saves, then the bar says Saved: ${JSON.stringify(await road.evaluate(()=>({seen:window.__saveSnaps,now:document.querySelector('.save-status')?.textContent})))}`));
   evidence.checks.push({name:'Resuming saves the chronicle, and the bar says Saved once it is written',pass:true});

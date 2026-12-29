@@ -33,7 +33,7 @@ for(let n=0;n<12000&&failedWorld.status==='active';n++)step(failedWorld);
 assert.equal(failedWorld.status,'lost');assert.ok(Game.saveRealtime(failure,failedWorld).ok);codes.lost=Game.encodeSave(failure);
 await mkdir(output,{recursive:true});
 const server=http.createServer((req,res)=>serveRequest(req,res,root));await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const base=`http://127.0.0.1:${server.address().port}/`,errors=[],report={build,kind:'Automated Chromium; public commands and earned checkpoints; no injected browser state',encounters,checks:[]};
+const base=`http://127.0.0.1:${server.address().port}/`,errors=[],report={build,kind:'Automated Chromium with simulated gamepad input and earned checkpoints. No world state injection.',encounters,checks:[]};
 let browser;
 const record=name=>{report.checks.push({name,pass:true});console.log(`ok - ${name}`);};
 async function restore(code,viewport){
@@ -46,6 +46,56 @@ async function restore(code,viewport){
   await (await revealControl(page,'#modal [data-cmd="restore"]')).click();await page.fill('#restore-code',code);await page.click('[data-cmd="import-code"]');await page.click('[data-cmd="confirm-import"]');
   return page;
 }
+// Inject only the physical controller readings. The real poller, wheel, marker,
+// pointer handlers and command queue all run in the production game.
+async function checkSquadInputs(page,squad,other){
+  const initial=await page.evaluate(()=>window.__realtime.world().command.left);
+  const orders=()=>page.evaluate(()=>window.__realtime.world().queue.filter(q=>q.kind==='order').map(q=>q.payload));
+  await page.evaluate(()=>{
+    const pad={connected:true,buttons:[],axes:[]};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+    window.readPad=(buttons,axes)=>new Promise(resolve=>{
+      pad.buttons=Array.from({length:16},(_,i)=>({pressed:buttons.includes(i)}));
+      pad.axes=axes;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()));
+    });
+  });
+  const pad=(buttons=[],axes=[])=>page.evaluate(([buttons,axes])=>window.readPad(buttons,axes),[buttons,axes]);
+  const wheel=async(x,y,label)=>{
+    await pad([5],[0,0,x,y]);
+    assert.equal(await page.locator('.rt-radial-slice.is-active').textContent(),label);
+    await pad();
+  };
+  await pad([5,15]); // RB + D-pad right selects the first standard.
+  assert.equal(await page.locator('.rt-standard.selected').getAttribute('data-squad'),squad);
+  await wheel(0,-1,'Advance');
+  assert.deepEqual(await orders(),[],'Advance waits for a destination');
+  await pad([],[1,0]);await pad();await pad([0]);await pad(); // Left stick, A.
+  const advance=(await orders())[0];
+  assert.deepEqual(advance.squads,[squad]);assert.equal(advance.order.kind,'advance');
+  assert.ok(Number.isFinite(advance.order.x)&&Number.isFinite(advance.order.z));
+  await wheel(.87,-.5,'Attack');
+  assert.deepEqual((await orders())[0],advance,'Attack waits for the player to choose a target');
+  await pad([3]);await pad();await pad([0]);await pad(); // Y, A.
+  const attack=(await orders())[0];
+  assert.equal(attack.order.kind,'attack');assert.ok(attack.order.targetId);
+  await wheel(.87,.5,'Hold Fast');
+  assert.equal((await orders())[0].order.kind,'hold');
+  assert.equal(await page.evaluate(()=>window.__realtime.world().command.left),initial-1);
+  await page.locator(`[data-squad="${other}"].rt-standard`).click({modifiers:['Shift']});
+  const box=await page.locator('#rt-board').boundingBox();
+  await page.mouse.move(box.x+box.width*.48,box.y+box.height*.60);
+  await page.mouse.down({button:'right'});
+  await page.mouse.move(box.x+box.width*.59,box.y+box.height*.60,{steps:5});
+  await page.mouse.up({button:'right'});
+  const line=await orders();
+  assert.deepEqual(line.map(p=>p.squads),[[squad],[other]]);
+  assert.ok(line.every(p=>p.order.kind==='advance'));
+  assert.notDeepEqual(line[0].order,line[1].order,'Right-drag assigns separate destinations');
+  assert.equal(await page.evaluate(()=>window.__realtime.world().command.left),initial-2);
+  await page.keyboard.press('Home');
+  record('Controller orders with a marker or enemy target, Hold Fast and a two-squad formation drag reserve the right Command');
+}
 try{
   browser=await playwright.chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
   report.browser=browser.version();
@@ -55,6 +105,7 @@ try{
     await page.waitForFunction(()=>window.__realtime.paused());
     const friendly=await page.evaluate(()=>window.__realtime.world().squads.filter(s=>s.side!=='enemy').map(s=>s.id));
     assert.ok(friendly.length>=2);const [squad,other]=friendly;
+    if(width===1280)await checkSquadInputs(page,squad,other);
     for(const id of [squad,other]){await page.locator(`.rt-standard[data-squad="${id}"]`).click();await page.keyboard.press('Digit1');}
     const before=await page.evaluate(()=>JSON.stringify(window.__realtime.world())),reserved=JSON.parse(before).command.left;
     await page.locator('[data-role="orderReviewButton"]').click();await page.locator('[data-role="orderReview"]').waitFor({state:'visible'});
