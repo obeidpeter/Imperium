@@ -73,17 +73,19 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+        id: build
       - name: Paused orders, cancellation and recorded debriefs
-        if: matrix.group == 'a'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.group == 'a' }}
         run: npm run smoke:orders
       - run: npm run smoke
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           SMOKE_GROUP: ${{ matrix.group }}
       - name: Real-time controls and unobstructed layouts
-        if: matrix.group == 'b'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.group == 'b' }}
         run: node scripts/realtime-polish-smoke.mjs
       - name: Cavalry selection, command keys and remapping
-        if: matrix.group == 'b'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.group == 'b' }}
         run: npm run smoke:cavalry
       - uses: actions/upload-artifact@v7
         if: always() && matrix.group == 'a'
@@ -125,9 +127,15 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+        id: build
+      - name: Frontier skirmish and campaign isolation
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npm run smoke:skirmish
       - name: Usability, navigation and save protection
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run smoke:usability
       - name: Native save recovery and unobstructed equipment controls
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run smoke:recovery
       - uses: actions/upload-artifact@v7
         if: always()
@@ -136,6 +144,7 @@ jobs:
           path: tests/visual-results/recovery-readability/
           retention-days: 14
       - name: Required tasks and undiscovered walking routes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run smoke:navigation
       - uses: actions/upload-artifact@v7
         if: always()
@@ -144,6 +153,7 @@ jobs:
           path: tests/visual-results/playtest-navigation/
           retention-days: 14
       - name: The story told in scenes, from New Game to the oath
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run smoke:story
       - uses: actions/upload-artifact@v7
         if: always()
@@ -152,6 +162,7 @@ jobs:
           path: tests/visual-results/story/
           retention-days: 14
       - name: Tracked errand guidance and legal camp destinations
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run smoke:errands
       - uses: actions/upload-artifact@v7
         if: always()
@@ -160,8 +171,10 @@ jobs:
           path: tests/visual-results/errand-guidance/
           retention-days: 14
       - name: Chapter V courtyard and fortress pilot acceptance
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run smoke:ch5-pilot -- --river-gate
       - name: World-first layouts, camera controls and company stories
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run smoke:immersive
       - uses: actions/upload-artifact@v7
         if: always()
