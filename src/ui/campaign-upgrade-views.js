@@ -1,5 +1,5 @@
 import * as Game from '../core/game.js';
-import {CAST} from '../data/campaign.js';
+import {CAST,present,recovering} from '../data/campaign.js';
 import {speakerPortrait} from './art.js';
 import {esc,actionNames} from './view-helpers.js';
 import {briefingFor} from './soundscape-data.js';
@@ -40,10 +40,10 @@ export function warCouncilAdvisories(state){
     paullus:CAST.senator,
   };
   const add=(id,focus,quote)=>{
-    const person=castMap[id]||CAST[id];if(!person)return;
-    advisories.push({id,name:person.name,role:person.role,portrait:speakerPortrait(person.name),focus,quote});
+    const person=castMap[id]||CAST[id];if(!person||!present(state,id)||recovering(state,id))return;
+    advisories.push({id,name:person.name,role:id==='varro'&&c>=7?'Letter from your old instructor':person.role,portrait:speakerPortrait(person.name),focus,quote});
   };
-  if(c<=6||state.decisions?.ch6!=='leave'){
+  if(present(state,'mentor')){
     const varroNotes={
       1:'Learn the shield brace before you test your blade. A recruit who keeps formation comes home.',
       2:'The marsh road slows every step. If we carry the wounded, keep a shield beside the litter and never let raiders reach the flank.',
@@ -54,7 +54,12 @@ export function warCouncilAdvisories(state){
     };
     add('varro',next?.kind==='contest'?'Discipline before the benches':'Field discipline & survival',varroNotes[c]||`Keep ${ state.supplies } supplies in mind and steady the front before pressing ${next?.title||'the next objective'}.`);
   }
-  if(state.decisions?.ch2!=='leave'){
+  const comrade=present(state,'comrade')?'lucan':'sabinus';
+  if(recovering(state,comrade)){
+    const person=castMap[comrade];
+    advisories.push({id:'ward',name:'Report from the infirmary',role:'Medical orderly',portrait:speakerPortrait(person.name),
+      focus:person.name,quote:`${person.name} is still recovering. Choose another shield for the march and check his place on the company roll before leaving.`});
+  }else if(present(state,'comrade')){
     add('lucan',picked?'Comrades in the ranks':'The soldiers’ trust',c<=3?'The contubernium watches how you treat a faltering comrade. Stand by the file and they will follow you anywhere.':`The cohorts are ready for ${next?.title||'the march'}. Give us a clear order and we will hold the flank.`);
   }else if(c>=3){
     add('sabinus','Veteran file-leader',`The senior ranks respect a commander who counts the cost. In ${next?.title||'the field'}, keep the shields locked.`);

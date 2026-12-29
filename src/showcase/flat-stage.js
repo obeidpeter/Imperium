@@ -4,6 +4,7 @@
 // a camera that follows, zoom, the overview, live drawing every frame — so
 // every command, key, list and readout works the same in both views.
 // Presentation only: the world is read, never written.
+import {tacticalShapes} from './tactical-geometry.js';
 import {BLOC_STYLE} from '../ui/bloc-style.js';
 import {FIELD_YAW,boundedOffset} from './camera-bearing.js';
 import {layoutStageLabels} from './stage-label-layout.js';
@@ -122,12 +123,13 @@ export class FlatStage{
 // ring shape: a full ring for friends, a spiked one for enemies, a dashed one
 // for neutrals), the route, the target, ranges, work, missiles and the marks
 // and numbers over people's heads. The field's presenter interface.
-export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeFrame=()=>{},view=()=>({})}={}){
+export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeFrame=()=>{},view=()=>({}),paused=()=>false}={}){
   // Floating numbers and the objective's ring are the player's to turn off (Settings → Display).
   const numbers=()=>view().numbers!==false,markers=()=>view().markers!==false;
-  let route=null,planned=null,ranges=false,marks={},selection=[],marker=null,zone=null,shownIntentions=null,threat=null,reach=null;const floating=new Map(),volleys=[];
+  let formationDrag=null,route=null,planned=null,ranges=false,marks={},selection=[],marker=null,zone=null,shownIntentions=null,threat=null,reach=null;const floating=new Map(),volleys=[];
   const presenter={
     beforeFrame,world:getWorld,alpha:getAlpha,
+    setFormationDrag(next){formationDrag=next;stage.wake?.();},
     setRoute(next){route=next;},setPlanned(next){planned=next;},setRanges(on){ranges=!!on;},setMarks(next){marks={...(next??{})};},
     // The squads selected on the page, and the keyboard's order marker (squad-control.js).
     setSelection(ids){selection=[...(ids??[])];},setMarker(point){marker=point?{x:point.x,z:point.z}:null;},
@@ -217,10 +219,27 @@ export function createFlatPresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
       if(route?.points?.length&&hero?.alive)line([at(hero),...route.points.map(p=>flat.screen(v,p.x,p.z))],'#f1dfa2',{dash:[8,5]});
       if(planned?.points?.length&&hero?.alive)line([at(hero),...planned.points.map(p=>flat.screen(v,p.x,p.z))],'#cfe7e488',{dash:[4,6]});
       for(const p of reach??[])ellipse(flat.screen(v,p.x,p.z),v.tw*.4,null,{fill:'#5fb3ad4d'});
+      if(w.kind==='field'){
+        const shapes=tacticalShapes(w,{paused:paused(),formationDrag});
+        const screen=p=>flat.screen(v,p.x,p.z);
+        for(const {points,color} of shapes.fills){
+          c.beginPath();points.forEach((point,i)=>{const p=screen(point);if(i)c.lineTo(p.x,p.y);else c.moveTo(p.x,p.y);});
+          c.closePath();c.fillStyle=color;c.fill();
+        }
+        const trace=(pairs,color,width)=>{
+          if(!pairs.length)return;
+          c.beginPath();
+          for(const [start,end] of pairs){const a=screen(start),b=screen(end);c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);}
+          c.strokeStyle='#141d1cc9';c.lineWidth=width+2;c.stroke();
+          c.strokeStyle=color;c.lineWidth=width;c.stroke();
+        };
+        trace(shapes.route,'#9fd3d0',1.5);trace(shapes.smoke,'#d4e3f7',1.5);
+        trace(shapes.formation,'#ffe193',2);trace(shapes.danger,'#ff755e',2.5);
+      }
       // Figures, back to front.
       const shown=[...w.actors].filter(a=>!(a.hidden&&a.side==='enemy')&&(a.alive||r-a.diedAt<FALL_TICKS*6||a.loot?.length)).sort((a,b)=>(a.x+a.z)-(b.x+b.z));
       for(const a of shown){
-        let p=at(a);const carrier=a.carriedBy?w.actors.find(x=>x.id===a.carriedBy):null;if(carrier){const q=at(carrier);p={x:q.x+v.tw*.18,y:q.y-v.th*1.2};}
+        let p=a.alive&&a.telegraph?flat.screen(v,a.telegraph.x,a.telegraph.z):at(a);const carrier=a.carriedBy?w.actors.find(x=>x.id===a.carriedBy):null;if(carrier){const q=at(carrier);p={x:q.x+v.tw*.18,y:q.y-v.th*1.2};}
         const lying=!a.alive||a.down||carrier,side=a.side;
         if(a.alive&&!carrier){
           if(side==='enemy'){ellipse(p,v.tw*.28,SIDE.enemy,{width:2});for(let i=0;i<8;i++){const t=i/8*Math.PI*2;c.beginPath();c.moveTo(p.x+Math.cos(t)*v.tw*.28,p.y+Math.sin(t)*v.tw*.14);

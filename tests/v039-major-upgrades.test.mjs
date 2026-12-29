@@ -242,7 +242,10 @@ test('4. Animated Living Camps: Ambient Patrols, G4 Animal Motion & Reactive Cam
   assert.ok(fire&&fire.lines.length>=3);
   assert.ok(fire.lines.some(l=>l.speaker==='Varro'&&/The silent station.*Every formation held/.test(l.text)));
   assert.ok(fire.lines.some(l=>l.speaker==='Firmus'&&/Varro/.test(l.text)));
-  assert.ok(fire.lines.some(l=>l.speaker==='Aelia'&&/Phalerae/.test(l.text)));
+  assert.ok(fire.lines.some(l=>l.speaker==='Clerk'&&/Phalerae/.test(l.text)));
+  assert.ok(!fire.lines.some(l=>l.speaker==='Aelia'),'Aelia has yet to meet the soldier in Chapter IV');
+  state.chapter=8;
+  assert.ok(campfireCheckIn(state).lines.some(l=>l.speaker==='Aelia'&&/Phalerae/.test(l.text)));
 });
 
 test('5. Multi-Theatre Frontier Skirmish & Archive War-Room Doctrine Mutators',()=>{

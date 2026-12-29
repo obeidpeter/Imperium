@@ -40,7 +40,7 @@ export function createPanels(context){
       `<span>Enable the soundscape<small class="muted">Music, environmental sound and optional voiced briefings. You can adjust each in Settings.</small>`+
       `</span><input id="new-soundscape" type="checkbox"></label>${state?`<aside class="panel-note notice">`+
       `<strong>A new beginning replaces this device’s campaign.</strong>`+
-      `<p>Keep a portable save code if you want to return to ${esc(state.name)}’s chronicle. The replaced campaign also enters local recovery records.</p>`+
+      `<p>Keep a portable save code if you want to return to ${esc(state.name)}’s chronicle. The replaced campaign enters local recovery records. Your manual saves stay on this device.</p>`+
       `<button data-cmd="export">Export existing chronicle</button>`+
       `</aside>`:''}${actions('<button class="primary" data-cmd="begin">Begin as a recruit</button>'+
       '<button data-cmd="close-modal">Not yet</button>')}<p class="settings-description">No account. No installation required. Progress saves on this device `+
@@ -190,9 +190,11 @@ export function createPanels(context){
       `<th scope="col">Quality</th><th scope="col">Build</th><th scope="col">Typical rate</th><th scope="col">Slowest 5% of frames</th>`+
       `<th scope="col">GPU, slowest 5%</th><th scope="col">Longest freeze</th><th scope="col">Target</th></tr></thead><tbody>${rows}</tbody></table></div>`+
       `<p>${advice}</p>${steady?`<p class="settings-description">Repeated settled checks: ${steady.map((w,i)=>`run ${i+1}, ${w.frames} frames, ${ms(w.intervalMs.p95)} slowest 5%${w.complete?'':' (incomplete)'}`).join('; ')}.</p>`:''}`+
-      `${report.simulation?`<p class="settings-description">Real-time simulation (0.40, in development): one tick takes ${report.simulation.actors15.p95} ms `+
+      `${report.simulation?`<p class="settings-description">The simulation used ${report.simulation.actors15.p95} ms `+
         `with 15 men, ${report.simulation.actors82.p95} ms with 82${report.simulation.squads6?` and ${report.simulation.squads6.p95} ms with six squads and the party`:''} `+
-        `(slowest 5%; budget ${report.simulation.budgetMs} ms).</p>`:''}`+
+        `per tick at the 95th percentile. The budget is ${report.simulation.budgetMs} ms. ${report.simulation.active?
+          `All three fights saw damage. ${report.simulation.actors82.moved} of 82 moved and made ${report.simulation.actors82.contacts} contacts. ${report.simulation.meetsTarget?'All fights met the target.':'Some ticks exceeded the target.'}`:
+          'Combat activity could not be verified. Repeat the check.'}</p>`:''}`+
       `<p class="settings-description">Graphics: ${esc(report.device.renderer??'unknown')}${report.device.software?' (software rendering)':''}. The file `+
       `lists this browser, graphics chip and screen size beside the measurements, and stays on this `+
       `device unless you share it.</p>${actions(`<button class="primary" data-cmd="performance-check-save">Save results `+
@@ -464,9 +466,9 @@ export function createPanels(context){
     `stops for a fresh review.</p>${actions('<button class="primary" data-cmd="confirm-recovery">Restore this checkpoint</button>'+
     '<button data-cmd="recovery">Back to recovery records</button>')}`);
   }
-  function showImportVerified(imported){
+  function showImportVerified(imported,restarted=false){
     context().showModal('Save code verified',
-      `${chronicleIdentity(imported)}${facts([['Completed encounters',String(imported.history.length)],['Validation','Save code verified']])}<p class="panel-note">Restore `+
+      `${chronicleIdentity(imported)}${restarted?'<p class="notice" role="alert">This battle used earlier rules. It will restart at its encounter checkpoint. Your campaign progress is kept.</p><button data-cmd="original-code">Download original code</button>':''}${facts([['Completed encounters',String(imported.history.length)],['Validation','Save code verified']])}<p class="panel-note">Restore `+
     `this verified chronicle and replace the current local campaign?</p>${actions('<button class="primary" data-cmd="confirm-import">Restore this '+
     'chronicle</button><button data-cmd="close-modal">Cancel</button>')}`);
   }

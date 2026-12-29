@@ -29,7 +29,7 @@
 .save-slot{display:grid;grid-template-columns:160px 1fr auto;gap:.8rem;align-items:center;border-block-end:1px solid var(--line,#e2dccb);padding-block:.4rem}
 .save-slot img,.save-slot-blank{inline-size:160px;block-size:90px;border-radius:.3rem;object-fit:cover;background:#2a2f2a;color:#cfc6b0;display:grid;place-items:center;font-weight:700}
 .save-slot small{display:block;color:var(--muted,#666)}.save-slot input{inline-size:100%;margin-block-start:.3rem}
-.save-slot-actions{display:flex;gap:.4rem;flex-wrap:wrap}
+.save-slot-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;max-width:18rem}.save-slot-actions button{overflow-wrap:anywhere;min-width:0} .save-slot>div{min-width:0;overflow-wrap:anywhere}
 .soldier-model{margin:0 0 1rem;border:1px solid #a9956a;border-radius:.5rem;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#4c534d,#202c2c 75%);color:#f4ead6;max-inline-size:28rem}
 .soldier-model canvas{display:block;inline-size:100%;block-size:320px;touch-action:none;cursor:grab}.soldier-model canvas:focus-visible{outline:3px solid #f2c367;outline-offset:-4px}
 .soldier-model figcaption{display:flex;flex-direction:column;gap:.15rem;padding:.6rem 1rem}.soldier-model figcaption span{font-size:.8rem;color:#ddd4c2}

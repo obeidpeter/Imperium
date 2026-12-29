@@ -1,3 +1,4 @@
+import {present} from '../data/campaign.js';
 import {esc,roman} from './view-helpers.js';
 import {TP,COURSES,TRAINERS,DECORATIONS,TITLES,COMPANIONS,APPEARANCE,PATHS} from '../data/soldier.js';
 import {ATTRIBUTES,ATTRIBUTE_NAMES,TRAINING_PATHS,ABILITIES,STANDING} from '../data/realtime-rules.js';
@@ -148,7 +149,7 @@ export function trainerPanel(state,trainerId){
 // The courses outlive their first instructor. Varro is at the early camps
 // and the Chapter V courtyard; later courts use the resident instructor.
 // Varro teaches in the camps through Chapter V; from Chapter VI the veteran instructor does.
-export const trainerName=(state,id)=>id==='campidoctor'&&state.chapter>=6?'The veteran instructor':TRAINERS[id]?.name??'Trainer';
+export const trainerName=(state,id)=>id==='campidoctor'&&(state.chapter>=6||!present(state,'mentor'))?'The veteran instructor':TRAINERS[id]?.name??'Trainer';
 
 // The one-time choice of training and appearance (a chronicle begun before 0.40 makes it here).
 // The recruit's training and appearance (guide "Your recruit"): at New Game, and once for a chronicle begun

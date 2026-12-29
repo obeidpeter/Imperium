@@ -260,5 +260,5 @@ export function runRealtimeCampaign({seed=275,difficulty='standard',throughChapt
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const through=Number(process.argv.find(a=>a.startsWith('--through='))?.split('=')[1]??3);
   const {state,encounters}=runRealtimeCampaign({throughChapter:through,ready:Array.from({length:through},(_,i)=>i+1)});
-  console.log(JSON.stringify({chapter:state.chapter,phase:state.phase,tp:state.soldier.tp,denarii:state.soldier.denarii,encounters},null,2));
+  console.log(JSON.stringify({chapter:state.chapter,phase:state.phase,rank:state.rank,tp:state.soldier.tp,denarii:state.soldier.denarii,encounters},null,2));
 }

@@ -27,7 +27,7 @@ const rangedOf=actor=>{const r=derivedValues(actor).weapon.ranged;return r&&(r.a
 
 export function act(world){
   for(const actor of world.actors){
-    if(helpless(actor)||staggered(world,actor))continue;
+    if(helpless(actor)||staggered(world,actor)||actor.telegraph)continue;
     const order=actor.order,action=actor.action;
     if(action){progress(world,actor,action);continue;}
     if(world.tick<actor.readyAt)continue;

@@ -35,13 +35,13 @@ test('G35: Iron discipline blocks manual saves inside encounters, its save code 
   const bad=JSON.parse(G.serialize(plain));bad.ironDiscipline=false;assert.throws(()=>G.deserialize(JSON.stringify(bad)),/iron discipline/);
 });
 
-test('G35: quick save and five named saves keep complete chronicles, refuse a damaged one, and a new chronicle clears them',()=>{
+test('G35: quick save and five named saves keep complete chronicles, refuse a damaged one, and an explicit clear empties them',()=>{
   const storage=memory(),s=atRoad();
   assert.deepEqual(listSlots(storage).map(x=>x.empty),SLOT_IDS.map(()=>true));
   writeSlot('quick',s,{name:'Quick save',summary:'Chapter I'},storage);writeSlot('3',s,{name:'Before the road',summary:'Chapter I · Fire'},storage);
   const list=listSlots(storage);assert.equal(list.find(x=>x.id==='3').name,'Before the road');assert.ok(list.find(x=>x.id==='1').empty);
   assert.equal(G.serialize(readSlot('3',storage)),G.serialize(s),'loading restores the slot exactly');
-  const raw=JSON.parse(storage.getItem('imperium.slots'));raw['3'].payload=raw['3'].payload.replace('Aurelius','Tampered');storage.setItem('imperium.slots',JSON.stringify(raw));
+  const raw=JSON.parse(storage.getItem('imperium.slots.v2.3'));raw.payload=raw.payload.replace('Aurelius','Tampered');storage.setItem('imperium.slots.v2.3',JSON.stringify(raw));
   assert.throws(()=>readSlot('3',storage),/damaged/);assert.throws(()=>readSlot('2',storage),/empty/);
   clearSlots(storage);assert.ok(listSlots(storage).every(x=>x.empty));
 });

@@ -396,9 +396,9 @@ export const CHAPTERS = [
   },
 ];
 
-function present(state, person) {
-  if (person === 'comrade') return state?.decisions?.ch2 !== 'leave';
-  if (person === 'mentor') return state?.decisions?.ch6 !== 'obey';
+export function present(state, person) {
+  if (person === 'comrade' || person === 'lucan') return state?.decisions?.ch2 !== 'leave';
+  if (person === 'mentor' || person === 'varro') return state?.decisions?.ch6 !== 'obey';
   return true;
 }
 
@@ -485,16 +485,31 @@ export function choiceEchoes(state) {
   });
 }
 
+// Campaign decisions and named Contest bargains are separate records.
+// Preserve that distinction even if the same person appears in both.
+export function commitments(state) {
+  const ordinary=(state?.obligations??[]).map(o=>({
+    kind:'obligation',id:o.id,name:o.to||o.recipient||'A creditor',pledge:o.promise||o.description||'a recorded bargain',
+    cost:Number(o.cost)||2,due:o.due??12,status:o.status||(o.honoured||o.honored?'honoured':o.broken?'broken':'open')
+  }));
+  const bargains=(state?.progression?.agreements??[]).map(a=>({
+    kind:'agreement',id:a.id,name:a.personName,pledge:a.pledge,cost:a.cost,due:a.due,status:a.status
+  }));
+  return [...ordinary,...bargains];
+}
+
+export function recovering(state,id){
+  return (state?.company??[]).some(v=>v.id===id&&v.recovery>0);
+}
+
 export function epilogue(state) {
   const m = state?.meters || { army: 0, political: 0, public: 0 };
   const decisions = state?.decisions || {};
   const name = state?.name || 'Aurelius Marcellus';
   const route = state?.route || state?.encounter?.route || 'battle';
   const bloodless = ['settlement', 'negotiated', 'standoff', 'surrender', 'defection', 'defections'].includes(route);
-  const obligations = (state?.obligations || []).map(o => {
-    const status = o.status || (o.honoured || o.honored ? 'honoured' : o.broken ? 'broken' : 'outstanding');
-    return `${o.to || o.recipient || 'A creditor'}: ${o.promise || o.description || 'a recorded bargain'} — ${status}.`;
-  });
+  const obligations=commitments(state).map(o=>
+    `${o.name}: ${o.pledge} — ${o.status==='open'?`outstanding (${o.cost} supplies)`:o.status}.`);
   return [
     { title: `${name} Augustus`, text: `The purple settles on the shoulders of a man who once carried his whole property in a folded cloak. ${bloodless ? 'Political backing helped secure the decisive field confrontation. Its survivors still remember the pressure brought to bear before the rival coalition yielded.' : 'Victory in the field secured the accession, and its losses remain the first account of the reign.'} The lead identity seal lies beneath the imperial cloak. It still bears the recruit’s name.` },
     { title: 'The first four chapters', text: ['ch1','ch2','ch3','ch4'].map(id => DECISION_READERS[id]?.[decisions[id]]).filter(Boolean).join(' ') || 'The first javelin, the marsh, the recovered rolls, and the fort’s postern remain the small places from which the imperial road began.' },

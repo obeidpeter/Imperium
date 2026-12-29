@@ -364,9 +364,9 @@ async function realtimeCampaign(){
   await page.waitForSelector('[data-role="pausedBand"]:not([hidden])',{timeout:30000}).catch(()=>assert.fail('The paused band shows'));
   // Saves: F2 keeps the moment with a picture the 3D stage draws for it; Menu → Saves lists it, paused under the panel.
   await page.keyboard.press('F2');
-  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('imperium.slots')??'{}').quick?.thumbnail?.startsWith('data:image/jpeg'),null,{timeout:30000})
-    .catch(()=>assert.fail('F2 quick-saves the fight with a picture'));
   await page.click('[data-role="menuButton"]');await page.click('#modal [data-cmd="saves"]');await page.waitForSelector('#modal .save-slots');
+  await page.waitForSelector('#modal .save-slot:first-child img[src^="data:image/jpeg"]',{timeout:30000})
+    .catch(()=>assert.fail('F2 quick-saves the fight with a picture'));
   await page.click('#modal [data-cmd="slot-save"][data-id="1"]');
   await page.waitForSelector('#modal .save-slot:nth-child(2) img',{timeout:30000}).catch(()=>assert.fail('A named save from the panel shows its picture'));
   await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#modal')?.open);

@@ -109,7 +109,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
       <button data-role="advanceButton" class="primary rt-advance" type="button">Sound the advance</button>
     </div>
     ${chamber?'<div class="rt-rivals" data-role="rivalsBand" role="status" aria-live="polite" hidden></div>':''}
-    ${!camp&&!chamber?'<div class="rt-command-pause" data-role="commandPauseBanner" role="status" aria-live="polite" tabindex="0" hidden></div>':''}
+    ${!camp&&!chamber?'<div class="rt-command-pause" data-role="commandPauseBanner" aria-live="off" tabindex="0" hidden></div>':''}
     <div class="rt-workspace">
       <aside class="rt-notice" data-role="notice" role="status" hidden><div><strong data-role="noticeTitle"></strong><p data-role="noticeBody"></p></div><button type="button" data-role="dismissNotice" aria-label="Dismiss battlefield update">×</button></aside>
       <div class="rt-scene" data-action-region="clear">
@@ -141,6 +141,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
       <section id="rt-command-list" class="rt-command-list" data-role="commandList" aria-labelledby="rt-list-title" hidden>
     <div class="rt-list-head"><h2 id="rt-list-title">All actions</h2><button type="button" data-role="closeListButton">Close</button></div>
     <p class="rt-log-note">${chamber?'Choose a speaker and an action.':'Choose a unit and an action. Queued actions run when you resume.'}</p>
+    <p data-role="listWarnings" class="rt-list-warnings" hidden></p>
     <div class="rt-list-actors" data-role="listActors" role="radiogroup" aria-label="Who acts"></div>
     <label class="rt-action-search">Find an action <input type="search" data-role="actionSearch" placeholder="Name, task or place" autocomplete="off"></label>
     <div data-role="listOptions"></div>

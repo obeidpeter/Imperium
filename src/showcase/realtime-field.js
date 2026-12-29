@@ -26,7 +26,8 @@ import {latinCommandCallout} from '../ui/regional-audio.js';
 import {createOrderReview} from '../ui/squad-order-review.js';
 import {FIELD_PITCH,FIELD_YAW} from './camera-bearing.js';
 import {feedbackCanReplace,fieldTaskOptions,noticeRemaining,noticePriority} from '../ui/realtime-assistance.js';
-import {commandPauseIntel,pathTechniqueFor} from '../core/realtime/path-combat.js';
+import {tacticalWarnings} from './tactical-geometry.js';
+import {commandPauseIntel,pathTechniqueFor,tacticalGround} from '../core/realtime/path-combat.js';
 import {commandPauseMarkup} from './tactical-pause-overlay.js';
 import {ITEMS} from '../data/items.js';
 import {createGamepadController} from '../ui/gamepad.js';
@@ -532,6 +533,11 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   // ——— The Command list: every action as lists, with Use (guide "Command list"). ———
   function renderList(){
     if(!listOpen||!dom.listOptions||disposed)return;
+    if(dom.listWarnings){
+      const detail=kind==='field'?tacticalWarnings(tacticalGround(world)):'';
+      if(dom.listWarnings.textContent!==detail)dom.listWarnings.textContent=detail;
+      dom.listWarnings.hidden=!detail;
+    }
     // Who acts: the party, and (from Chapter IV) each squad, whose orders the soldier gives.
     const party=chamber?chamber.speakers():partyIds().map(id=>actorById(world,id)).filter(a=>a?.alive&&!a.down),bands=chamber?[]:commandSquads(world);
     if(!party.some(a=>a.id===listActor)&&!bands.some(q=>q.id===listActor))listActor=world.controlled;

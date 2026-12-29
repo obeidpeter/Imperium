@@ -21,7 +21,7 @@ export function runProgressionCampaign({alternate=false,difficulty='standard',se
       if(state.chapter===8&&!state.negotiation)call('negotiate','safe-passage');
       if(state.chapter===9&&!state.stratagem)call('selectStratagem','flank');
       if(state.chapter===10){if(!state.allocation)call('allocate',{river:2,farms:2,town:2});if(!state.judgment)call('judge',state.decisions.ch10);}
-      for(const a of G.coalition(state).agreements.filter(a=>a.dueNow))call('settleAgreement',a.id,settlement==='honour'&&a.canHonour);
+      for(const a of G.coalition(state).agreements.filter(a=>a.dueNow))call('settleAgreement',a.id,settlement==='honour'&&state.supplies>=a.cost);
       for(const v of G.veteranTraining(state).veterans.filter(v=>v.eligible)){
         const path=({lucan:'protector',sabinus:'protector',naso:'leader',felix:'ranged',firmus:'protector',rufus:'leader'})[v.id];call('specializeVeteran',v.id,path);skills.push({chapter:state.chapter,id:v.id,path,service:v.service});
       }

@@ -1879,9 +1879,16 @@ In the real-time final battle, two clean reconnaissance operations intercept one
   battle time, recoveries and the random seed, so a loaded fight
   continues exactly as it was.
 
-- One chronicle occupies a device, so **Start a new game** replaces
-  it and all its saves (the replaced chronicle also enters the local
-  recovery records).
+- **Start a new game** replaces the automatic save and keeps manual slots.
+  The replaced chronicle enters local recovery records. Use **Export**
+  beside a slot to download its original text. Paste it in **Import save
+  code** to restore it on another device. The desktop campaign file
+  contains the automatic save. **Delete** asks before removing one slot.
+  If a battle used earlier rules, the import or load confirmation warns
+  you before restarting it from its checkpoint.
+- Older save collections are kept while separate slots are verified.
+  Download the original collection and check your slots before removing
+  it. If storage is full, try exporting and deleting an unwanted slot.
 
 ## Keeping or moving your progress
 

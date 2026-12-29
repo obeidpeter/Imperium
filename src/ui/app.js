@@ -32,7 +32,7 @@ import {campRuntimeKey,campWayOut,campNextTask,campTaskCommand} from './camp-run
 import {campMapView} from './camp-navigation.js';
 import {createErrandTracker,errandDestinationAction} from './errand-guidance.js';
 import {practicePanel} from './command-edition-views.js';
-import {SLOT_IDS,listSlots,writeSlot,readSlot,clearSlots} from './save-slots.js';
+import {manualSaves} from './manual-saves.js';
 import {warCouncilAdvisories} from './campaign-upgrade-views.js';
 import {actionFor} from './action-map.js';
 import {kitPanel,characterPanel as soldierCharacterPanel,decorationsPanel,companyPanel as soldierCompanyPanel,ordersEditor,squadOrdersEditor,trainerPanel,trainerName,
@@ -46,7 +46,7 @@ import {CONFIG} from '../config.js';
 import {drawBattle,pickBattlePoint,drawReignCard,reignLaurels} from './renderer.js';
 import {clearBattleCache} from './battle-art.js';
 import {loadTacticalArt} from './unit-sprites.js';
-import {loadLocal,saveLocal,saveCode,restoreCode,listRecoverySaves,readRecoverySave,restoreRecovery,takeOverSaveSession,subscribeSaveChanges,listUnreadableSaves,
+import {loadLocal,saveLocal,saveCode,reviewCode,listRecoverySaves,readRecoverySave,restoreRecovery,takeOverSaveSession,subscribeSaveChanges,listUnreadableSaves,
   readUnreadableSave,discardUnreadableSave} from './storage.js';
 import {allChaptersLabel,demoEdition,demoLastChapter,desktopBridge,inDesktopApp,pastDemo,pastDemoMessage,platformKind,reportAchievements,usesOfflineCache} from './platform.js';
 import {sound,stopAudio,audioLevel} from './audio.js';
@@ -787,25 +787,6 @@ function syncFieldIntoChronicle({pause=false}={}){
   if(saved.ok)field.source=fieldSource();
   return saved;
 }
-function quickSave(){saveToSlot('quick','Quick save');}
-function saveToSlot(id,name){
-  const problem=Game.manualSaveProblem(state)??(modal.open&&modal.dataset.conversation?'Saving waits until the conversation ends.':null);
-  if(problem){toast(problem);return false;}
-  const snapshot=syncFieldIntoChronicle();if(!snapshot.ok){toast(snapshot.message,{problem:true});return false;}
-  try{writeSlot(id,state,{name,summary:slotSummary(),thumbnail:savePicture()});}catch(error){toast(error.message);return false;}
-  toast(id==='quick'?'Quick saved. Menu → Saves loads it.':`Saved: ${name}.`);if(modal.open&&modal.dataset.panel==='saves')showSaves();return true;
-}
-let pendingSlot=null;
-function confirmSlot(kind,id){
-  const slot=listSlots().find(s=>s.id===id);if(!slot)return;
-  const name=id==='quick'?'Quick save':modal.querySelector(`#slot-name-${id}`)?.value||slotSummary();
-  if(kind==='save'&&(slot.empty||id==='quick')){saveToSlot(id,name);return;}
-  if(kind==='load'&&slot.empty)return;
-  pendingSlot={kind,id,name};
-  showModal(kind==='load'?'Load this save?':'Replace this save?',`<p><strong>${esc(slot.name||'Quick save')}</strong></p><p>${esc(slot.summary||'')}</p>`+
-    `<p>${kind==='load'?'Your current session will be replaced. Save it first if you want to keep it.':'The previous save in this slot will be overwritten.'}</p>`+
-    `<div class="panel-actions"><button class="primary" data-cmd="confirm-slot">${kind==='load'?'Load save':'Replace save'}</button><button data-cmd="saves">Cancel</button></div>`);
-}
 const canRetryFile=()=>desktop&&screen==='game'&&state&&!state.archiveReplay&&!memoryOnly&&saveProblem&&!saveConflict;
 async function retryFileSave(){
   if(!canRetryFile()||sessionGate.busy)return;
@@ -814,23 +795,12 @@ async function retryFileSave(){
   render();if(modal.open&&modal.dataset.panel==='saves')showSaves();
   toast(saved.ok?'The save file is up to date.':saveProblem,{problem:!saved.ok});
 }
-function showSaves(){
-  pendingSlot=null;
-  const problem=Game.manualSaveProblem(state),slots=listSlots();
-  showModal('Saves',`<p class="panel-note">${problem?esc(problem):'Save your place or continue an earlier game.'}`+
-    `${state?.ironDiscipline?' <button class="text-link" data-cmd="end-iron">Turn off Iron discipline (it cannot be turned on again)</button>':''}</p>`+
-    (canRetryFile()?`<p role="alert">${esc(saveProblem)} <button data-cmd="retry-file-save">Retry file save</button></p>`:'')+
-    `<ul class="save-slots">${slots.map(s=>`<li class="save-slot">${s.thumbnail?`<img src="${esc(s.thumbnail)}" width="160" height="90" alt="">`:
-      `<span class="save-slot-blank" aria-hidden="true">${s.id==='quick'?'F2':s.id}</span>`}<div><strong>${esc(s.id==='quick'?'Quick save':s.empty?`Slot ${s.id}`:s.name)}</strong>`+
-      `<small>${s.empty?'Empty':`${esc(s.summary)} · ${esc(new Date(s.savedAt).toLocaleString())}`}</small>`+
-      `${s.id!=='quick'?`<label class="visually-hidden" for="slot-name-${s.id}">Name for slot ${s.id}</label><input id="slot-name-${s.id}" maxlength="60" value="${esc(s.empty?slotSummary():s.name)}">`:''}</div>`+
-      `<div class="save-slot-actions"><button data-cmd="slot-save" data-id="${s.id}" ${problem?'disabled':''}>Save here</button>`+
-      `<button data-cmd="slot-load" data-id="${s.id}" ${s.empty?'disabled':''}>Load</button></div></li>`).join('')}</ul><details class="soldier-details"><summary>Move a save between devices</summary><p>Copy your chronicle to a save code, or restore one here. Import checks the code before replacing your current game.</p><div class="panel-actions"><button data-cmd="export" ${state?'':'disabled'}>Export save code</button><button data-cmd="restore">Import save code</button></div></details>`);
-}
-async function loadSlot(id){
-  let candidate;try{candidate=readSlot(id);}catch(error){toast(error.message);return;}
-  disposeField();await replaceCampaign({load:async()=>candidate,save:value=>saveLocal(value,{replace:true}),message:'Save loaded.'});
-}
+const {show:showSaves,quick:quickSave,act:manualSaveAction}=manualSaves({
+  modal,showModal,toast,download,desktop,getState:()=>state,summary:()=>state?slotSummary():'',
+  fileWarning:()=>canRetryFile()?saveProblem:'',
+  capture:()=>{const snapshot=syncFieldIntoChronicle();if(!snapshot.ok)throw new Error(snapshot.message);return savePicture();},
+  load:load=>replaceCampaign({load,save:value=>saveLocal(value,{replace:true}),message:'Save loaded.'})
+});
 // A live field normally keeps its DOM through an autosave. Refresh the
 // warning when a background write fails or its next retry succeeds.
 async function persistField(){
@@ -1432,6 +1402,7 @@ async function previewRecovery(id,sequence){
   }catch(error){toast(error.message);}
 }
 function useRestoredState(restored,fileProblem=''){
+  disposeField();
   battleStage.release();
   errandTracker.clear();
   memoryOnly=false;archivePrimaryState=null;story=null;storyOffered=null;
@@ -1486,9 +1457,8 @@ case 'errand-destination':goToErrand(id);break;
 case 'command-list':modal.close();field?.runtime?.toggleList(true);break;
 case 'saves':showSaves();break;
 case 'retry-file-save':await retryFileSave();break;
-case 'slot-save':confirmSlot('save',id);break;
-case 'slot-load':confirmSlot('load',id);break;
-case 'confirm-slot':if(pendingSlot){const pending=pendingSlot;pendingSlot=null;if(pending.kind==='load')await loadSlot(pending.id);else if(saveToSlot(pending.id,pending.name))showSaves();}break;
+case 'slot-save':case 'slot-load':case 'slot-delete':case 'slot-export':case 'slot-original':case 'slot-retire':
+case 'confirm-slot':await manualSaveAction(cmd,id);break;
 case 'end-iron':await change(()=>Game.endIronDiscipline(state));if(modal.open)showSaves();break;
 case 'soldier':{const d=b.dataset;
   // The editors open; they change nothing until saved.
@@ -1534,9 +1504,9 @@ case 'begin':{
   if(document.querySelector('#new-soundscape')?.checked){
     settings.audio=true;settings.music=true;settings.ambience=true;settings.voices=true;saveSettings();soundscape.configure(settings);soundscape.unlock();
   }
-  // One chronicle per device: the new one replaces the old one's saves too.
+  // Starting over only replaces the automatic save.
   const result=await replaceCampaign({load:async()=>candidate,save:value=>saveLocal(value,{replace:true}),
-    message:'Chapter I. You are a Tiro: a recruit in training.',prepare:()=>{choosePlayMode(settings,selectedMode);saveSettings();clearSlots();}});
+    message:'Chapter I. You are a Tiro: a recruit in training.',prepare:()=>{choosePlayMode(settings,selectedMode);saveSettings();}});
   if(result.error?.code==='SAVE_UNAVAILABLE'){
     pendingNew=candidate;pendingNewMode=selectedMode;
     showStorageUnavailable(result.error);
@@ -1720,13 +1690,15 @@ case 'copy-code':try{
   break;
 case 'download-code':download(new Blob([document.querySelector('#save-code').value],{type:'text/plain'}),'imperium-save.txt');break;
 case 'import-code':try{
-  const imported=await restoreCode(document.querySelector('#restore-code').value);
+  const original=document.querySelector('#restore-code').value;
+  const {state:imported,restarted}=await reviewCode(original);
   if(pastDemo(imported,demo)){toast(pastDemoMessage(imported,demo));break;}
-  pendingImport=imported;showImportVerified(imported);
+  pendingImport={imported,original,restarted};showImportVerified(imported,restarted);
 }catch(error){toast(error.message);}
   break;
+case 'original-code':if(pendingImport?.restarted)download(new Blob([pendingImport.original],{type:'text/plain'}),'imperium-original.txt');break;
 case 'confirm-import':if(pendingImport){
-  const candidate=pendingImport;
+  const candidate=pendingImport.imported;
   const result=await replaceCampaign({load:async()=>candidate,save:value=>saveLocal(value,{replace:true}),message:'Chronicle '+
   'restored. Chapter access was checked from earned milestones.'});if(result.ok)pendingImport=null;
 }break;

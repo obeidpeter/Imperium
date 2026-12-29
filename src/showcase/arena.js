@@ -1,7 +1,7 @@
 import {createShowcaseSession} from './session.js';
 import {createArenaWorld} from '../core/realtime/arena.js';
-import {createCrowdWorld,createSkirmishWorld} from '../core/realtime/benchmark-worlds.js';
-import {restoreWorld,snapshotWorld,step} from '../core/realtime/simulation.js';
+import {createCrowdWorld,createSkirmishWorld,measureTicksInBatches} from '../core/realtime/benchmark-worlds.js';
+import {restoreWorld,snapshotWorld} from '../core/realtime/simulation.js';
 import {setPaused,setSpeed} from '../core/realtime/clock.js';
 import {actorById} from '../core/realtime/abilities.js';
 import {mix32} from '../core/realtime/rng-streams.js';
@@ -96,8 +96,6 @@ function stats(list){
   const ok=list.filter(Number.isFinite);return {p50:round1(percentile(ok,.5)),p95:round1(percentile(ok,.95)),max:round1(ok.length?Math.max(...ok):null),n:ok.length};
 }
 const round1=n=>Number.isFinite(n)?Math.round(n*100)/100:null;
-function timeTicks(make,ticks){const w=make(),times=[];for(let i=0;i<ticks&&w.status==='active';i++){const t=performance.now();step(w);times.push(performance.now()-t);}
-  return {actors:w.actors.length,...stats(times)};}
 async function runCheck(){
   closeDialog('menu');const status=$('check-status');$('check-results').replaceChildren();$('check-save').hidden=true;openDialog('check');
   const saved=snapshotWorld(field.world),longTasks=createLongTaskLog(),metrics=field.metrics;
@@ -112,11 +110,15 @@ async function runCheck(){
     stage.stopFrameLog();setPaused(field.clock,true);
     const intervals=log.frames.map(f=>f[2]).filter(ms=>ms>0),p50=percentile(intervals,.5),fps=p50?Math.round(1000/p50):null;
     status.textContent='Timing the simulation…';$('check').showModal();await new Promise(done=>setTimeout(done,30));
-    const report={tool:'imperium-arena-check',version:1,measuredAt:new Date().toISOString(),quality:stage.quality,
+    const simulation=await measureTicksInBatches({scenarios:[
+      ['skirmish15',()=>createSkirmishWorld(base,{seed:7})],['crowd82',()=>createCrowdWorld({seed:7})]],
+      stopped:()=>!$('check').open||document.hidden,yieldTask:()=>new Promise(done=>setTimeout(done,0))});
+    if(!simulation)return;
+    const report={tool:'imperium-arena-check',version:2,measuredAt:new Date().toISOString(),quality:stage.quality,
       render:{actors:field.world.actors.length,seconds:12,frames:log.frames.length,fps,intervalMs:stats(intervals),cpuMs:stats(log.frames.map(f=>f[1])),
         longTasks:longTasks.supported?(entries=>({count:entries.length,maxMs:round1(Math.max(0,...entries.map(e=>e[1])))}))(longTasks.entries.filter(e=>e[0]>=start)):null,
         tickMs:stats(metrics.ticks)},
-      simulation:{skirmish15:timeTicks(()=>createSkirmishWorld(base,{seed:7}),1200),crowd82:timeTicks(()=>createCrowdWorld({seed:7}),1200)},
+      simulation,
       // Gate 0: a click's first movement on screen (≤ 100 ms on a desktop), from this visit's own clicks.
       input:{clickToMovementMs:stats(metrics.clicks),clickToMovementFrames:stats(metrics.clickFrames)},
       gate0:{fpsTarget:45,clickMs:100,tickBudgetMs:4},device:{userAgent:navigator.userAgent,hardwareConcurrency:navigator.hardwareConcurrency??null,
@@ -130,7 +132,7 @@ async function runCheck(){
       `${row('Click to first movement',report.input.clickToMovementMs.n?`${report.input.clickToMovementMs.p50} ms typical, ${report.input.clickToMovementMs.max} ms slowest `+
         `(${report.input.clickToMovementFrames.max} frame${report.input.clickToMovementFrames.max===1?'':'s'}); target 100 ms`:'click open ground a few times first')}`+
       `${row('Longest task',report.render.longTasks?`${report.render.longTasks.maxMs} ms`:'not reported by this browser')}</tbody></table>`;
-    status.textContent=`Measured at ${stage.quality} quality. Save the results to share them; nothing is sent anywhere.`;
+    status.textContent=simulation.active?`Measured at ${stage.quality} quality. Save results to share them. Nothing is sent automatically.`:'Incomplete. Both sides must move and deal damage.';
     const link=$('check-save');URL.revokeObjectURL(link.href);
     link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false;
   }catch(error){console.error(error);status.textContent='The check could not finish. Your fight is restored.';}

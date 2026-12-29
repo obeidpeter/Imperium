@@ -1,3 +1,4 @@
+import {CHAMPION_SIGNATURES} from './path-combat.js';
 import {WORLD_VERSION} from './simulation.js';
 import {STREAMS} from './rng-streams.js';
 import {ITEMS} from '../../data/realtime-rules.js';
@@ -24,6 +25,9 @@ export function validateWorld(world,fail){
   if(world.layout!==undefined&&(!world.layout||!['kx','ky'].every(k=>Array.isArray(world.layout[k])&&world.layout[k].length<=20&&world.layout[k].every(n=>int(n,1,8)))))
     fail('real-time map layout.');
   if(!Array.isArray(world.actors)||world.actors.length>240||new Set(world.actors.map(a=>a?.id)).size!==world.actors.length)fail('real-time actors.');
+  const onMap=p=>p&&num(p.x)&&num(p.z)&&p.x>=0&&p.z>=0&&p.x<=m.width*2.5&&p.z<=m.height*2.5;
+  if(world.smokeClouds!==undefined&&(!Array.isArray(world.smokeClouds)||world.smokeClouds.length>64||
+    world.smokeClouds.some(c=>!onMap(c)||!num(c.radius)||c.radius<=0||c.radius>50||!int(c.until,0,1e7+1000))))fail('signal smoke.');
   for(const a of world.actors){
     if(!a||!str(a.id,40)||!str(a.name)||!SIDES.has(a.side)||![a.x,a.z,a.px,a.pz,a.fx,a.fz,a.hp,a.maxHp,a.stamina,a.maxStamina].every(num)
       ||a.x<0||a.z<0||a.x>m.width*2.5||a.z>m.height*2.5||a.hp<0||a.hp>a.maxHp||a.maxHp<1||a.maxHp>400||typeof a.alive!=='boolean'
@@ -31,6 +35,12 @@ export function validateWorld(world,fail){
       ||(a.talk!==undefined&&a.talk!==null&&!(typeof a.talk==='object'&&str(a.talk.tree,60)))
       // A convoy's progress along its road (field-missions.js).
       ||(a.convoyLeg!==undefined&&!int(a.convoyLeg,0,8)))fail('real-time actor.');
+    if(a.telegraph!=null){
+      const t=a.telegraph,sig=Object.hasOwn(CHAMPION_SIGNATURES,a.id)&&CHAMPION_SIGNATURES[a.id];
+      if(!sig||a.role!=='champion'||!onMap(t)||!num(t.fx)||!num(t.fz)||Math.abs(Math.hypot(t.fx,t.fz)-1)>.001||
+        !int(t.start,0,world.tick)||!int(t.contact,t.start+1,t.start+100)||!str(t.name)||t.radius!==sig.radius||t.arc!==sig.arc||
+        !world.actors.some(o=>o?.id===t.targetId))fail('champion warning.');
+    }
   }
   if(!Array.isArray(world.party)||world.party.length>3||world.party.some(id=>!world.actors.some(a=>a.id===id)))fail('real-time party.');
   if(!world.actors.some(a=>a.id===world.heroId)||!world.actors.some(a=>a.id===world.controlled))fail('real-time soldier.');

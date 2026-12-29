@@ -292,6 +292,11 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
     }else if(a.staggerUntil>r){
       motion='hit';phase=clamp((r-a.staggerStart)/Math.max(1,a.staggerUntil-a.staggerStart),0,1);
       const from=actorOf(w,a.lastHitBy);if(from)impactDirection=Math.atan2(Math.sin(Math.atan2(from.x-x,from.z-z)-yaw),Math.cos(Math.atan2(from.x-x,from.z-z)-yaw));
+    }else if(a.telegraph){
+      const t=a.telegraph;
+      unit.x=t.x/TILE-.5;unit.y=t.z/TILE-.5;
+      direction=Math.atan2(t.fx,t.fz);focusId=null;
+      motion='attack';phase=swingPhase(.5*clamp((r-t.start)/Math.max(1,t.contact-t.start),0,1));
     }else if(a.action?.kind==='swing'){
       motion='attack';phase=swingPhase((r-a.action.start)/Math.max(1,a.action.end-a.action.start));
       const t=actorOf(w,a.action.targetId);if(t)aimHeight=ground(t.x,t.z).y+1.2;
