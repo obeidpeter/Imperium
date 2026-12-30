@@ -1,3 +1,4 @@
+import {fieldMarkup} from '../src/ui/realtime-view.js';
 import {replaceFallenComrade} from '../src/core/career.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,7 +79,7 @@ test('a pre-hearing save keeps the original four sittings on Retry, while future
     delete camp.payRoll;delete camp.contractEdition;
     const s=intact(camp);ok(G.startEncounter(s));
     const e=s.encounter,brief=G.hearingBrief(s);
-    assert.ok(brief);assert.equal(e.commandCampaign.hearing,id==='ch11-adlection'?2:1);
+    assert.ok(brief);assert.equal(e.commandCampaign.hearing,id==='ch7-council'?1:2);
     assert.equal(e.log.pop(),brief);delete e.commandCampaign.hearing;
     if(id!=='ch7-council')e.log[e.log.length-1]=`${e.majority} of ${e.electorate} votes required at the end of turn ${e.turnLimit}. An early majority does not end the debate; a tie fails.`;
     const old=G.serialize(s),options=G.caseOptions(s);
@@ -93,22 +94,33 @@ test('a pre-hearing save keeps the original four sittings on Retry, while future
     const start=G.serialize(fresh);ok(G.retry(fresh));assert.equal(G.serialize(fresh),start);
   }
 });
+test('updating the early-vote instructions leaves older hearing logs byte-identical on retry',()=>{
+  for(const id of ['ch10-tribunal','ch11-accounts','ch11-adlection']){
+    const s=checkpoint(id);ok(G.startEncounter(s));const e=s.encounter;
+    assert.match(e.log.at(-2),/call the vote early/);
+    assert.equal(e.log.pop(),G.hearingBrief(s));
+    e.commandCampaign.hearing=1;e.log[e.log.length-1]=`${e.majority} of ${e.electorate} votes required at the end of turn ${e.turnLimit}. An early majority does not end the debate; a tie fails.`;
+    e.log.push(G.hearingBrief(s));
+    const old=G.serialize(s),restored=intact(s);
+    ok(G.endTurn(restored));ok(G.retry(restored));
+    assert.equal(G.serialize(restored),old,id);
+  }
+});
 function petition(version=2){
   const s=checkpoint('ch11-adlection');ok(G.startEncounter(s));
   const e=s.encounter;
   if(version<2){
     assert.equal(e.log.pop(),G.hearingBrief(s));
+    e.log[e.log.length-1]=`${e.majority} of ${e.electorate} votes required at the end of turn ${e.turnLimit}. An early majority does not end the debate; a tie fails.`;
     if(version===1){e.commandCampaign.hearing=1;e.log.push(G.hearingBrief(s));}
-    else{
-      delete e.commandCampaign.hearing;
-      e.log[e.log.length-1]=`${e.majority} of ${e.electorate} votes required at the end of turn ${e.turnLimit}. An early majority does not end the debate; a tie fails.`;
-    }
+    else delete e.commandCampaign.hearing;
   }
   return intact(s);
 }
 test('a majority and Denounce cannot carry an unintroduced admission petition at the deadline',()=>{
   const s=petition(),start=G.serialize(s);
   assert.match(commandIntelligence(s),/Choose a sponsor/);
+  assert.match(fieldMarkup({state:s,kind:'chamber'}),/data-role="motionButton"[^>]*>[^<]*<span class="rt-long">Sponsor<\/span>/);
   const result=playEncounter(s);
   assert.equal(result.status,'lost');assert.ok(result.used.includes('denounce'));
   assert.ok(G.voteCount(s).for>=s.encounter.majority);
@@ -132,6 +144,7 @@ for(const [choice,name,cost] of [
     assert.deepEqual(q.encounter.staged.meters,cost);
     assert.match(G.hearingBrief(q),new RegExp(name+' has introduced'));
     assert.doesNotMatch(commandIntelligence(q),/Choose a sponsor/);
+    assert.match(fieldMarkup({state:q,kind:'chamber'}),/data-role="motionButton"[^>]*>[^<]*<span class="rt-long">Vote agenda<\/span>/);
     const loaded=intact(q);ok(G.endTurn(loaded));
     const other=choice==='earned-office'?'provincial-guarantee':'earned-office';
     refused(loaded,()=>G.presentCase(loaded,other));

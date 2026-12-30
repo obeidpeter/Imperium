@@ -37,38 +37,39 @@ async function open(id,width=390,settings={}){
   if(!id){await page.waitForSelector('.hero-explore');return;}
   await settingsCommand(page,'restore');await page.fill('#restore-code',checkpoints[id]);
   await page.click('[data-cmd="import-code"]');await closedBy(page,()=>page.click('[data-cmd="confirm-import"]'));
-  await page.waitForSelector(id.startsWith('promotion-')?'#promotion-title':'.camp-page .rt-scene[data-ready="true"]');
+  await page.waitForSelector(id.startsWith('promotion-')?'#promotion-title':settings.controlsModel==='turns'?'.camp-page':'.camp-page .rt-scene[data-ready="true"]');
   if(id.startsWith('promotion-'))await textContrast(page,'.ceremony-record>summary');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no side scrolling at '+width);
 }
-async function largeText(){
-  const widths=[320,390,580,761,844,1051,1280],settings={textScale:2,highContrast:true,lightPack:true};
-  const inspect=async selector=>{
-    for(const width of widths){
-      await page.setViewportSize({width,height:844});
-      const result=await page.evaluate(async selector=>{
-        await document.fonts.ready;
-        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
-        const nodes=[...document.querySelectorAll(selector)],split=[];
-        for(const node of nodes){
-          const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),range=document.createRange();
-          while(walker.nextNode()){
-            const n=walker.currentNode;
-            for(const word of n.data.matchAll(/[A-Za-z]{3,}/g)){
-              range.setStart(n,word.index);range.setEnd(n,word.index+word[0].length);
-              const boxes=[...range.getClientRects()].filter(r=>r.width>=1);
-              if(boxes.length>1&&Math.abs(boxes[0].top-boxes.at(-1).top)>4)split.push(word[0]);
-            }
+async function readableAtWidths(selector,widths){
+  for(const width of widths){
+    await page.setViewportSize({width,height:844});
+    const result=await page.evaluate(async selector=>{
+      await document.fonts.ready;
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const nodes=[...document.querySelectorAll(selector)],split=[];
+      for(const node of nodes){
+        const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),range=document.createRange();
+        while(walker.nextNode()){
+          const n=walker.currentNode;
+          for(const word of n.data.matchAll(/[A-Za-z]{3,}/g)){
+            range.setStart(n,word.index);range.setEnd(n,word.index+word[0].length);
+            const boxes=[...range.getClientRects()].filter(r=>r.width>=1);
+            if(boxes.length>1&&Math.abs(boxes[0].top-boxes.at(-1).top)>4)split.push(word[0]);
           }
         }
-        const caption=document.querySelector('.title-art .art-caption'),links=document.querySelector('.title-copy .hero-utilities');
-        return {count:nodes.length,split,overflow:document.documentElement.scrollWidth-innerWidth,
-          overlap:!!(caption&&links&&caption.getBoundingClientRect().top<links.getBoundingClientRect().bottom)};
-      },selector);
-      assert.ok(result.count>0&&result.overflow<=1&&!result.overlap,selector+' at '+width);
-      assert.deepEqual(result.split,[],selector+' at '+width);
-    }
-  };
+      }
+      const caption=document.querySelector('.title-art .art-caption'),links=document.querySelector('.title-copy .hero-utilities');
+      return {count:nodes.length,split,overflow:document.documentElement.scrollWidth-innerWidth,
+        overlap:!!(caption&&links&&caption.getBoundingClientRect().top<links.getBoundingClientRect().bottom)};
+    },selector);
+    assert.ok(result.count>0&&result.overflow<=1&&!result.overlap,selector+' at '+width);
+    assert.deepEqual(result.split,[],selector+' at '+width);
+  }
+}
+async function largeText(){
+  const widths=[320,390,580,761,844,1051,1280],settings={textScale:2,highContrast:true,lightPack:true};
+  const inspect=selector=>readableAtWidths(selector,widths);
   await open(null,320,settings);await page.locator('.hero-explore svg[aria-hidden="true"]').waitFor();
   await inspect('.hero-facts strong,.career-path h3,.choice-preview h3,.gameplay-shot h3,.section-heading h2,.world-copy h2,.footer-brand strong');
   await open('promotion-3',320,settings);await page.locator('.ceremony-portrait [data-cmd="download-models"]').waitFor();
@@ -167,6 +168,27 @@ async function hearing(id,document,match){
   if(id==='ch11-adlection')assert.deepEqual(await labels(),['Vote agenda','Agenda']);
   record('Named evidence is readable and presentable in '+id);
 }
+async function admissionBoard(){
+  await open('ch11-adlection',390,{controlsModel:'turns',textScale:2});
+  await (await revealControl(page,'[data-cmd="start"]')).click();
+  const summary=await revealControl(page,'#command-doctrine summary');
+  assert.match(await summary.innerText(),/Choose a sponsor/i);
+  if(!await page.locator('#command-doctrine').evaluate(el=>el.open))await summary.click();
+  const id='provincial-guarantee';
+  const inspect=await revealControl(page,'[data-cmd="inspect-case"][data-id="'+id+'"]');
+  const eligibility=await textContrast(page,'.case-options article:first-child .muted');
+  await inspect.click();
+  const present=button('present-case',id);await present.waitFor();
+  const price=page.locator('#modal .case-preview-table');
+  assert.ok(await price.locator('tbody tr').count()>0);
+  const tableWidths=[320,580,761,1280,390];
+  await readableAtWidths('#modal .case-preview-table :is(caption,th,td)',tableWidths);
+  const caption=await textContrast(page,'.case-preview-table caption');
+  await price.scrollIntoViewIfNeeded();await screenshot('admission-board');
+  await present.tap();
+  await page.waitForFunction(()=>document.querySelector('#command-doctrine summary')?.textContent.trim().startsWith('Evidence'));
+  record('Turn-based petition shows legible eligibility, prices and exact vote changes before Longinus accepts',{eligibility,caption,textScale:2,tableWidths});
+}
 async function decree(){
   await open('promotion-12');const entry=page.locator('[data-cmd="first-decree"][data-terms="revise"]').first();
   await entry.scrollIntoViewIfNeeded();await screenshot('first-petition');await entry.tap();
@@ -180,7 +202,7 @@ async function decree(){
 try{
   const tasks={largeText,seal,voice,map,milan:()=>hearing('ch7-council','survivor-witness',/Lucan.*allowance/s),
     rome:()=>hearing('ch11-accounts','public-accounts',/Milan.*both seals/s),
-    admission:()=>hearing('ch11-adlection','earned-office',/Faustus.*Army [-−]6.*Longinus.*Public [-−]4/is),decree};
+    admission:()=>hearing('ch11-adlection','earned-office',/Faustus.*Army [-−]6.*Longinus.*Public [-−]4/is),admissionBoard,decree};
   for(const name of process.env.STAKES_CASE?.split(',')??Object.keys(tasks)){
     console.log('Running '+name);await tasks[name]();
   }

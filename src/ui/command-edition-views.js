@@ -23,9 +23,13 @@ export function commandIntelligence(state){
 }
 
 export function casePreview(state,id){
-  const option=Game.caseOptions(state).find(c=>c.id===id),preview=Game.previewCase(state,id);
+  const option=Game.caseOptions(state).find(c=>c.id===id);
   if(!option)return '<p>This case is unavailable.</p>';
-  return `<p class="panel-lead">${esc(option.description)}</p><p>${esc(preview.message)}</p>${preview.changes?.length?`<table class="case-preview-table"><caption>Exact delegate stance changes</caption><thead><tr><th>Delegate</th><th>Before</th><th>After</th></tr></thead><tbody>${preview.changes.map(c=>`<tr><th scope="row">${esc(c.name)}</th><td>${c.from}</td><td>${c.to}</td></tr>`).join('')}</tbody></table>`:''}<p>Costs the commander’s speech. Only one documented case may be presented in this hearing.</p><div class="panel-actions"><button class="primary" data-cmd="present-case" data-id="${esc(id)}" ${preview.ok?'':'disabled'}>Present this case · one speech</button><button data-cmd="close-modal">Keep deliberating</button></div>`;
+  const {preview}=option;
+  const summary=preview.ok?
+    `${option.interest} interests gain 2 stance and ${option.opposition} interests lose 1 before resistance. Net delegate votes ${preview.netVotes>0?'+':''}${preview.netVotes}.`:
+    preview.message;
+  return `<p class="panel-lead"><strong>${esc(option.label)}</strong></p><p>${esc(option.description)}</p><p>${esc(summary)}</p>${preview.changes?.length?`<table role="table" class="case-preview-table"><caption>Exact delegate stance changes</caption><thead role="rowgroup"><tr role="row"><th scope="col">Delegate</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody role="rowgroup">${preview.changes.map(c=>`<tr role="row"><th scope="row">${esc(c.name)}</th><td>${c.from}</td><td>${c.to}</td></tr>`).join('')}</tbody></table>`:''}<p>Present one case per hearing. It uses your commander’s speech.</p><div class="panel-actions"><button class="primary" data-cmd="present-case" data-id="${esc(id)}" ${preview.ok?'':'disabled'}>Present this case · one speech</button><button data-cmd="close-modal">Keep deliberating</button></div>`;
 }
 
 export function commandRecord(state){

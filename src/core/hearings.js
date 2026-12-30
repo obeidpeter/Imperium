@@ -46,15 +46,17 @@ const civilCases={
   'provincial-guarantee':{label:'Seek Longinus’s guarantee',detail:'Decimus Longinus will introduce you if his clients receive the first land survey.',interest:'law',opposition:'security',member:1,public:-4,political:4}
 };
 const docketIds=['ch7-council','ch10-tribunal','ch11-accounts','ch11-adlection'];
-// The first docket allowed an unintroduced petition at the deadline.
-// Preserve that rule for both retries and recorded practice departures.
+// The second docket explains when early votes are possible, and requires
+// a sponsor for admission. A stored hearing keeps its original opening
+// message, requirements and prices in retries and recorded practice.
 const admission='ch11-adlection';
-const validDocket=(id,v)=>(v===1&&docketIds.includes(id))||(v===2&&id===admission);
+const earlyDocket=id=>id!=='ch7-council'&&docketIds.includes(id);
+const validDocket=(id,v)=>(v===1&&docketIds.includes(id))||(v===2&&earlyDocket(id));
 const hasDocket=e=>validDocket(e?.id,e?.commandCampaign?.hearing);
 export const canCallEarly=e=>e?.id!=='ch7-council'&&hasDocket(e);
 export function hearingVersion(s,e,record=null){
   if(s.campaignEdition!==34||e.politicsVersion!==2||s.tacticsEdition!==35||!docketIds.includes(e.id))return;
-  return record?record.hearing:e.id===admission?2:1;
+  return record?record.hearing:earlyDocket(e.id)?2:1;
 }
 const sponsors={'earned-office':'Faustus','provincial-guarantee':'Longinus'};
 const isSponsor=id=>typeof id==='string'&&Object.hasOwn(sponsors,id);
@@ -168,7 +170,8 @@ export function validateHearings(s,fail){
   for(const x of [...(s.commandCampaign?.records??[]),s.encounter?.commandCampaign]){
     if(x?.hearing===undefined)continue;
     const active=x===s.encounter?.commandCampaign;
-    if(!validDocket(active?s.encounter.id:x.id,x.hearing)||s.tacticsEdition!==35)fail('hearing.');
-    if(x.hearing===2&&(!active||s.encounter.status==='won'||x.case!==null)&&!isSponsor(x.case))fail('petition sponsor.');
+    const id=active?s.encounter.id:x.id;
+    if(!validDocket(id,x.hearing)||s.tacticsEdition!==35)fail('hearing.');
+    if(id===admission&&x.hearing===2&&(!active||s.encounter.status==='won'||x.case!==null)&&!isSponsor(x.case))fail('petition sponsor.');
   }
 }

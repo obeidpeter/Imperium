@@ -46,7 +46,7 @@ export function createContest(state,data,options={},record=null) {
   applyCoalition(state,e);if(options.fallback) e.units.filter(u=>u.bloc==='Landholders').forEach(u=>u.stance=3);
   e.electorate=e.units.length;e.majority=Math.floor(e.electorate/2)+1;
   e.objective+=` Issue: ${e.issue}. Interests change the value of each argument; check the preview.`;
-  if(hearingVersion(state,e,record)&&e.id!=='ch7-council'){
+  if(hearingVersion(state,e,record)===2){
     note(e,`${e.majority} of ${e.electorate} votes required. Deadline: turn ${e.turnLimit}. Present a case to let a named delegate call the vote early.`);
   }else note(e,`${e.majority} of ${e.electorate} votes required at the end of turn ${e.turnLimit}. An early majority does not end the debate; a tie fails.`);
   if(e.politicsVersion===2)refreshIntents({...state,encounter:e});

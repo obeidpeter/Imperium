@@ -1,5 +1,5 @@
 import {admissionNeedsSponsor} from '../core/hearings.js';
-import {pivotalDelegates} from '../ui/hearing-views.js';
+import {pivotalDelegates,agendaLabels} from '../ui/hearing-views.js';
 import {revealFocus} from '../ui/field-controls.js';
 import * as Chamber from '../core/chamber.js';
 import {getActions,agreementOptions} from '../core/game.js';
@@ -476,14 +476,14 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     dom.clockRing?.setAttribute('stroke-dasharray',`${Math.round((e.status==='active'?h.hour-1:h.of)/h.of*100)} 100`);
     if(dom.yieldButton)dom.yieldButton.disabled=e.status!=='active';
     if(dom.motionButton){
-      const button=dom.motionButton,needed=admissionNeedsSponsor(e);
+      const button=dom.motionButton,labels=agendaLabels(e);
       button.disabled=e.status!=='active';
       button.setAttribute('aria-pressed',String(talking===MOTION));
       for(const label of button.querySelectorAll('.rt-long,.rt-short')){
-        const text=needed?'Sponsor':label.classList.contains('rt-long')?'Vote agenda':'Agenda';
+        const text=label.classList.contains('rt-long')?labels.long:labels.short;
         if(label.textContent!==text)label.textContent=text;
       }
-      button.title=needed?'Choose a sponsor in the vote agenda. Present one case before the vote.':'The policy motion, career precedents and the hearing’s documents';
+      if(button.title!==labels.title)button.title=labels.title;
     }
     if(talking)renderTalk();if(keyboardTarget)refreshTarget();else if(hover)hoverAt(hover,{refresh:true});
     // Held across an hour's end, U says the new hour's plans.

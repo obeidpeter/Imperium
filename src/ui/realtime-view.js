@@ -1,3 +1,4 @@
+import {agendaLabels} from './hearing-views.js';
 import {admissionNeedsSponsor} from '../core/hearings.js';
 import {receiptMarkup} from './mission-receipt.js';
 import {practiceResult,practiceLabel} from './practice-view.js';
@@ -100,6 +101,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
   const e=camp?{id:`camp-${state.chapter}`,title:campFor(state.chapter)?.title??'The camp',objective:campFor(state.chapter)?.purpose??'Prepare, speak to people, and depart through the gate.'}:state.encounter;
   const {label,keys}=fieldHints({state,keymap,kind});
   const panels=e.type==='skirmish'?[['options','Settings','panel_options'],['help','Help','help']]:FIELD_PANELS;
+  const agenda=chamber?agendaLabels(e):null;
   const objective=admissionNeedsSponsor(e)?'Secure a sponsor, use Denounce and win the vote.':chamber?e.issue??e.objective??'':e.objective??'';
   const missionStrip=`<section class="rt-status-strip" aria-label="${camp?'Camp briefing':'Current mission'}">
       ${camp?'':`<div class="rt-mission-summary"><p class="rt-objective" data-role="missionHeadline">${esc(objective)}</p>
@@ -216,7 +218,7 @@ export function fieldMarkup({state,keymap,kind='field'}){
           ${!camp&&!chamber?'<button data-role="pathTechButton" class="rt-path-tech" type="button" hidden></button><button data-role="swapWeaponButton" class="rt-swap-weapon" type="button" hidden>Swap weapon</button>':''}
           <button data-role="listButton" type="button" aria-pressed="false" aria-controls="rt-command-list" title="Every ${chamber?'speech, walk and conversation':'action'} as a list">${!camp?'<span class="rt-long">All actions</span><span class="rt-short" aria-hidden="true">List</span>':'All actions'}</button>
         ${chamber?`<div class="rt-toggles" role="group" aria-label="The motion">
-          <button data-role="motionButton" type="button" aria-pressed="false" title="The policy motion, career precedents and the hearing’s documents"><span class="rt-long">Vote agenda</span><span class="rt-short" aria-hidden="true">Agenda</span></button>
+          <button data-role="motionButton" type="button" aria-pressed="false" title="${esc(agenda.title)}"><span class="rt-long">${esc(agenda.long)}</span><span class="rt-short" aria-hidden="true">${esc(agenda.short)}</span></button>
         </div>`:`<details class="rt-toolbox" data-role="controlOptions"><summary>Options</summary><div class="rt-detail-body"><div class="rt-toggles" role="group" aria-label="Weapon and movement">
           <button data-role="swordsButton" class="rt-swords" type="button" data-shortcut="combat_toggle" aria-keyshortcuts="${key('combat_toggle')}" aria-pressed="false" data-title="Draw or sheathe" title="Draw or sheathe (${key('combat_toggle')})">Draw weapon</button>
           <button data-role="walkButton" type="button" data-shortcut="walk_toggle" aria-keyshortcuts="${key('walk_toggle')}" aria-pressed="false">Always walk</button>

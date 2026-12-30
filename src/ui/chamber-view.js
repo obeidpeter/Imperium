@@ -81,8 +81,8 @@ export function chamberResult(state){
 export function documentPreview(state,id){
   const d=hearingDocuments(state).find(x=>x.id===id);if(!d)return '<p>This document is not in your keeping for this hearing.</p>';
   return `<p class="panel-lead">${esc(d.description)}</p><p>${esc(d.interest)} interests gain 2 stance; ${esc(d.opposition)} interests lose 1, before commitment resists.</p>`+
-    `${d.changes.length?`<table class="case-preview-table"><caption>Each member’s exact change</caption><thead><tr><th>Member</th><th>Now</th><th>After</th></tr></thead><tbody>`+
-      d.changes.map(c=>`<tr><th scope="row">${esc(c.name)}</th><td>${signed(c.from)}</td><td>${signed(c.to)}</td></tr>`).join('')+'</tbody></table>':'<p>It moves no member now.</p>'}`+
+    `${d.changes.length?`<table role="table" class="case-preview-table"><caption>Each member’s exact change</caption><thead role="rowgroup"><tr role="row"><th scope="col">Member</th><th scope="col">Now</th><th scope="col">After</th></tr></thead><tbody role="rowgroup">`+
+      d.changes.map(c=>`<tr role="row"><th scope="row">${esc(c.name)}</th><td>${signed(c.from)}</td><td>${signed(c.to)}</td></tr>`).join('')+'</tbody></table>':'<p>It moves no member now.</p>'}`+
     `<p>${d.ok?'Presenting it spends your soldier’s speech, once a hearing.':esc(d.reason??d.message)}</p>`+
     `<div class="panel-actions"><button class="primary" data-cmd="present-case" data-id="${esc(id)}" ${d.ok?'':'disabled'}>Present evidence · one speech</button>`+
     `<button data-cmd="close-modal">Keep deliberating</button></div>`;

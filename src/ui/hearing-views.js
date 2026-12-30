@@ -1,7 +1,14 @@
-import {payHearing,rollHistory} from '../core/hearings.js';
+import {payHearing,rollHistory,admissionNeedsSponsor} from '../core/hearings.js';
 import {decreeOptions,decreeAccount} from '../core/decrees.js';
 import {VOICE_LINES} from './soundscape-data.js';
 import {esc} from './view-helpers.js';
+
+// Match the initial paint to the live controls, even while a scene loads.
+export function agendaLabels(e){
+  return admissionNeedsSponsor(e)?
+    {long:'Sponsor',short:'Sponsor',title:'Choose a sponsor in the vote agenda. Present one case before the vote.'}:
+    {long:'Vote agenda',short:'Agenda',title:'The policy motion, career precedents and the hearing’s documents'};
+}
 
 export function rollCard(state){
   const entries=rollHistory(state);if(!entries.length)return '';
