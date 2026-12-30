@@ -339,7 +339,7 @@ To publish the free demo instead, use the build command `node scripts/build.mjs 
 
 ## Saving, offline play, and sharing
 
-- Actions autosave through an IndexedDB transaction, with a localStorage mirror where available. Concurrent tabs use a checked sequence; a stale tab must explicitly load the latest chronicle to continue. If IndexedDB is unavailable, localStorage saving requires Web Locks. Unsafe writes fail closed while in-memory play and export remain available.
+- Actions autosave through an IndexedDB transaction, with a localStorage mirror where available. A stale tab must load the latest chronicle to continue. When IndexedDB is unavailable, browser saves use Web Locks and a local revision check through Cache Storage and Web Crypto. If the browser cannot verify a write, play in memory and export a save code. See [save safety and recovery](docs/save-recovery.md).
 - **Menu → Settings → Saves & offline → Recover older progress** previews and restores one of the last three distinct checkpoints or replaced chronicles. The displaced current save joins that recovery history.
 - **Export save code**, on the same page, exports a checked portable save, including the active encounter checkpoint. **Import save code** validates the code before asking to replace the current campaign.
 - In the desktop app, every save is also written to a file, `saves/campaign.json` in the app's folder (`%APPDATA%\Imperium` on Windows), which Steam Cloud can sync. Progress that did not reach the file is written to it at the next launch. A file changed outside the game, for example by Steam Cloud from another computer, is loaded, and this computer's progress is kept under **Recover older progress** ([docs/desktop.md](docs/desktop.md)).

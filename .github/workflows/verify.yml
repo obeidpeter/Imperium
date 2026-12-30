@@ -213,6 +213,7 @@ jobs:
       - run: npm run check:missions -- --report tests/visual-results/missions.json
       - run: npm run benchmark:active -- --report tests/visual-results/active.json
       - run: npm run smoke:slots
+      - run: npm run smoke:tabs -- tests/visual-results/tabs.json
       - run: npm run smoke:light
       - run: npm run smoke:update
       - run: npm run smoke:access

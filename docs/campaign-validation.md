@@ -6,7 +6,7 @@ Use a fresh test profile and Node 22 or newer. Work from the repository root. Us
 
 | Change | First check | Integration |
 | --- | --- | --- |
-| Manual saves, sessions and offline recovery | `node --test tests/manual-saves.test.mjs tests/session-boundaries.test.mjs tests/offline-cache.test.mjs` | `smoke:slots`, `smoke:recovery`, `smoke:light`, `smoke:update` |
+| Manual saves, sessions and offline recovery | `node --test tests/manual-saves.test.mjs tests/session-boundaries.test.mjs tests/offline-cache.test.mjs` | `smoke:slots`, `smoke:tabs`, `smoke:recovery`, `smoke:light`, `smoke:update` |
 | Returning to camp | `node --test tests/march-review.test.mjs tests/immersive-interface.test.mjs` | `smoke:march`, `smoke:immersive` |
 | Command geometry and input | `node --test tests/realtime-order-review.test.mjs tests/field-controls.test.mjs tests/stage-label-layout.test.mjs` | `smoke:access`, `smoke:orders`, `smoke:cavalry`, `smoke:polish`, `smoke:labels` |
 | Campaign, promotion or economy | `node --test tests/mission-contracts.test.mjs tests/campaign-consequences.test.mjs` | `check:missions`, `audit:careers`, `smoke:campaign` |

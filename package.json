@@ -27,6 +27,7 @@
     "smoke:usability": "node scripts/usability-smoke.mjs",
     "smoke:recovery": "node scripts/recovery-readability-smoke.mjs",
     "smoke:slots": "node scripts/manual-saves-smoke.mjs",
+    "smoke:tabs": "node scripts/tab-storage-smoke.mjs",
     "smoke:light": "node scripts/light-pack-smoke.mjs",
     "smoke:update": "node scripts/offline-update-smoke.mjs",
     "smoke:measure": "node scripts/play-performance-smoke.mjs",

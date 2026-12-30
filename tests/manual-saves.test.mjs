@@ -4,7 +4,7 @@ import * as G from '../src/core/game.js';
 import {step,worldHash} from '../src/core/realtime/simulation.js';
 import {createManualSaves,SLOT_IDS,writeSlot} from '../src/ui/save-slots.js';
 import {reviewCode} from '../src/ui/storage.js';
-import {deviceRecords} from '../src/ui/device-records.js';
+import {checkedLocalUpdate,deviceRecords} from '../src/ui/device-records.js';
 
 const legacy='imperium.slots',prefix=legacy+'.v2.';
 function memory(){
@@ -139,4 +139,82 @@ test('a quit mid-fight resumes exactly and earlier rule versions are reported be
   const store=make(storage),old=await store.review('2'),file=await store.export('2');
   assert.equal(old.restarted,true);assert.equal(G.realtimeWorld(old.state).tick,0);
   assert.equal(file.text,payload);assert.equal((await reviewCode(file.text)).restarted,true);
+});
+
+// A controlled renderer view makes delayed localStorage notifications
+// deterministic. Each renderer has its own map but sees the same cache.
+function sharedRevisions(){
+  const entries=new Map();
+  const cache={
+    async match(key){return entries.has(key)?new Response(entries.get(key)):undefined;},
+    async put(key,res){entries.set(key,await res.text());},
+    async delete(key){return entries.delete(key);}
+  };
+  const cacheStorage={open:async()=>cache};
+  return {cache,entries,update:(storage,edit,key='slot')=>checkedLocalUpdate(storage,key,edit,{cacheStorage})};
+}
+test('a delayed renderer cannot overwrite, delete or resurrect a newer local slot even inside the lock',async()=>{
+  const {update,entries}=sharedRevisions(),a=memory(),b=memory();
+  await update(a,()=> 'The original');
+  b.setItem('slot','The original');
+  await update(a,()=> 'A different save');
+  let edited=false;
+  for(const value of ['Another save',null]){
+    await assert.rejects(update(b,()=>{edited=true;return value;}),/slot changed/);
+  }
+  assert.equal(edited,false);
+  assert.equal(a.getItem('slot'),'A different save');
+  assert.equal(b.getItem('slot'),'The original');
+  b.setItem('slot',a.getItem('slot'));
+  await update(b,()=>null);
+  await assert.rejects(update(a,()=> 'Resurrected'),/slot changed/);
+  assert.equal(entries.size,1);
+  a.removeItem('slot');
+  await update(a,()=> 'Replacement');
+  assert.equal(a.getItem('slot'),'Replacement');
+  assert.match([...entries.values()][0],/^\{"revision":"[a-f0-9]{64}","source":"local"\}$/);
+});
+test('a full local store rolls back its reservation so the smaller save can retry',async()=>{
+  const {update,entries}=sharedRevisions(),store=memory(),set=store.setItem;
+  store.setItem=(key,text)=>{if(text.length>12)throw new DOMException('Full','QuotaExceededError');set(key,text);};
+  await assert.rejects(update(store,()=> 'too many bytes'),{name:'QuotaExceededError'});
+  assert.equal(entries.size,0);
+  await update(store,()=> 'Old copy');
+  const before=[...entries];
+  await assert.rejects(update(store,()=> 'a save with an optional picture'),{name:'QuotaExceededError'});
+  assert.equal(store.getItem('slot'),'Old copy');
+  assert.deepEqual([...entries],before);
+  await update(store,()=> 'Just a save');
+  assert.equal(store.getItem('slot'),'Just a save');
+});
+test('failed metadata I/O leaves intact local bytes and can never be mistaken for an empty slot',async()=>{
+  const {update,cache}=sharedRevisions(),store=memory();
+  await update(store,()=> 'Old copy');
+  const fail=async()=>{throw Error('Storage unavailable');};
+  cache.put=fail;
+  await assert.rejects(update(store,()=> 'Replacement'),/unavailable/);
+  cache.match=fail;
+  await assert.rejects(update(store,()=>null),/unavailable/);
+  assert.equal(store.getItem('slot'),'Old copy');
+});
+test('a storage change during reservation aborts the write and preserves the newly arrived bytes',async()=>{
+  const {update,cache}=sharedRevisions(),store=memory(),put=cache.put;
+  cache.put=async(...args)=>{await put(...args);store.setItem('slot','Arrived while waiting');};
+  await assert.rejects(update(store,()=> 'Obsolete'),/slot changed/);
+  assert.equal(store.getItem('slot'),'Arrived while waiting');
+});
+test('damaged or interrupted revision metadata prevents further replacement without deleting the original',async()=>{
+  const {update,entries}=sharedRevisions(),store=memory();
+  await update(store,()=> 'Intact');
+  const key=[...entries.keys()][0];
+  for(const value of ['{','null','{}','{"revision":"-","source":"unknown"}']){
+    entries.set(key,value);
+    await assert.rejects(update(store,()=> 'Replacement'),/unavailable/);
+    assert.equal(store.getItem('slot'),'Intact');
+  }
+  // An interruption between a successful reservation and setItem leaves
+  // a valid digest of different bytes. Preserve the readable copy.
+  entries.set(key,JSON.stringify({revision:'0'.repeat(64),source:'local'}));
+  await assert.rejects(update(store,()=>null),/slot changed/);
+  assert.equal(store.getItem('slot'),'Intact');
 });

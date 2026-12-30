@@ -1,6 +1,7 @@
 import {CONFIG} from '../config.js';
 import {serialize,deserialize,deserializeReport} from '../core/game.js';
 import {desktopSaveMirror} from './platform.js';
+import {checkFallbackSave,checkedLocalUpdate,mirrorCommittedSave} from './device-records.js';
 
 const HISTORY_LIMIT=3;
 const conflict=()=>Object.assign(new Error('A newer save exists in another tab. Reload or explicitly take over before continuing.'),{code:'SAVE_CONFLICT'});
@@ -136,7 +137,7 @@ export function createSaveStore(options={}){
       r.onsuccess=()=>{const current=localEnvelope(r.result);if(current&&fingerprint(current)===expected)s.put({...rawObject(r.result),fileBase:expected},'campaign');};
       tx.oncomplete=()=>resolve();tx.onabort=()=>resolve();tx.onerror=()=>{};
     }catch{resolve();}});
-    try{const raw=localRaw(),current=localEnvelope(raw);if(current&&fingerprint(current)===expected)ls?.setItem(key,JSON.stringify({...rawObject(raw),fileBase:expected}));}catch{}
+    try{const raw=localRaw(),current=localEnvelope(raw);if(current&&fingerprint(current)===expected)await mirrorCommittedSave(ls,key,JSON.stringify({...rawObject(raw),fileBase:expected}));}catch{}
   }
   // Put an envelope as the store's current record as it is (adopting the file): no new sequence, writer or history.
   async function putEnvelope(envelope){
@@ -146,7 +147,7 @@ export function createSaveStore(options={}){
     const db=await database();
     let kept=false;
     if(db)kept=await new Promise(resolve=>{try{const tx=db.transaction('saves','readwrite');tx.objectStore('saves').put(envelope,'campaign');tx.oncomplete=()=>resolve(true);tx.onabort=()=>resolve(false);tx.onerror=()=>{};}catch{resolve(false);}});
-    try{if(ls){ls.setItem(key,JSON.stringify(envelope));kept=true;}}catch{}
+    try{if(ls){await mirrorCommittedSave(ls,key,JSON.stringify(envelope));kept=true;}}catch{}
     return kept;
   }
   // Reconcile file and local progress without mistaking a failed write for a cloud update.
@@ -258,17 +259,26 @@ export function createSaveStore(options={}){
       else if(mirror&&observedFile!==undefined)saveSettings.fileBase=fingerprint(localEnvelope(observedFile));
       // Archive first, using IndexedDB if the local archive is too large or full.
       // A failed archive must never turn the only unreadable copy into a new save.
+      if(locked&&idb){
+        try{await checkFallbackSave(ls,key,conflict);}
+        catch(error){if(error.code==='SAVE_CONFLICT')throw error;throw unavailable();}
+      }
       const local=localRaw();
       if(capture.damaged(local)&&!await preserveFile(local,'localStorage'))throw preservationUnavailable();
       let next=await atomicIDB(capture,saveSettings);
       if(!next){
         // localStorage has no cross-tab compare-and-swap. Never pretend it is safe without a lock.
         if(!locked)throw unavailable();
-        next=prepareEnvelope(capture,await records(),saveSettings);
-        try{if(!ls)throw unavailable();ls.setItem(key,JSON.stringify(next));}catch{throw unavailable();}
+        const backup=await idbRaw();
+        try{
+          await checkedLocalUpdate(ls,key,raw=>{
+            next=prepareEnvelope(capture,[raw,backup],saveSettings);
+            return JSON.stringify(next);
+          },{stale:conflict,blocked:unavailable});
+        }catch(error){if(error.code==='SAVE_CONFLICT')throw error;throw unavailable();}
       }else{
         // History and current payload are mirrored in one atomic localStorage value.
-        try{ls?.setItem(key,JSON.stringify(next));}catch{}
+        try{await mirrorCommittedSave(ls,key,JSON.stringify(next));}catch{}
       }
       adopt({...next,state:committedState});broadcast(next);
       if(!persistAsked){persistAsked=true;try{nav?.storage?.persist?.().catch(()=>{});}catch{}}
