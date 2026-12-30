@@ -1,3 +1,4 @@
+import {setDisabled,setHidden,setPressed,setTitle,write} from '../ui/field-controls.js';
 import {observedVolley} from '../core/realtime/scout-report.js';
 import {menuOwnsPad,wakeMenuPad} from '../ui/controller-navigation.js';
 import {fieldLabelSpace} from './field-label-space.js';
@@ -242,13 +243,12 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     if(priority>=3&&dom.urgentAnnouncement)write(dom.urgentAnnouncement,text);
     else if(announce&&dom.announcer)dom.announcer.textContent=text;
   };
-  const message=(text,warning=false)=>{const line=dom.messageLine;if(!line)return;if(line.textContent!==text)line.textContent=text;line.title=text;line.classList.toggle('warning',warning);};
-  const write=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text;};
+  const message=(text,warning=false)=>{const line=dom.messageLine;if(!line)return;write(line,text);setTitle(line,text);line.classList.toggle('warning',warning);};
   function refreshReadouts(now,{announceTarget=false}={}){
     if(chamber||now-readoutAt<200&&!announceTarget)return;readoutAt=now;
     if(keyTarget){
       const r=targetReadout(world,keyTarget,{abilityId:ability,keymap}),state=`${keyTarget}:${r.state}`,was=dom.targetLine?.hidden?null:dom.targetLine?.textContent;
-      write(dom.targetLine,r.summary??r.text);if(dom.targetLine)dom.targetLine.hidden=false;
+      write(dom.targetLine,r.summary??r.text);setHidden(dom.targetLine,false);
       // The target's line takes the message line's place on the full-screen bar (realtime.css): it may use as many lines
       // as the message line beneath it holds (two on a phone, often), and no more, so the bar keeps its height.
       if(dom.targetLine&&dom.messageLine&&dom.targetLine.textContent!==was){
@@ -257,21 +257,21 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       }
       // On the full-screen bar the summary, cue and Target details share one line: a cue cut short is whole in its
       // tooltip, and leads the details.
-      write(dom.targetCue,r.cue??'');if(dom.targetCue){dom.targetCue.hidden=!r.cue;dom.targetCue.title=r.cue??'';}
-      write(dom.targetForecast,r.cue?`${r.cue}. ${r.text}`:r.text);if(dom.targetDetails)dom.targetDetails.hidden=!r.summary;
+      write(dom.targetCue,r.cue??'');setHidden(dom.targetCue,!r.cue);setTitle(dom.targetCue,r.cue??'');
+      write(dom.targetForecast,r.cue?`${r.cue}. ${r.text}`:r.text);setHidden(dom.targetDetails,!r.summary);
       if(announceTarget||targetState&&state!==targetState){write(dom.announcer,r.text);}
       targetState=state;
       if(!r.valid){keyTarget=null;targetState='cleared';}
-    }else if(!targetState){write(dom.targetLine,'');if(dom.targetLine)dom.targetLine.hidden=true;if(dom.targetDetails)dom.targetDetails.hidden=true;if(dom.targetCue)dom.targetCue.hidden=true;}
+    }else if(!targetState){write(dom.targetLine,'');setHidden(dom.targetLine,true);setHidden(dom.targetDetails,true);setHidden(dom.targetCue,true);}
     updateWayfinders();
     roster?.update(world,squads?.selection??[],ability);
     const r=missionReadout(world,{keymap,objective:base?.objective});
     const compact=compactMissionReadout(world,r);
-    write(dom.opportunity,opportunityReadout(world));if(dom.opportunity)dom.opportunity.hidden=!dom.opportunity.textContent;
+    write(dom.opportunity,opportunityReadout(world));setHidden(dom.opportunity,!dom.opportunity?.textContent);
     if(dom.selectionLabel)write(dom.selectionLabel,squads?.active?`Commanding ${squads.selection.length} ${squads.selection.length===1?'formation':'formations'} · Home returns to your soldier`:`Controlling ${me()?.name??'your soldier'}`);
     for(const [role,text]of Object.entries({missionHeadline:compact.headline,progressBadge:compact.progress,deadlineBadge:compact.deadline,orderBadge:compact.order}))write(dom[role],text);
     for(const [role,text]of Object.entries({objective:r.objective,progress:r.progress,missionNext:r.next,missionWarning:r.warning,deadlineLine:r.opportunity,orderStatus:r.orderStatus})){
-      write(dom[role],text??'');if(dom[role]&&['missionNext','missionWarning','deadlineLine','orderStatus'].includes(role))dom[role].hidden=!text;
+      write(dom[role],text??'');if(['missionNext','missionWarning','deadlineLine','orderStatus'].includes(role))setHidden(dom[role],!text);
     }
     if(r.warningKey&&r.warningKey!==missionWarningKey&&now-(warnedAt.get(r.warningKey)??-Infinity)>=6000){say(r.warning,{warning:true,announce:true});warnedAt.set(r.warningKey,now);}missionWarningKey=r.warningKey??'';
     write(dom.inputContext,`${firstKeyLabel('pause',keymap)} pauses. Enter uses a focused button. Click the scene to use movement keys.`);
@@ -281,9 +281,9 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     const target=actorById(world,keyTarget)??objectById(world,keyTarget);
     for(const [button,point,label] of [[dom.locateTarget,target&&!target.hidden?target:null,'Target'],[dom.locateObjective,objectivePoint(),'Objective']]){
       if(!button)continue;
-      button.hidden=!point||ended||!stage?.camera||!stage?.world;if(button.hidden)continue;
+      if(!point||ended||!stage?.camera||!stage?.world){setHidden(button,true);continue;}
       const projected=stage.world(stageTile(point.x,point.z));projected.y+=1;projected.project(stage.camera);
-      button.hidden=!(kind==='camp'&&guidance)&&projected.z<1&&Math.abs(projected.x)<.86&&Math.abs(projected.y)<.78;
+      setHidden(button,!(kind==='camp'&&guidance)&&projected.z<1&&Math.abs(projected.x)<.86&&Math.abs(projected.y)<.78);
       if(!button.hidden){const reverse=projected.z>1?-1:1,x=projected.x*reverse,y=projected.y*reverse;
         write(button,`${Math.abs(x)>Math.abs(y)?x<0?'←':'→':y<0?'↓':'↑'} ${kind==='camp'&&guidance?guidance.label:label} · ${Math.round(Math.hypot(point.x-me().x,point.z-me().z))} m`);
       }
@@ -558,7 +558,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   }
   function updateHud(now){
     if(disposed)return;orderReview.update();showLesson();refreshReadouts(now);
-    if(dom.notice&&!dom.notice.hidden){noticeUntil=noticeRemaining(noticeUntil,noticeAt?now-noticeAt:0,{paused:clock.paused&&!stepping(clock),reading:noticeReading||dom.notice.contains(document.activeElement)});if(noticeUntil<=0)dom.notice.hidden=true;}
+    if(dom.notice&&!dom.notice.hidden){noticeUntil=noticeRemaining(noticeUntil,noticeAt?now-noticeAt:0,{paused:clock.paused&&!stepping(clock),reading:noticeReading||dom.notice.contains(document.activeElement)});if(noticeUntil<=0)setHidden(dom.notice,true);}
     noticeAt=now;
     if(chamber){
       // The chamber's HUD is its own (the hour, the speakers, the speeches and the coalition); Pause still stops its walks.
@@ -567,11 +567,8 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       const chamberState=callbacks.chamber.state(),coalitionKey=chamberReadoutKey(chamberState,chamber.coalitionRevision);
       if(coalitionKey!==coalitionSummaryKey){coalitionSummaryKey=coalitionKey;const c=compactChamberReadout(chamberState,chamber.coalition);
         write(dom.voteSummary,c.votes);write(dom.voteProjection,c.projection);write(dom.voteEstimate,c.estimate);write(dom.deadlineBadge,c.deadline);}
-      if(dom.pauseButton){
-        write(dom.pauseButton,paused?'Resume':'Pause');
-        if(dom.pauseButton.getAttribute?.('aria-pressed')!==String(paused))dom.pauseButton.setAttribute('aria-pressed',String(paused));
-      }
-      if(dom.pausedBand&&dom.pausedBand.hidden===paused)dom.pausedBand.hidden=!paused;if(listOpen&&metrics.frames%30===0)renderList();return;
+      write(dom.pauseButton,paused?'Resume':'Pause');setPressed(dom.pauseButton,paused);
+      setHidden(dom.pausedBand,!paused);if(listOpen&&metrics.frames%30===0)renderList();return;
     }
     const h=me(),paused=clock.paused&&!stepping(clock),round=roundOf(world),progress=world.tick%TIME.roundTicks/TIME.roundTicks;
     // The clock advances at 20 Hz. Between ticks preserve immediate order,
@@ -587,37 +584,37 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
     const intel=kind==='field'?commandPauseIntel(world):null;
     if(dom.fieldIntelligence&&intel){
       const detail=intel.doctrine??'';
-      write(dom.fieldIntelligence,detail);dom.fieldIntelligence.hidden=!detail;
+      write(dom.fieldIntelligence,detail);setHidden(dom.fieldIntelligence,!detail);
     }
     if(dom.volleyReport){
-      const v=intel?.volley;dom.volleyReport.hidden=!v;
+      const v=intel?.volley;setHidden(dom.volleyReport,!v);
       if(v){
         write(dom.volleyMessage,v.message);write(dom.volleyCover,v.coverText);write(dom.volleyFeint,v.feintText);
-        dom.volleyFeint.disabled=!v.feint||!world.command.left;
+        setDisabled(dom.volleyFeint,!v.feint||!world.command.left);
       }
     }
     if(dom.commandPauseBanner){
       const html=world.peaceful||ended?'':commandPauseMarkup(intel,{paused});
       if(dom.commandPauseBanner.innerHTML!==html)dom.commandPauseBanner.innerHTML=html;
-      dom.commandPauseBanner.hidden=!html;
+      setHidden(dom.commandPauseBanner,!html);
     }
     if(dom.pathTechButton){
       const show=kind==='field'&&!world.peaceful&&h?.id===world.heroId&&!!intel?.pathTech;
-      dom.pathTechButton.hidden=!show;
+      setHidden(dom.pathTechButton,!show);
       if(show){
         const label=intel.pathTech.name;
-        if(dom.pathTechButton.textContent!==label)dom.pathTechButton.textContent=label;
+        write(dom.pathTechButton,label);
         dom.pathTechButton.classList.toggle('unavailable',!intel.pathTechReady);
-        dom.pathTechButton.title=intel.pathTechReady?`${intel.pathTech.name} (${intel.pathTech.latin}): ${intel.pathTech.summary}`:(REASONS[intel.pathTechReason]??intel.pathTech.summary);
+        setTitle(dom.pathTechButton,intel.pathTechReady?`${intel.pathTech.name} (${intel.pathTech.latin}): ${intel.pathTech.summary}`:(REASONS[intel.pathTechReason]??intel.pathTech.summary));
       }
     }
     if(dom.swapWeaponButton){
       const show=kind==='field'&&!world.peaceful&&!!h?.reserveWeapon;
-      dom.swapWeaponButton.hidden=!show;
+      setHidden(dom.swapWeaponButton,!show);
       if(show){
         const label=`Swap: ${ITEMS[h.reserveWeapon]?.name??h.reserveWeapon}`;
-        if(dom.swapWeaponButton.textContent!==label)dom.swapWeaponButton.textContent=label;
-        dom.swapWeaponButton.disabled=!intel?.canSwapWeapon;
+        write(dom.swapWeaponButton,label);
+        setDisabled(dom.swapWeaponButton,!intel?.canSwapWeapon);
       }
     }
     if(abilitiesOf(h).join(',')!==barKey)buildAbilityBar();
@@ -625,7 +622,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       const extra=dom.pathTechButton.closest('details');
       if(extra){
         const n=extra.querySelectorAll('.rt-extra-actions button:not([hidden])').length;
-        if(extra.hidden!==!n)extra.hidden=!n;
+        setHidden(extra,!n);
         write(extra.querySelector('summary'),'More +'+n);
       }
     }
@@ -645,30 +642,27 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       const a=actorById(world,b.dataset.actor);if(!a)continue;
       b.querySelector('.health i').style.inlineSize=`${a.hp/a.maxHp*100}%`;b.querySelector('.stamina i').style.inlineSize=`${a.stamina/a.maxStamina*100}%`;
       b.classList.toggle('hurt',a.alive&&!a.down&&a.hp<a.maxHp*.25);b.classList.toggle('down',!a.alive||a.down);b.classList.toggle('drawn',!!a.drawn);
-      b.classList.toggle('controlled',a.id===world.controlled);b.setAttribute('aria-pressed',String(a.id===world.controlled));
-      b.title=`${a.name}: ${a.hp} of ${a.maxHp} Health, ${a.stamina} of ${a.maxStamina} Stamina${a.down?'; down':''}${a.drawn?'; weapon drawn':''}.`;
-      b.querySelector('.rt-portrait-state').textContent=b.title;
+      b.classList.toggle('controlled',a.id===world.controlled);setPressed(b,a.id===world.controlled);
+      setTitle(b,`${a.name}: ${a.hp} of ${a.maxHp} Health, ${a.stamina} of ${a.maxStamina} Stamina${a.down?'; down':''}${a.drawn?'; weapon drawn':''}.`);
+      write(b.querySelector('.rt-portrait-state'),b.title);
     }
     if(h){
-      dom.swordsButton?.setAttribute('aria-pressed',String(h.drawn));dom.walkButton?.setAttribute('aria-pressed',String(h.walkMode));
+      setPressed(dom.swordsButton,h.drawn);setPressed(dom.walkButton,h.walkMode);
       if(hudRoot)write(dom.swordsButton,h.drawn?'Sheathe weapon':'Draw weapon');
-      if(dom.healthText)dom.healthText.textContent=`${h.hp} / ${h.maxHp}`;
+      write(dom.healthText,`${h.hp} / ${h.maxHp}`);
     }
-    if(dom.pauseButton){
-        write(dom.pauseButton,paused?'Resume':'Pause');
-        if(dom.pauseButton.getAttribute?.('aria-pressed')!==String(paused))dom.pauseButton.setAttribute('aria-pressed',String(paused));
-      }
-    dom.slowButton?.setAttribute('aria-pressed',String(clock.slow));if(dom.stepButton)dom.stepButton.disabled=!paused||world.status!=='active';
-    if(dom.speedState)dom.speedState.hidden=!clock.slow;
-    if(dom.pausedBand&&dom.pausedBand.hidden===paused)dom.pausedBand.hidden=!paused;if(dom.roundLabel)dom.roundLabel.textContent=kind==='camp'?'Camp':`Round ${round}`;
-    if(dom.clockTime)dom.clockTime.textContent=clockText(world.tick);dom.clockRing?.setAttribute('stroke-dasharray',`${Math.round(progress*100)} 100`);
-    if(dom.currentAbility)dom.currentAbility.textContent=ABILITIES[ability]?.name??'Strike';dom.forceButton?.setAttribute('aria-pressed',String(force));
-    dom.rangesButton?.setAttribute('aria-pressed',String(ranges));
+    write(dom.pauseButton,paused?'Resume':'Pause');setPressed(dom.pauseButton,paused);
+    setPressed(dom.slowButton,clock.slow);setDisabled(dom.stepButton,!paused||world.status!=='active');
+    setHidden(dom.speedState,!clock.slow);
+    setHidden(dom.pausedBand,!paused);write(dom.roundLabel,kind==='camp'?'Camp':`Round ${round}`);
+    write(dom.clockTime,clockText(world.tick));dom.clockRing?.setAttribute('stroke-dasharray',`${Math.round(progress*100)} 100`);
+    write(dom.currentAbility,ABILITIES[ability]?.name??'Strike');setPressed(dom.forceButton,force);
+    setPressed(dom.rangesButton,ranges);
     const states=Object.fromEntries(abilityState.split(',').filter(Boolean).map(s=>s.split(':')));
     for(const b of dom.abilityBar?.querySelectorAll('[data-ability]')??[]){
-      const id=b.dataset.ability,state=states[id];b.setAttribute('aria-pressed',String(id===ability));b.classList.toggle('armed',id===armed);
+      const id=b.dataset.ability,state=states[id];setPressed(b,id===ability);b.classList.toggle('armed',id===armed);
       const off=state&&state!=='ok'&&state!=='NO_TARGET',sworn=id==='rally'?oath:null;b.classList.toggle('unavailable',off);b.classList.toggle('in-reach',!!sworn?.heard);
-      b.title=off?REASONS[state]:missionAbilityHint(world,id,sworn);b.querySelector('small').textContent=sworn?oathNote(sworn):abilityNote(id,h);
+      setTitle(b,off?REASONS[state]:missionAbilityHint(world,id,sworn));write(b.querySelector('small'),sworn?oathNote(sworn):abilityNote(id,h));
     }
   }
 

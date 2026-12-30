@@ -8,7 +8,7 @@ Use a fresh test profile and Node 22 or newer. Work from the repository root. Us
 | --- | --- | --- |
 | Manual saves, sessions and offline recovery | `node --test tests/manual-saves.test.mjs tests/session-boundaries.test.mjs tests/offline-cache.test.mjs` | `smoke:slots`, `smoke:recovery`, `smoke:light`, `smoke:update` |
 | Returning to camp | `node --test tests/march-review.test.mjs tests/immersive-interface.test.mjs` | `smoke:march`, `smoke:immersive` |
-| Command geometry and input | `node --test tests/realtime-order-review.test.mjs tests/stage-label-layout.test.mjs` | `smoke:access`, `smoke:orders`, `smoke:cavalry`, `smoke:polish`, `smoke:labels` |
+| Command geometry and input | `node --test tests/realtime-order-review.test.mjs tests/field-controls.test.mjs tests/stage-label-layout.test.mjs` | `smoke:access`, `smoke:orders`, `smoke:cavalry`, `smoke:polish`, `smoke:labels` |
 | Campaign, promotion or economy | `node --test tests/mission-contracts.test.mjs tests/campaign-consequences.test.mjs` | `check:missions`, `audit:careers`, `smoke:campaign` |
 | Practice and replay | `node --test tests/practice-library.test.mjs` | `check:practice`, `check:scores`, `smoke:practice` |
 | Performance | `node --test tests/perception-pass.test.mjs tests/play-performance.test.mjs tests/readable-figures.test.mjs` | `benchmark:active`, `smoke:measure`, `benchmark:stage` |
@@ -107,10 +107,14 @@ Add `--against /path/to/trusted/checkout` for a comparison where the rules shoul
 
 ## Live play
 
+Each requested stop needs its own accepted order and measured movement, including a return to the same road. When a message changes the available map height, the recorder starts a new row within the same visit. The sustained run requires at least 15 recorded active steps per requested extra second across that visit. Different visits cannot share steps. Frame and movement percentiles stay separate for each buffer size.
+
 1. Run `npm run smoke:measure` to restore the road, mine, convoy, inquiry, finale and road again through the game. The check requires accepted movement on every visit. It exports a Live play report and images named for the web revision. Default settings are Performance, 2D and reduced motion. Add `PLAY_MOTION=full PLAY_SUSTAIN=10` for ten extra seconds per scene. Use `PLAY_VIEW=3d` or `PLAY_TIER=balanced` for another view or tier. Keep profiles separate.
 2. For physical tests launch from a cold profile. Play the same route and visit **Settings → Graphics → Performance diagnostics → Live play report**. Download the JSON. Make a second pass with automatic changes enabled, including a sustained warm-device session. Record hardware, display density, energy use, thermals and throttling alongside the reports. The report contains no save code or player name.
 3. Run `npm run compare:performance -- old.json new.json`. The tool matches scene, kind, camera, tier, view and buffer dimensions and reports unpaired samples separately. Only compare like devices, inputs and motion preferences. An empty metric means unmeasured. A change in a percentile is a difference in milliseconds.
 
 Performance aims for 30 fps and Balanced and High aim for 60. The proposed p95 allowances with 25% headroom are 41.7 and 20.8 ms. Also check active p95 simulation steps under 4 ms, movement under 100 ms and no main-thread task over 100 ms. The navigation clock includes reading, setup and menu time. A movement sample ends after drawing the first changed position, before physical display. Heap readings cover JavaScript when available. Draw calls, scene resources and shadow work are separate indicators. Counters have bounded sample windows. No telemetry is transmitted.
+
+For a HUD change, compare the same trip with the browser’s DOM mutation inspector. Watch for repeated replacements of unchanged squad labels, health readouts or controls while the order panel is closed. While paused, open Review orders and focus a control. Resume and verify that focus returns to the battlefield. With full motion on, compare small marching squads and a zoomed view in both directions. A hit or attack must interrupt a marching pose immediately.
 
 When a run misses a target, separate renderer, HUD and step timing. Test the matching camera in the 3D stage benchmark. Compare draw calls, triangles and program counts against `scripts/stage-ceilings.json`. A still synthetic camera, software renderer or passing functional smoke test cannot certify physical frame rate, controller behaviour, battery life or speech intelligibility.

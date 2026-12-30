@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Document} from './mini-dom.mjs';
+import {setDisabled,setExpanded,setHidden,setPressed,setTitle,write} from '../src/ui/field-controls.js';
+
+test('an unchanged combat readout keeps its text node and accessible state between refreshes',()=>{
+  const doc=new Document(),button=doc.createElement('button'),label=doc.createElement('small');
+  doc.body.append(button);button.append(label);button.focus();
+  let writes=0;
+  const set=button.setAttribute.bind(button);
+  button.setAttribute=(name,value)=>{writes++;set(name,value);};
+  const render=(text,on)=>{
+    write(label,text);setTitle(button,text);
+    setHidden(button,!on);setDisabled(button,!on);
+    setPressed(button,on);setExpanded(button,on);
+  };
+  render('Advance',true);
+  const text=label.firstChild;
+  assert.ok(text);
+  writes=0;
+  for(let i=0;i<60;i++)render('Advance',true);
+  assert.equal(label.firstChild,text);assert.equal(doc.activeElement,button);assert.equal(writes,0);
+  render('Stand down',false);
+  assert.equal(label.textContent,'Stand down');assert.notEqual(label.firstChild,text);
+  assert.equal(button.title,'Stand down');assert.ok(button.disabled&&button.hidden);
+  assert.equal(button.getAttribute('aria-pressed'),'false');assert.equal(button.getAttribute('aria-expanded'),'false');
+  writes=0;render('Stand down',false);assert.equal(writes,0);
+  render('Reform',true);assert.ok(!button.disabled&&!button.hidden);
+  assert.equal(button.getAttribute('aria-pressed'),'true');assert.equal(button.getAttribute('aria-expanded'),'true');
+  for(const f of [setHidden,setDisabled,setTitle,setExpanded,setPressed,write])assert.doesNotThrow(()=>f(null,true));
+});

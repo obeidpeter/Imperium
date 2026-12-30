@@ -5,6 +5,7 @@ import {readFile,mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {serveRequest} from './serve.mjs';
+import {checkMeasuredVisits} from './compare-performance.mjs';
 import {revealControl,settingsCommand,closedBy,closePanel,menuCommand} from './ui-smoke-navigation.mjs';
 import * as G from '../src/core/game.js';
 import {runCommandCampaign} from './command-autoplay.mjs';
@@ -96,14 +97,7 @@ try{
   assert.equal(report.build.revision,revision);if(ids.some(id=>id!=='ch11-accounts'))assert.ok(report.fromNavigation.firstFieldOrder>0);
   assert.ok(!JSON.stringify(report).includes('Progression witness'));
   for(const v of report.visits)console.log(v.scene,v.view,v.camera,v.frame.count,v.step.count,v.orders,v.movement.count,v.target.active);
-  for(const id of new Set(ids)){
-    const visits=report.visits.filter(v=>v.scene===id);
-    assert.ok(visits.length,id+' included');
-    assert.ok(visits.every(v=>v.tier===tier&&v.view===view));
-    assert.ok(visits.some(v=>v.target.active&&v.step.count&&v.movement.count&&v.orders),id+' moving');
-    if(sustain)assert.ok(visits.some(v=>v.step.count>=sustain*15),id+' sustained active steps');
-  }
-  if(ids[0]===ids.at(-1)&&ids.length>1)assert.ok(new Set(report.visits.filter(r=>r.scene===ids[0]).map(r=>r.sequence)).size>=2);
+  checkMeasuredVisits(report.visits,{ids,tier,view,sustain});
   await page.click('[data-cmd="clear-play-report"]');
   await page.getByText(/Open a live camp/).waitFor();
   assert.deepEqual(errors,[]);console.log('Passed',revision,view,tier);

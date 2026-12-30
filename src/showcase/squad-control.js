@@ -1,3 +1,4 @@
+import {setDisabled,setHidden,setPressed,write} from '../ui/field-controls.js';
 import {standardIcon} from '../ui/standards.js';
 import {quickOrders} from '../ui/field-roster.js';
 import {cardButtons,cardOrder,commandPips,commandSquads,describeOrder,formationPreview,friendlyStandard,liveSelection,markerOrder,orderIntent,selectSquads,squadState}
@@ -73,23 +74,24 @@ export function createSquadControl({world:getWorld,dom,issue,say,presenter,keyma
     const bar=(w.squads??[]).filter(s=>s.side!=='enemy').map(s=>s.id).join(',');if(bar!==barKey){barKey=bar;build();}
     for(const b of dom.squadBar?.children??[]){
       const s=squadById(w,b.dataset.squad);if(!s)continue;const men=s.members.filter(id=>actorById(w,id)?.alive).length,on=selection.includes(s.id),down=men===0;
-      b.querySelector('.strength i').style.inlineSize=`${men/s.maxMen*100}%`;b.setAttribute('aria-pressed',String(on));b.classList.toggle('selected',on);
-      b.classList.toggle('shaken',!down&&!s.broken&&s.morale<=40);b.classList.toggle('broken',!down&&s.broken);b.classList.toggle('down',down);b.disabled=down;
-      b.querySelector('.rt-standard-mark').textContent=down?'✕':s.broken?'⚠':s.morale<=40?'!':'';
-      const status=squadCardStatus(w,s);b.querySelector('.rt-standard-status').textContent=status;
+      b.querySelector('.strength i').style.inlineSize=`${men/s.maxMen*100}%`;setPressed(b,on);b.classList.toggle('selected',on);
+      b.classList.toggle('shaken',!down&&!s.broken&&s.morale<=40);b.classList.toggle('broken',!down&&s.broken);b.classList.toggle('down',down);setDisabled(b,down);
+      write(b.querySelector('.rt-standard-mark'),down?'✕':s.broken?'⚠':s.morale<=40?'!':'');
+      const status=squadCardStatus(w,s);write(b.querySelector('.rt-standard-status'),status);
       // One accessible name conveys the full condition without repeating the visible name/status.
       const text=down?`${s.name}: cut down.`:`${squadState(w,s)} ${status}.`;if(b.title!==text){b.title=text;b.setAttribute('aria-label',text);}
     }
     const pips=commandPips(w);
     if(dom.commandPips&&pips){
-      const key=`${pips.capacity}/${pips.left}/${pips.reserved}`;dom.commandPips.hidden=false;
+      const key=`${pips.capacity}/${pips.left}/${pips.reserved}`;setHidden(dom.commandPips,false);
       if(key!==pipsKey||force){pipsKey=key;dom.commandPips.setAttribute('aria-label',pips.text);dom.commandPips.title=pips.text;
         dom.commandPips.innerHTML=`<span class="eyebrow">Command</span>${Array.from({length:pips.capacity},(_,i)=>
           `<i class="${i<pips.left?'full':i<pips.left+pips.reserved?'reserved':'spent'}"></i>`).join('')}`;}
     }
     // While deploying no order is given: the card stays away.
-    const on=active()&&!deploying(w);if(dom.commandCard)dom.commandCard.hidden=!on;if(dom.abilityBar)dom.abilityBar.hidden=on;if(dom.clearButton)dom.clearButton.hidden=!active();
-    if(dom.planButton)dom.planButton.hidden=!on;
+    const on=active()&&!deploying(w);
+    setHidden(dom.commandCard,!on);setHidden(dom.abilityBar,on);
+    setHidden(dom.clearButton,!active());setHidden(dom.planButton,!on);
     if(!on&&planning)closePlan();
     if(on&&dom.commandCard){
       const buttons=cardButtons(w,selection),keys=cardKeys(buttons),shaken=selection.some(id=>squadById(w,id)?.morale<=40),key=String(shaken)+buttons.map(b=>`${b.kind}:${b.ok}:${b.note}`).join('|')+`|${selection.join(',')}|${keys}`;

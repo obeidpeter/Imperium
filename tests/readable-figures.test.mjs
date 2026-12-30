@@ -79,6 +79,26 @@ test('the 2D field reuses still profiles, mirrors the ink and never caches a hit
   assert.equal(paints,4);
   cache.clear();run();assert.equal(paints,5);
 });
+test('small marching ranks share poses while action, large figures and individuals stay animated',async()=>{
+  const {figureCache,paintFieldFigure}=await import('../src/showcase/flat-figures.js');
+  const noop=()=>{},brush=new Proxy({},{get:(o,k)=>o[k]??noop});
+  let made=0;const images=[],mirrors=[];
+  const context=new Proxy({drawImage:source=>images.push(source.id),scale:x=>mirrors.push(x)},{get:(o,k)=>o[k]??noop});
+  const cache=figureCache(()=>({id:++made,getContext:()=>brush}));
+  const actor={id:'rank',squadId:'s',alive:true,moving:true,walked:.13,side:'ally',kit:['spear'],lastHitTick:-1};
+  const draw=(changes={},options={},th=27,pixelRatio=1)=>paintFieldFigure(context,{...actor,...changes},{role:'infantry'},{x:15,y:45},
+    {th,pixelRatio},{cache,tick:10,...options});
+  draw();draw({fx:-1});draw({walked:.14});draw({walked:.34});draw({braceUntil:15});
+  assert.deepEqual(images,[1,1,1,2,3]);assert.ok(mirrors.some(x=>x<0));
+  for(const changes of [{squadId:null},{id:'hero'},{down:true},{alive:false},{lastHitTick:9},{action:{kind:'strike',start:9,end:11}}]){
+    draw(changes);
+  }
+  draw({}, {response:{facing:-1,weight:.8,motion:'assent'}});
+  draw({}, {},32);draw({}, {},27,2);
+  assert.equal(images.length,5);
+  draw({},{reduced:true});draw({walked:8},{reduced:true});
+  assert.equal(images.at(-1),images.at(-2));assert.equal(made,4);
+});
 test('ink limits evict old poses and fall back to vectors on oversized zoom',async()=>{
   const {figureCache}=await import('../src/showcase/flat-figures.js');
   const noop=()=>{};

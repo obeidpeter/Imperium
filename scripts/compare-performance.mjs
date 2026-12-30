@@ -1,9 +1,32 @@
 import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {REPORT_KIND,assessPlay} from '../src/ui/live-performance.js';
 
 const group=v=>[v.scene,v.kind,v.view,v.camera,v.tier,v.width+'x'+v.height].join(' · ');
 const delta=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?Math.round((b-a)*1000)/1000:null;
+// A HUD resize splits an encounter into separate timing rows. Sum supported
+// steps for the smoke check only. Percentiles still require equal buffers.
+export function checkMeasuredVisits(visits,{ids,tier,view,sustain=0}){
+  const runs=[];
+  for(const v of visits){
+    assert.ok(Number.isSafeInteger(v.sequence)&&v.sequence>0,'missing visit sequence');
+    if(v.sequence!==runs.at(-1)?.[0].sequence){
+      assert.ok(!runs.length||v.sequence>runs.at(-1)[0].sequence,'out of order visit');
+      runs.push([]);
+    }
+    runs.at(-1).push(v);
+  }
+  assert.deepEqual(runs.map(rows=>rows[0].scene),ids,'requested encounters in order');
+  for(const rows of runs){
+    const {scene,kind,camera}=rows[0];
+    assert.ok(rows.every(v=>v.scene===scene&&v.kind===kind&&v.camera===camera&&v.tier===tier&&v.view===view),
+      scene+' measurement settings');
+    const active=rows.filter(v=>assessPlay(v).active);
+    assert.ok(rows.some(v=>v.orders>0)&&active.some(v=>v.movement.count>0),scene+' moving');
+    assert.ok(active.reduce((n,v)=>n+v.step.count,0)>=sustain*15,scene+' sustained active steps');
+  }
+}
 export function compare(a,b){
   for(const r of [a,b])if(r?.tool!==REPORT_KIND||r.format!==1||!Array.isArray(r.visits)||!r.build?.revision)
     throw Error('Expected two Live play reports from Performance diagnostics.');

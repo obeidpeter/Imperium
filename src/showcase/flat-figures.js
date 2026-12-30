@@ -117,9 +117,10 @@ export function paintFieldFigure(c,a,q,p,v,{tick=0,chapter=1,appearance=null,red
   const pose=a.action,brace=a.braceUntil>tick||q?.braced;
   const impact=!reduced&&tick>=a.lastHitTick&&a.lastHitTick>=0?Math.max(0,1-(tick-a.lastHitTick)/5):0;
   const strike=!reduced&&pose&&['attack','strike','swing'].includes(pose.kind)?Math.sin(Math.PI*Math.min(1,Math.max(0,(tick-pose.start)/Math.max(1,pose.end-pose.start)))):0;
-  // Distant ranks share a small set of step poses. Close-up movement,
-  // attacks, hits, the controlled hero and gestures remain continuous.
-  const marching=moving&&distant&&!!a.squadId;
+  // Share step poses for distant ranks and small squad figures. In the
+  // latter case the stride parameter rounds by at most 0.37 backing
+  // pixels. Keep close-ups, individual movement and reactions continuous.
+  const marching=moving&&!!a.squadId&&(distant||scale*(v.pixelRatio||1)<=1.45);
   if(cache&&!hero&&(!moving||marching)&&!impact&&!strike&&!response&&a.alive&&!a.down&&!a.carriedBy){
     const phase=marching?Math.round(step*2)/2:0;
     const key=[phase,role,a.faction,hostile,accent,a.civic?.role,!!(a.officer||a.role==='champion'),

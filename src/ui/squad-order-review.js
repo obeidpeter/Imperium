@@ -1,3 +1,4 @@
+import {setExpanded,setHidden} from './field-controls.js';
 import {ORDERS} from '../data/realtime-squads.js';
 import {TIME} from '../data/realtime-rules.js';
 import {commandable,orderDelayTicks,orderProblem,roundNow} from '../core/realtime/command.js';
@@ -57,11 +58,17 @@ export function createOrderReview({dom,world,paused,issue,replace,say,changed=()
   let open=false,last='';
   const panel=dom.orderReview,button=dom.orderReviewButton,body=dom.orderReviewRows;
   const enabled=()=>paused()&&world().status==='active'&&!(world().deployment&&!world().deployment.done)&&(world().squads??[]).some(s=>s.side!=='enemy');
-  function close({focus=true}={}){open=false;if(panel)panel.hidden=true;button?.setAttribute('aria-expanded','false');if(focus)button?.focus({preventScroll:true});}
+  function close({focus=true}={}){open=false;setHidden(panel,true);setExpanded(button,false);if(focus)button?.focus({preventScroll:true});}
   function update(){
     if(!panel||!button||!body)return;
-    button.hidden=!enabled();
-    if(button.hidden){const focused=panel.contains(document.activeElement)||button===document.activeElement;close({focus:false});if(focused)dom.canvas?.focus({preventScroll:true});return;}
+    if(!enabled()){
+      if(!open&&button.hidden&&panel.hidden)return;
+      const focused=panel.contains(document.activeElement)||button===document.activeElement;
+      close({focus:false});setHidden(button,true);
+      if(focused)dom.canvas?.focus({preventScroll:true});
+      return;
+    }
+    setHidden(button,false);
     if(!open)return;
     const rows=squadOrderReview(world()),key=JSON.stringify(rows);if(key===last)return;last=key;
     const active=document.activeElement,focus=active?.dataset?.reviewAction?{action:active.dataset.reviewAction,id:active.dataset.squad}:null;
@@ -69,7 +76,7 @@ export function createOrderReview({dom,world,paused,issue,replace,say,changed=()
     if(focus){const row=[...body.querySelectorAll('[data-review-squad]')].find(el=>el.dataset.reviewSquad===focus.id);
       (row?.querySelector(`[data-review-action="${focus.action}"]`)??row?.querySelector('button:not([disabled])')??dom.closeOrderReview)?.focus({preventScroll:true});}
   }
-  function show(){if(!enabled())return;opening();open=true;last='';panel.hidden=false;button.setAttribute('aria-expanded','true');update();dom.orderReviewTitle?.focus({preventScroll:true});}
+  function show(){if(!enabled())return;opening();open=true;last='';setHidden(panel,false);setExpanded(button,true);update();dom.orderReviewTitle?.focus({preventScroll:true});}
   if(button)button.onclick=()=>open?close():show();
   if(dom.closeOrderReview)dom.closeOrderReview.onclick=()=>close();
   if(body)body.onclick=event=>{

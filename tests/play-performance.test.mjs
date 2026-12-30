@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createPlayRecorder,assessPlay,SAMPLE_LIMITS,movementSubmitted} from '../src/ui/live-performance.js';
 import {advanceClock,clockAlpha,createClock,hurryClock} from '../src/core/realtime/clock.js';
 import {playReportView} from '../src/ui/play-report.js';
-import {compare} from '../scripts/compare-performance.mjs';
+import {checkMeasuredVisits,compare} from '../scripts/compare-performance.mjs';
 import {loadSettings} from '../src/ui/settings.js';
 test('Response waits until the borrowed tick changes the interpolated position in a submitted frame',()=>{
   const clock=createClock(),start={x:5,z:6},hero={px:4,pz:6,...start};
@@ -64,6 +64,22 @@ test('scene, pause, ring and reset boundaries keep reports bounded and free of i
   assert.equal(r.report().visits.length,SAMPLE_LIMITS.visits);assert.equal(r.report().changes.length,SAMPLE_LIMITS.changes);
   r.clear();assert.equal(r.report().visits.length,0);draw();assert.equal(r.report().visits[0].sequence,1);
   r.end();draw();assert.equal(r.report().visits.length,1);
+});
+test('sustained play includes active steps after a HUD resize but never borrows from a different visit',()=>{
+  const first=sample().r.report().visits[0],{scene,tier,view}=first;
+  const resized={...first,height:481,orders:0,movement:{count:0}};
+  const check=(rows,ids=[scene])=>checkMeasuredVisits(rows,{ids,tier,view,sustain:6});
+  check([first,resized]);
+  assert.throws(()=>check([first,{...resized,contacts:0}]),/sustained/);
+  for(const change of [{tier:'balanced'},{view:'2d'},{scene:'ch1-road'},{camera:'overview'}]){
+    assert.throws(()=>check([first,{...resized,...change}]),/settings/);
+  }
+  const again={...first,sequence:2};
+  assert.throws(()=>check([first,again],[scene,scene]),/sustained/);
+  assert.throws(()=>check([first,resized],[scene,scene]),/requested encounters/);
+  assert.throws(()=>check([first,resized,{...again,orders:0}],[scene,scene]),/moving/);
+  assert.throws(()=>check([first,resized,{...again,movement:{count:0}}],[scene,scene]),/moving/);
+  check([first,resized,again,{...resized,sequence:2}],[scene,scene]);
 });
 test('comparison keeps incompatible cameras, views and tiers separate and preserves missing measurements',()=>{
   const a=sample().r.report(),b=sample({revision:'two',delay:20,movement:null}).r.report(),pair=compare(a,b);

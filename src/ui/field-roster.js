@@ -1,3 +1,4 @@
+import {setExpanded,write} from './field-controls.js';
 import {squadCardStatus} from './realtime-assistance.js';
 import {ABILITIES} from '../data/realtime-rules.js';
 
@@ -18,14 +19,13 @@ export function selectionSummary(world,selection,ability){
   return {total,name:actor.name,number:'',order:`${actor.hp}/${actor.maxHp} HP · ${status}`,warning:urgent.length};
 }
 
-const write=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
 export function fieldRoster(root,dom){
   const button=dom.rosterButton;
   if(!root||!button)return null;
   const dock=dom.roster,bar=button.closest('.rt-hud');
   const show=(open,focus=false)=>{
     bar.toggleAttribute('data-roster-open',open);
-    button.setAttribute('aria-expanded',String(open));
+    setExpanded(button,open);
     if(focus)(open?dock.querySelector('button.selected,button.controlled,button:not(:disabled)'):button)?.focus({preventScroll:true});
   };
   function clicked(event){
