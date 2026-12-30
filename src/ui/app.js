@@ -468,7 +468,9 @@ function mountField(target){
   const host=document.querySelector('#rt-host');if(!host)return;
   if(field&&(field.kind!==target.kind||!field.element.isConnected||(target.kind==='field'&&field.key!==target.key)))disposeField();
   if(field?.failed){
-    if(field.owner!==activeSession()||field.key!==target.key)disposeField();
+    // A checkpoint retry or a walk after victory may use the same encounter
+    // id. Do not put the old result back into a new fight on recovery.
+    if(field.owner!==activeSession()||field.key!==target.key||field.source!==fieldSource()||field.walking!==walkingNow())disposeField();
     else if(field.view!==flatView()&&!field.reloading){keptField=field.retained;disposeField();}
     else return;
   }
@@ -523,7 +525,7 @@ function fieldFailed(ticket,error){
   // Freeze a handover as well as a newly created world. A later retry gets
   // the same orders and clock, with no listeners running under the message.
   field.retained=retainField(field)??field.retained;
-  field.failed=true;field.owner=activeSession();field.view=flatView();field.flatLoading=false;
+  field.failed=true;field.owner=activeSession();field.view=flatView();field.walking=walkingNow();field.flatLoading=false;
   field.runtime?.dispose();field.runtime=null;field.flat?.dispose();field.flat=null;
   battleStage.release();worldArea?.disconnect();
   element.dataset.failed='';delete element.dataset.kind;
@@ -534,7 +536,10 @@ function fieldFailed(ticket,error){
     note.hidden=true;clearTimeout(toastTimer);floatingNote=null;
   }
   syncSessionControls();
-  if(!modal.open&&!navigation.overlay)element.querySelector('h2').focus();
+  if(!modal.open&&!navigation.overlay){
+    const result=element.closest('main')?.querySelector('.rt-result h2');
+    (result??element.querySelector('h2')).focus();
+  }
 }
 function retryField(){
   if(!field?.failed||field.reloading)return;

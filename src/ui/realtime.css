@@ -503,6 +503,13 @@ html[data-world="full"] .realtime-frame>.rt-result,html[data-world="full"] .real
   inline-size:min(58rem,calc(100% - 1.2rem));margin:0;align-self:stretch;block-size:auto;
   overflow:auto;overscroll-behavior:contain;box-shadow:0 1rem 3rem #000c}
 html[data-world="full"] .realtime-frame:not([data-overlay="records"])>.chamber-records{display:none}
+/* If the backdrop fails, keep the earned result and the recovery buttons
+   in reading order. Neither should cover the other or trap keyboard focus. */
+html[data-world="full"] #app>main.realtime-frame:has(>.rt-result):has(>.rt-host>.rt-field[data-failed]){
+  display:block;overflow-y:auto;overscroll-behavior:contain;
+  &>.rt-result{position:static;translate:none;inline-size:auto;margin:.6rem;overflow:visible}
+  &>.rt-host>.rt-field[data-failed]{overflow:visible}
+}
 /* Behind a result the world keeps the whole area (the page's own rule shrinks the scene to 15rem). */
 html[data-world="full"] .realtime-frame:not([data-outcome="active"],[data-outcome="walking"]) .rt-workspace>.rt-scene{block-size:auto;min-block-size:0}
 html[data-world="full"] .realtime-frame[data-overlay="records"]>.chamber-records{background:#f4eedf;color:#292b26;border-radius:.6rem;padding:.6rem 1rem}

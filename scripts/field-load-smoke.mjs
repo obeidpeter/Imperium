@@ -9,6 +9,9 @@ import {closedBy,closePanel,settingsCommand} from './ui-smoke-navigation.mjs';
 import {serveRequest} from './serve.mjs';
 import {restoreCode,saveCode} from '../src/ui/storage.js';
 import * as Game from '../src/core/game.js';
+import {GAMEPAD_BUTTONS as B} from '../src/ui/gamepad.js';
+import {PRACTICE_CARDS} from '../src/data/practice-cards.js';
+import {playEncounter} from './autoplay.mjs';
 import {CHAPTERS} from '../src/data/campaign.js';
 
 const root=resolve('dist'),out=resolve('tests/visual-results/field-load-'+engine);
@@ -91,6 +94,61 @@ async function fallback(){
   assert.ok(misses>0);assert.equal(await page.locator(recovery).count(),0);
   console.log('PASS missing WebGL module falls back to the tactical field');
 }
+async function interruptedResult(){
+  const state=Game.deserialize(JSON.stringify(PRACTICE_CARDS['VOTE-275']));
+  assert.ok(Game.startEncounter(state,{controls:'turns'}).ok);
+  assert.equal(playEncounter(state).status,'won');
+  await open('realtime-field',{width:320,large:true});await restore(state);
+  await page.locator(recovery).waitFor();assert.ok(misses>0);
+  const result=page.locator('.chamber-result');
+  await page.waitForFunction(()=>document.activeElement?.id==='chamber-result-title');
+  const reachable=async control=>{
+    await control.scrollIntoViewIfNeeded();
+    assert.ok(await control.evaluate(el=>{
+      const b=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+    }),'Control remains reachable after the backdrop fails');
+  };
+  await page.keyboard.press('Tab');
+  const commit=result.locator('[data-cmd="commit"]');
+  await page.waitForSelector('[data-cmd="commit"]:focus');
+  await reachable(commit);
+  assert.ok(await page.evaluate(()=>{
+    const result=document.querySelector('.rt-result'),recovery=document.querySelector('.rt-recovery');
+    return result.getBoundingClientRect().bottom<=recovery.getBoundingClientRect().top&&
+      document.querySelector('main').scrollWidth<=innerWidth+1;
+  }));
+  for(const command of ['retry-field','reload-field','export-field','menu']){
+    await reachable(page.locator(recovery+' [data-cmd="'+command+'"]'));
+  }
+  await snap('result');
+  assert.deepEqual((await exportFailed()).encounter,state.encounter);
+  await commit.click();await page.waitForSelector('.camp-page');
+  console.log('PASS a completed hearing retains keyboard access, export and Record when its chamber cannot load');
+}
+async function controller(){
+  await open('flat-stage');await restore(hero());await page.locator(recovery).waitFor();
+  assert.ok(misses>0);
+  await page.evaluate(()=>{
+    const pad={connected:true,buttons:[],axes:[0,0,0,0]};
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+    window.pressPad=key=>new Promise(done=>{
+      pad.buttons=Array.from({length:16},(_,i)=>({pressed:key===i}));
+      requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
+    });
+    window.dispatchEvent(new Event('gamepadconnected'));
+  });
+  const press=async key=>{
+    await page.evaluate(key=>window.pressPad(key),key);
+    await page.evaluate(()=>window.pressPad(-1));
+  };
+  for(let i=0;i<16&&!await page.locator('[data-cmd="export-field"]:focus').count();i++)await press(B.DPAD_DOWN);
+  assert.equal(await page.locator('[data-cmd="export-field"]:focus').count(),1);
+  await press(B.A);
+  const code=await page.locator('#save-code').inputValue();
+  assert.equal((await restoreCode(code)).name,hero().name);
+  console.log('PASS the D-pad and A can export without a running field');
+}
 async function preview(){
   await open('',{turns:true,width:1280});
   const state=hero();
@@ -113,6 +171,7 @@ try{
   console.log('Build',build.revision);
   await interruption('realtime-field',{width:320,large:true});
   await interruption('flat-stage');
+  await interruptedResult();await controller();
   await fallback();
   if(engine==='chromium')await preview();
   assert.deepEqual(errors,[]);

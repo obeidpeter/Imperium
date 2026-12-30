@@ -77,6 +77,8 @@ export function bindControllerNavigation(doc,win){
     const page=field.closest('main');
     if(page?.dataset.overlay==='services')return page.querySelector('#camp-services');
     if(page?.dataset.overlay==='records')return page.querySelector('.chamber-records');
+    // No scene is listening for input while a field is unavailable.
+    if(field.hasAttribute('data-failed'))return page??field;
     return doc.querySelector(overlay)??(manual?(page??field):null);
   }
   function exit(root){
