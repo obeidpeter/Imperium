@@ -78,6 +78,26 @@ test('the right button, Ctrl+click on a Mac and swapped buttons; hold-to-move re
   seen.length=0;swap=true;canvas.dispatchEvent(pointer('pointerdown',{button:0}));canvas.dispatchEvent(pointer('pointerup',{button:0}));assert.deepEqual(seen,['right']);
 });
 
+test('a busy real-time field distinguishes queued taps, holds, drags, cancellation and pinches',()=>{
+  const canvas=fakeCanvas(),timers=fakeTimers(),seen=[];
+  const input=bindRealtimeInput(canvas,{press:p=>seen.push(['move',p.clientX]),inspect:p=>seen.push(['read',p.clientX])},
+    {timers,holdDelay:()=>800});
+  const send=(type,at,x=10,id=1)=>{
+    const e=pointer(type,{pointerId:id,pointerType:'touch',clientX:x});
+    Object.defineProperty(e,'timeStamp',{value:at});canvas.dispatchEvent(e);
+  };
+  send('pointerdown',0);send('pointerup',800,11);timers.advance(1500);
+  assert.deepEqual(seen,[['read',10]]);
+  send('pointerdown',900);send('pointerup',1699,11);
+  assert.deepEqual(seen.at(-1),['move',11]);
+  send('pointerdown',1800);send('pointercancel',2700);
+  send('pointerdown',2800);send('pointermove',2900,60);send('pointerup',3800,60);
+  send('pointerdown',4000);send('pointerdown',4040,80,2);send('pointerup',4900);send('pointerup',5000,80,2);
+  send('pointerdown',5100);timers.advance(800);send('pointerup',6100);
+  send('pointerdown',6200);input.dispose();timers.advance(2000);
+  assert.deepEqual(seen,[['read',10],['move',11],['read',10]]);
+});
+
 test('touch: a tap is a left click; a still hold inspects and its release does nothing; two fingers pinch to zoom and drag the view (release 12)',()=>{
   const canvas=fakeCanvas(),timers=fakeTimers(),seen=[];
   bindRealtimeInput(canvas,{press:p=>seen.push(['press',p.button]),inspect:()=>seen.push(['inspect']),zoom:d=>seen.push(['zoom',Math.sign(d)]),

@@ -16,6 +16,7 @@
 // Bound once to the dialog: the inventory inside it is patched in place, so the
 // controller finds its parts again on every event rather than holding them.
 
+import {createTouchHold,HOLD_MS} from './touch-hold.js';
 const LIFT_PX={mouse:5,pen:6,touch:10};
 
 // What a piece's data attributes name, as dropCommand takes it.
@@ -51,8 +52,12 @@ export function nearestPiece(pieces,from,key){
   return best;
 }
 
-export function bindInventory(modal,{preview,drop,select,announce,timers=globalThis,holdDelay=()=>450,doc=globalThis.document}){
-  let press=null,drag=null,carry=null,suppressClick=false,hold=null,swallowed=false;
+export function bindInventory(modal,{preview,drop,select,announce,timers=globalThis,holdDelay=()=>HOLD_MS,doc=globalThis.document}){
+  let press=null,drag=null,carry=null,suppressClick=false,swallowed=false;
+  const hold=createTouchHold(()=>{
+    if(!press||!inventory()?.contains(press.el))return;
+    press.inspected=true;showDetails(press.el);
+  },{slop:LIFT_PX.touch,timers});
   // Escape that puts a piece back must not also close the dialog (its cancel event follows the key).
   const swallowEscape=e=>{e.preventDefault();e.stopPropagation();swallowed=true;timers.setTimeout(()=>{swallowed=false;},0);};
   const inventory=()=>modal.querySelector('.inventory');
@@ -115,6 +120,7 @@ export function bindInventory(modal,{preview,drop,select,announce,timers=globalT
     drop(d.piece,d.target.to);
   }
   const onDown=e=>{
+    hold.dispose();
     if(drag||carry||e.button>0&&e.pointerType==='mouse')return;
     const el=e.target.closest?.('[data-piece]');if(!el||!modal.contains(el)||!inventory()?.contains(el))return;
     const piece=pieceOf(el);if(!piece)return;
@@ -124,32 +130,37 @@ export function bindInventory(modal,{preview,drop,select,announce,timers=globalT
     if(piece.from==='pack'&&!listMode()){const r=el.getBoundingClientRect(),cell=cellSize();
       grab={x:Math.max(0,Math.min(piece.w,(e.clientX-r.left)/cell)),y:Math.max(0,Math.min(piece.h,(e.clientY-r.top)/cell))};}
     press={el,piece,grab,pointerId:e.pointerId,x:e.clientX,y:e.clientY,type:e.pointerType||'mouse'};
-    timers.clearTimeout(hold);
-    if(e.pointerType==='touch')hold=timers.setTimeout(()=>{if(press?.el===el){const p=press;press=null;showDetails(p.el);}},holdDelay());
+    if(e.pointerType==='touch'){hold.configure({delay:holdDelay()});hold.down(e);}
   };
   const onMove=e=>{
     if(drag&&e.pointerId===drag.pointerId){e.preventDefault();move(e);return;}
-    if(!press||e.pointerId!==press.pointerId)return;
+    if(!press||press.inspected||e.pointerId!==press.pointerId)return;
     if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<(LIFT_PX[press.type]??6))return;
-    timers.clearTimeout(hold);
+    hold.dispose();
     if(listMode()){press=null;return;}
     e.preventDefault();lift(e);
   };
   const onUp=e=>{
-    timers.clearTimeout(hold);
     if(drag&&e.pointerId===drag.pointerId){e.preventDefault();finish(e,{cancel:e.type==='pointercancel'});return;}
-    if(press&&e.pointerId===press.pointerId)press=null;
+    if(press&&e.pointerId===press.pointerId){hold.up(e);press=null;}
   };
   function showDetails(el){
     const id=el.dataset.id;if(!id)return;
-    suppressClick=true;timers.setTimeout(()=>{suppressClick=false;},0);
     select(id,{details:true});
   }
   const onContext=e=>{
     const el=e.target.closest?.('[data-piece],.pack-item,.worn-socket,.ground-item,.goods-item');
-    if(!el||!inventory()?.contains(el))return;e.preventDefault();showDetails(el);
+    if(!el||!inventory()?.contains(el))return;e.preventDefault();
+    // Native touch menus may arrive before the configured hold delay.
+    if(el.dataset.piece&&(press?.type==='touch'||e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents))return;
+    showDetails(el);
   };
-  const onClick=e=>{if(suppressClick&&inventory()?.contains(e.target)){e.preventDefault();e.stopPropagation();suppressClick=false;}};
+  const onClick=e=>{
+    // A release click may follow inspection many frames later. Keyboard clicks
+    // and new presses must still be able to select the piece.
+    const inspected=hold.consume();
+    if((suppressClick||inspected&&e.detail!==0)&&inventory()?.contains(e.target)){e.preventDefault();e.stopPropagation();suppressClick=false;}
+  };
 
   // The keyboard: arrows between pieces in the pack; a carried piece moves a place at a time.
   function packPieces(){return [...modal.querySelectorAll('.pack-grid .pack-item')].map(el=>({el,x:Number(el.dataset.x??el.style.gridColumnStart-1),
@@ -201,7 +212,7 @@ export function bindInventory(modal,{preview,drop,select,announce,timers=globalT
     get busy(){return !!(drag||carry);},
     // After the page patched the inventory: a carried piece keeps its ghost; a piece no longer there ends the carry.
     refresh(){if(carry){if(!modal.querySelector(`.pack-grid .pack-item[data-uid="${CSS.escape(carry.uid)}"]`)){carry=null;clearHighlights();}else carryAnnounce();}},
-    cancel(){if(drag){drag.ghostEl.remove();drag=null;}carry=null;press=null;clearHighlights();},
+    cancel(){hold.dispose();if(drag){drag.ghostEl.remove();drag=null;}carry=null;press=null;clearHighlights();},
     dispose(){this.cancel();for(const [type,fn,capture]of listeners)modal.removeEventListener(type,fn,capture??false);}
   };
 }

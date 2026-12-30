@@ -97,7 +97,8 @@ async function expectAnnouncement(page,pattern,step){
   await settled(page);
   await page.evaluate(()=>{const n=document.querySelector('#announcement');if(n)n.textContent='';});
   await step();
-  try{await page.waitForFunction(source=>new RegExp(source).test(document.querySelector('#announcement')?.textContent??''),pattern.source,{timeout:60000});}
+  // Screen-reader feedback need not wait for the next WebGL frame.
+  try{await page.waitForFunction(source=>new RegExp(source).test(document.querySelector('#announcement')?.textContent??''),pattern.source,{polling:150,timeout:60000});}
   catch{assert.fail(`Expected the announcement to match ${pattern}; it reads "${await text(page,'#announcement')}"`);}
   await settled(page);
   return text(page,'#announcement');

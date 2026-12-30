@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFrameCadence,createGpuTimer,createResolutionBudget,isQuietStage,QUIET_AFTER_MS} from '../src/showcase/frame-budget.js';
+import {cameraBlend,createFrameCadence,createGpuTimer,createResolutionBudget,isQuietStage,QUIET_AFTER_MS} from '../src/showcase/frame-budget.js';
+
+test('a stalled view catches up without overshooting or changing normal camera motion',()=>{
+  for(const rate of [3,4,5]){
+    for(const ms of [0,1000/144,1000/60,1000/30,80]){
+      assert.equal(cameraBlend(ms,rate),(ms/1000||.016)*rate);
+    }
+    assert.equal(cameraBlend(125,rate),.125*rate);
+    assert.equal(cameraBlend(1100,rate),1);
+    const from=-5,to=12;
+    assert.equal(from+(to-from)*cameraBlend(340,rate),to);
+  }
+});
 
 test('quiet rendering requires the unchanged idle conditions and never includes a live world',()=>{
   const still={cameraSettled:true,wokeAt:100};assert.equal(QUIET_AFTER_MS,1200);

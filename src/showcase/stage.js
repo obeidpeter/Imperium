@@ -5,7 +5,7 @@ import {applyPairedContacts} from './paired-contact.js';
 import {createFrameProfile} from './frame-profile.js';
 import * as T from '../../vendor/three/three.module.js';
 import {createSceneryOcclusion,sceneryFocusTargets} from './environment-occlusion.js';
-import {createFrameCadence,createGpuTimer,createResolutionBudget,isQuietStage} from './frame-budget.js';
+import {cameraBlend,createFrameCadence,createGpuTimer,createResolutionBudget,isQuietStage} from './frame-budget.js';
 import {createPaintedLighting,paintedLight} from './painted-actor.js';
 import {followerCount} from './formation.js';
 import {createBattleRemains} from './battle-remains.js';
@@ -762,15 +762,16 @@ export class BattleStage{
         if(activeTrack){const focusTile=activeTrack.target??activeTrack.from;if(focusTile)target.lerp(this.world(focusTile).add(new T.Vector3(0,.85,0)),.18);}
       }
     }
-    this.actionBlend=(this.actionBlend??0)+(actionGoal-(this.actionBlend??0))*Math.min(1,dt*4);
+    const framingBlend=cameraBlend(sincePaint,4);
+    this.actionBlend=(this.actionBlend??0)+(actionGoal-(this.actionBlend??0))*framingBlend;
     if(this.reducedMotion||!this.animation&&this.actionBlend<.002)this.actionBlend=0;
     if(this.figureStyle==='painted'&&!this.drag&&this.cameraView==='overview'){
-      const goal=diagonalYaw(this.orbit.yaw);this.orbit.yaw+=(goal-this.orbit.yaw)*(this.reducedMotion?1:Math.min(1,dt*5));
+      const goal=diagonalYaw(this.orbit.yaw);this.orbit.yaw+=(goal-this.orbit.yaw)*(this.reducedMotion?1:cameraBlend(sincePaint,5));
     }
-    this.lookTarget.lerp(target,this.reducedMotion?1:Math.min(1,dt*3));
+    this.lookTarget.lerp(target,this.reducedMotion?1:cameraBlend(sincePaint,3));
     let {yaw,pitch,distance}=actionFraming(this.orbit,{weight:this.actionBlend,sideYaw:this.actionSideYaw,painted:this.figureStyle==='painted'});
     const extra=conversation?Math.max(0,conversation.distance-distance):0;
-    this.conversationExtra=(this.conversationExtra??0)+(extra-(this.conversationExtra??0))*Math.min(1,dt*4);
+    this.conversationExtra=(this.conversationExtra??0)+(extra-(this.conversationExtra??0))*framingBlend;
     if(this.reducedMotion||this.drag||this.cameraView==='overview'||this.actionCamera===false)this.conversationExtra=0;
     distance+=this.conversationExtra;
     // Before the finale the camera stays on the field's side of Aurelian's walls: where its

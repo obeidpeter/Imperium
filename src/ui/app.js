@@ -83,6 +83,7 @@ const lootDrop=(piece,to)=>to.to==='pack'||to.to==='ground'?{take:true}:{refusal
 bindControllerNavigation(document,globalThis.window);
 const inspectKit=bindKitInspection(modal,()=>({state,panel:soldierPanel}));
 const inventoryInput=bindInventory(modal,{
+  holdDelay:()=>settings.holdDelay,
   preview:(piece,to)=>!state?null:piece.from==='loot'?(lootDrop(piece,to).take?{command:{kind:'take'}}:lootDrop(piece,to)):dropCommand(state,piece,to),
   drop:(piece,to)=>{
     if(!state)return;

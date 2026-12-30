@@ -149,7 +149,7 @@ export async function verifyCampPanelTransitions(page){
   assert.equal(await missionControls.evaluate(({head,back,close})=>head===document.querySelector('#modal .modal-head')&&back===document.querySelector('#modal .modal-back')&&close===document.querySelector('#modal .modal-close')),true,'Live refreshes keep the same Back and Close controls');
   await missionControls.dispose();
   assert.equal(await page.locator('#modal .modal-close').evaluate(el=>el===document.activeElement),true,'A same-panel refresh preserves focus');
-  await page.locator('#modal .modal-back').click({timeout:30000});await page.waitForTimeout(1300);
+  await page.locator('#modal .modal-back').click();await page.waitForTimeout(1300);
   assert.equal(await page.locator('#panel-title').textContent(),'Menu','The next HUD refresh never reopens a panel after Back');
   await page.locator('#modal [data-cmd="settings"]').click();await (await revealControl(page,'#panel-pause')).setChecked(wasPanelPaused);
   await closePanel(page);
