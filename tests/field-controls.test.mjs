@@ -2,6 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Document} from './mini-dom.mjs';
 import {setDisabled,setExpanded,setHidden,setPressed,setTitle,write} from '../src/ui/field-controls.js';
+import {fieldRoster} from '../src/ui/field-roster.js';
+
+test('reopening a long roster reveals the selected squad, then the controlled soldier if that squad falls',()=>{
+  const doc=new Document(),root=doc.body;
+  root.innerHTML='<footer class="rt-hud"><button id="toggle">Roster</button><div id="units">'+
+    '<button class="controlled">Lucan</button><button class="selected">First squad</button>'+
+    '<button data-close-roster>Close roster</button></div></footer>';
+  const button=doc.getElementById('toggle'),dock=doc.getElementById('units');
+  const roster=fieldRoster(root,{rosterButton:button,roster:dock});
+  const selected=dock.querySelector('.selected'),hero=dock.querySelector('.controlled');
+  let revealed=null;
+  for(const b of dock.querySelectorAll('button'))b.scrollIntoView=options=>{
+    assert.equal(options.block,'nearest');revealed=b;
+  };
+  const click=b=>b.dispatchEvent(new Event('click',{bubbles:true}));
+  click(button);assert.equal(doc.activeElement,selected);assert.equal(revealed,selected);
+  click(dock.querySelector('[data-close-roster]'));
+  assert.equal(doc.activeElement,button);assert.equal(button.getAttribute('aria-expanded'),'false');
+  selected.disabled=true;click(button);
+  assert.equal(doc.activeElement,hero);assert.equal(revealed,hero);
+  roster.dispose();
+});
 
 test('an unchanged combat readout keeps its text node and accessible state between refreshes',()=>{
   const doc=new Document(),button=doc.createElement('button'),label=doc.createElement('small');

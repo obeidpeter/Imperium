@@ -25,7 +25,11 @@ including selecting Lucan and resuming to rescue him, cancelling a formation,
 persuading a delegate and loading a named slot. To repeat one case, use
 `ACCESS_CASE=padCouncil npm run smoke:access`. Other cases include
 `padOrder`, `padSave`, `rescue`, `formation`, `firstOrder`, `vote`,
-`outfit` and `checkpoint`. Use `turnOrders` to check the selected unit and camera controls in both colour schemes. The checkpoint case holds the Web Lock through
+`outfit` and `checkpoint`. Use `turnOrders` to check the selected unit,
+objective markers and camera controls in both colour schemes. Use
+`turnVotes` to check each voting mark and inspect a delegate at 200%
+text. The formation case also checks the roster label and reopens a
+scrolled roster from the keyboard. The checkpoint case holds the Web Lock through
 two pauses, checks the restored position, plays a round and reloads
 again. The formation case checks that the cost and confirmation fit
 together at 320 pixels. The council case also returns from the speech

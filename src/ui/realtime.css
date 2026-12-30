@@ -887,7 +887,7 @@ html[data-world="full"] .rt-field[data-kind="field"] .rt-extra-actions :is(.rt-p
       inline-size:min(calc(100% - .8rem),37rem);max-block-size:52dvh;overflow:auto;flex-direction:column;align-items:stretch;gap:.4rem;
       background:#15251efc;border:1px solid #c5aa72;box-shadow:0 -.5rem 2rem #080a09a8;padding:.6rem;border-radius:.42rem}
     & .rt-unit-dock .rt-selection-label{display:block;font-size:var(--rail-size);margin:0;color:#efe2ba}
-    & .rt-unit-dock .rt-close-roster{display:block;order:4;min-block-size:2.75rem}
+    & .rt-unit-dock .rt-close-roster{display:block;flex:none;min-block-size:2.75rem;line-height:1.2}
     & .rt-unit-dock .rt-party{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));inline-size:100%;overflow:visible}
     & .rt-unit-dock .rt-party .rt-portrait{inline-size:100%;max-inline-size:none}
     & .rt-unit-dock .rt-squad-area{display:flex;inline-size:100%}

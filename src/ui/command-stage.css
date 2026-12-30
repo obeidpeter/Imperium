@@ -126,6 +126,7 @@
 .command-stage .mission-brief .eyebrow { font-size:var(--font-label); }
 .command-stage .pressure-note { color:#e6ada0; }
 .command-stage .coalition-panel { color:var(--command-ink); background:var(--command-panel); border-color:var(--command-bronze); }
+.command-stage button.vote-seat:focus-visible { outline:3px solid var(--command-bronze); outline-offset:2px; }
 .command-stage .coalition-heading>span,.command-stage .coalition-panel small { color:var(--command-muted); }
 .command-stage .delegate-list article { padding-block:.7rem; border-color:var(--command-line); }
 .command-stage .delegate-list span,.command-stage .delegate-list small { color:var(--command-muted); }

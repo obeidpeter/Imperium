@@ -212,8 +212,42 @@ async function turnOrders(){
     }
     const group=page.getByRole('group',{name:'Select a unit',exact:true});
     await group.getByRole('button',{pressed:true}).waitFor();
+    await page.locator('#command-mission-record>summary').click();
+    readings.push(await textContrast(page,'#command-mission-record .objective-item .check'));
     record('Turn-based camera and selected unit · '+(highContrast?'high contrast at 200%':'standard'),{readings});
   }
+}
+// A page can fit the viewport even when a translated or enlarged glyph
+// overflows its own button. Check the text range against the actual target.
+async function containedMarks(locator){
+  const marks=await locator.evaluateAll(nodes=>nodes.map(n=>{
+    const range=document.createRange();range.selectNodeContents(n);
+    const ink=range.getBoundingClientRect(),box=n.getBoundingClientRect(),parent=n.parentElement.getBoundingClientRect();
+    return {width:box.width,height:box.height,ink:Math.min(ink.left-box.left,box.right-ink.right,ink.top-box.top,box.bottom-ink.bottom),
+      side:Math.min(box.left-parent.left,parent.right-box.right)};
+  }));
+  assert.ok(marks.length);
+  for(const m of marks)assert.ok(m.width>=43.9&&m.height>=43.9&&m.ink>=1&&m.side>=-1,JSON.stringify(m));
+  return marks.length;
+}
+async function turnVotes(){
+  await start('ch7-council',{turns:true,width:320,height:700,textScale:2});
+  await page.locator('#command-mission-record>summary').click();
+  const track=page.locator('#command-mission-record .vote-track'),buttons=track.locator('button.vote-seat');
+  await buttons.first().waitFor();
+  const widths=[320,390,580,1024];
+  for(const width of widths){
+    await page.setViewportSize({width,height:700});
+    const seats=await containedMarks(track.locator('.vote-seat'));
+    assert.ok(seats>await buttons.count(),'Fixed speaker votes also need room');
+    await buttons.last().tap({trial:true});
+  }
+  const voter=buttons.last();
+  const name=await voter.getAttribute('aria-label');assert.match(name,/^Inspect /);
+  await keyboard(voter);
+  await page.locator('#announcement').filter({hasText:'No speech has been spent'}).waitFor({state:'attached'});
+  assert.ok((await page.locator('#announcement').textContent()).includes(name.split(' (')[0].slice(8)));
+  record('Fixed votes and delegate buttons fit at 200% text. Inspecting a delegate spends no speech.',{widths});
 }
 async function formation(){
   await start('ch5-mine',{width:320,height:640,textScale:2});
@@ -256,7 +290,16 @@ async function formation(){
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'listButton');
     await role('rosterButton').tap();
     await page.getByRole('group',{name:'Choose your unit',exact:true}).waitFor();
+    await containedMarks(page.locator('[data-close-roster]'));
     await page.locator('[data-close-roster]').tap();
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'rosterButton');
+    await page.keyboard.press('Enter');
+    assert.ok(await role('roster').evaluate(dock=>{
+      const current=document.activeElement,box=current.getBoundingClientRect(),panel=dock.getBoundingClientRect();
+      return dock.contains(current)&&current.matches('button.controlled,button.selected')&&
+        box.top>=panel.top-1&&box.bottom<=panel.bottom+1;
+    }),'The keyboard selection is visible even after scrolling to Close roster');
+    await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'rosterButton');
   }
   record('All actions and the roster restore focus in enlarged portrait and landscape views');
@@ -325,7 +368,7 @@ async function outfit(){
   record('Touch full-size inspection, keyboard return, saving a kit plan and controller confirmation of a slot load');
 }
 try{
-  for(const run of [formation,firstOrder,rescue,vote,outfit,padOrder,padCouncil,padSave,checkpoint,turnOrders]){
+  for(const run of [formation,firstOrder,rescue,vote,outfit,padOrder,padCouncil,padSave,checkpoint,turnOrders,turnVotes]){
     if(process.env.ACCESS_CASE&&!process.env.ACCESS_CASE.split(',').includes(run.name))continue;
     console.log('Running '+run.name);await run();
   }

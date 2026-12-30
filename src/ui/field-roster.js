@@ -26,7 +26,14 @@ export function fieldRoster(root,dom){
   const show=(open,focus=false)=>{
     bar.toggleAttribute('data-roster-open',open);
     setExpanded(button,open);
-    if(focus)(open?dock.querySelector('button.selected,button.controlled,button:not(:disabled)'):button)?.focus({preventScroll:true});
+    if(!focus)return;
+    if(!open){button.focus({preventScroll:true});return;}
+    // A soldier remains controlled while a squad is selected. Prefer that
+    // squad, even if the soldier's portrait comes first in the document.
+    const target=dock.querySelector('button.selected:not([disabled])')??
+      dock.querySelector('button.controlled:not([disabled])')??dock.querySelector('button:not([disabled])');
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
   };
   function clicked(event){
     if(button.contains(event.target)){

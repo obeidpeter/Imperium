@@ -172,13 +172,13 @@ export function fieldMarkup({state,keymap,kind='field'}){
         <span class="rt-roster-count" data-role="rosterTotal">Roster</span><span data-role="rosterNumber"></span>
       </button>`:''}
       <div class="rt-unit-dock" id="rt-roster" data-role="roster" role="group" aria-label="Choose your unit">
-        ${kind==='field'?'<button type="button" class="rt-close-roster" data-close-roster>Close roster</button>':''}
         <p class="rt-selection-label" data-role="selectionLabel"></p>
         <div class="rt-party" data-role="party" role="group" aria-label="${chamber?'Your speakers: choose who speaks':'Your party: choose who you control'}"></div>
         <div class="rt-squad-area">
           <div class="rt-squads" data-role="squadBar" role="group" aria-label="Your squads: a standard selects; Shift adds" hidden></div>
           <button data-role="clearButton" class="rt-clear" type="button" aria-keyshortcuts="Escape" hidden>Soldier controls</button>
         </div>
+        ${kind==='field'?'<button type="button" class="rt-close-roster" data-close-roster>Close roster</button>':''}
       </div>
       <div class="rt-message-area">
         <div class="rt-clock" role="timer" aria-label="${chamber?'The clepsydra: hours to the vote':'Battle clock'}">
