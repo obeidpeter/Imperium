@@ -15,7 +15,7 @@ import {CONFIG} from '../src/config.js';
 import {TIME} from '../src/data/realtime-rules.js';
 const dist=fileURLToPath(new URL('../dist/',import.meta.url)),out=fileURLToPath(new URL('../tests/visual-results/access'+(engine==='chromium'?'':'-'+engine)+'/',import.meta.url));
 const report={engine,build:JSON.parse(await readFile(dist+'build-report.json','utf8')).revision,hardware:false,checks:[],errors:[]};
-const cases=new Set(['ch1-road','ch2-marsh','ch4-gate','ch5-mine','ch7-council']),checkpoints={},stop=new Error('earned');
+const cases=new Set(['ch1-road','ch2-marsh','ch4-gate','ch5-mine','ch7-council','ch11-accounts']),checkpoints={},stop=new Error('earned');
 try{
   runCommandCampaign({featureEdition:35,missions:true,onCheckpoint:s=>{
     const id=G.getChapter(s).encounters[s.encounterIndex]?.id;
@@ -54,6 +54,28 @@ async function start(id,{width=390,height=844,textScale=1,guide=false,camp=false
 }
 const snapshot=()=>page.evaluate(()=>JSON.stringify(window.__realtime.world()));
 async function keyboard(button){await button.focus();await page.keyboard.press('Enter');}
+// A focus event alone is insufficient. A camera button mounted behind an
+// open panel can receive focus even while completely covered.
+async function visibleFocus(panel,edge=''){
+  const result=await panel.evaluate(async(root,edge)=>{
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    const current=document.activeElement;
+    if(!root.contains(current))return 'left the panel for '+current.outerHTML.slice(0,120);
+    if(edge){
+      const buttons=[...root.querySelectorAll('button:enabled')].filter(b=>b.tabIndex>=0&&b.getClientRects().length);
+      if(current!==buttons.at(edge==='first'?0:-1))return 'missed the '+edge+' button';
+    }
+    const rect=current.getBoundingClientRect();
+    const top=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+    return current.contains(top)?'visible':'covered or offscreen '+current.outerHTML.slice(0,120);
+  },edge);
+  assert.equal(result,'visible',await panel.getAttribute('data-role')+' · '+result);
+}
+async function checkPanelEdges(panel){
+  await panel.locator('button:visible:enabled').first().focus();
+  await page.keyboard.press('Shift+Tab');await visibleFocus(panel,'last');
+  await page.keyboard.press('Tab');await visibleFocus(panel,'first');
+}
 async function controller(){
   await page.evaluate(()=>{
     const pad={connected:true,buttons:[],axes:[0,0,0,0]};
@@ -273,7 +295,8 @@ async function formation(){
   assert.equal(await snapshot(),initial);assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'planButton');
   await keyboard(role('planButton'));await keyboard(role('planAhead'));await keyboard(role('planConfirm'));
   assert.ok(JSON.parse(await snapshot()).queue.some(q=>q.kind==='order'&&Number.isFinite(q.payload.order.fx)));
-  await role('orderReviewButton').tap();await page.locator('[data-review-action="cancel"]:enabled').first().tap();
+  await role('orderReviewButton').tap();await checkPanelEdges(role('orderReview'));
+  await page.locator('[data-review-action="cancel"]:enabled').first().tap();
   assert.equal(JSON.parse(await snapshot()).command.left,JSON.parse(initial).command.left);
   await role('closeOrderReview').tap();
   await page.locator('[data-more-orders] summary').tap();
@@ -286,7 +309,15 @@ async function formation(){
   for(const control of await page.locator('[data-more-actions] button:visible:enabled').all())await control.tap({trial:true});
   await page.locator('[data-more-actions] [data-close-disclosure]').tap();
   for(const size of [{width:320,height:640},{width:390,height:844},{width:580,height:700},{width:844,height:390}]){
-    await page.setViewportSize(size);await role('listButton').tap();await role('closeListButton').tap();
+    await page.setViewportSize(size);await role('listButton').tap();await visibleFocus(role('commandList'));
+    await checkPanelEdges(role('commandList'));
+    const actor=role('listActors').locator('input:checked');
+    const prior=await actor.inputValue();
+    await actor.focus();await page.keyboard.press('ArrowRight');
+    assert.notEqual(await actor.inputValue(),prior);
+    assert.ok(await actor.evaluate(el=>el===document.activeElement),'Switching units keeps the selected radio focused');
+    await visibleFocus(role('commandList'));
+    await role('actionSearch').focus();await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'listButton');
     await role('rosterButton').tap();
     await page.getByRole('group',{name:'Choose your unit',exact:true}).waitFor();
@@ -299,10 +330,33 @@ async function formation(){
       return dock.contains(current)&&current.matches('button.controlled,button.selected')&&
         box.top>=panel.top-1&&box.bottom<=panel.bottom+1;
     }),'The keyboard selection is visible even after scrolling to Close roster');
+    await checkPanelEdges(role('roster'));
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'rosterButton');
   }
-  record('All actions and the roster restore focus in enlarged portrait and landscape views');
+  record('Tab in both directions, switch units and restore focus in enlarged portrait and landscape views');
+  await keyboard(role('rosterButton'));
+  await page.locator('[data-close-roster]').focus();
+  await page.setViewportSize({width:1280,height:900});
+  await role('rosterButton').waitFor({state:'hidden'});
+  await visibleFocus(role('roster'));
+  assert.equal(await role('rosterButton').getAttribute('aria-expanded'),'false');
+  await page.setViewportSize({width:390,height:844});
+  await role('rosterButton').waitFor();
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'rosterButton');
+  assert.equal(await role('roster').isVisible(),false);
+  record('Window changes keep the active unit reachable when the roster changes between drawer and permanent controls');
+}
+async function hearingFocus(){
+  await start('ch11-accounts',{textScale:2});
+  await keyboard(role('motionButton'));await visibleFocus(role('conversation'));
+  await keyboard(page.locator('[data-hearing-talk]'));
+  await page.locator('.rt-talk-docs').waitFor();
+  await visibleFocus(role('conversation'));await checkPanelEdges(role('conversation'));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.role),'motionButton');
+  record('At 200% text the first hearing action is visible, Tab stays on the evidence and Escape returns to the motion');
 }
 async function firstOrder(){
   await start('ch4-gate',{guide:true});
@@ -368,7 +422,7 @@ async function outfit(){
   record('Touch full-size inspection, keyboard return, saving a kit plan and controller confirmation of a slot load');
 }
 try{
-  for(const run of [formation,firstOrder,rescue,vote,outfit,padOrder,padCouncil,padSave,checkpoint,turnOrders,turnVotes]){
+  for(const run of [formation,hearingFocus,firstOrder,rescue,vote,outfit,padOrder,padCouncil,padSave,checkpoint,turnOrders,turnVotes]){
     if(process.env.ACCESS_CASE&&!process.env.ACCESS_CASE.split(',').includes(run.name))continue;
     console.log('Running '+run.name);await run();
   }

@@ -1,4 +1,4 @@
-import {setExpanded,write} from './field-controls.js';
+import {revealFocus,setExpanded,write} from './field-controls.js';
 import {squadCardStatus} from './realtime-assistance.js';
 import {ABILITIES} from '../data/realtime-rules.js';
 
@@ -23,6 +23,8 @@ export function fieldRoster(root,dom){
   const button=dom.rosterButton;
   if(!root||!button)return null;
   const dock=dom.roster,bar=button.closest('.rt-hud');
+  const focusUnit=()=>revealFocus(dock.querySelector('button.selected:not([disabled])')??
+    dock.querySelector('button.controlled:not([disabled])')??dock.querySelector('button:not([disabled])'));
   const show=(open,focus=false)=>{
     bar.toggleAttribute('data-roster-open',open);
     setExpanded(button,open);
@@ -30,11 +32,28 @@ export function fieldRoster(root,dom){
     if(!open){button.focus({preventScroll:true});return;}
     // A soldier remains controlled while a squad is selected. Prefer that
     // squad, even if the soldier's portrait comes first in the document.
-    const target=dock.querySelector('button.selected:not([disabled])')??
-      dock.querySelector('button.controlled:not([disabled])')??dock.querySelector('button:not([disabled])');
-    target?.focus({preventScroll:true});
-    target?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    focusUnit();
   };
+  // The compact drawer becomes an inline roster on a wide field. Watch
+  // the actual toggle, so the CSS remains the only layout breakpoint.
+  // Hiding a focused button can move focus to body before this callback.
+  const doc=button.ownerDocument,Resize=doc.defaultView?.ResizeObserver;
+  let compact,last;
+  function remember(event){
+    last=button===event.target||dock.contains(event.target)?event.target:null;
+  }
+  const layout=Resize&&new Resize(()=>{
+    if(!bar.getClientRects().length)return;
+    const next=!!button.getClientRects().length;
+    if(next===compact)return;
+    compact=next;
+    if(!compact&&bar.hasAttribute('data-roster-open'))show(false);
+    if(!last?.isConnected||last.getClientRects().length||doc.activeElement!==last&&doc.activeElement!==doc.body)return;
+    if(compact)revealFocus(button);
+    else focusUnit();
+  });
+  layout?.observe(button);
+  root.addEventListener('focusin',remember);
   function clicked(event){
     if(button.contains(event.target)){
       const opening=!bar.hasAttribute('data-roster-open');
@@ -63,7 +82,10 @@ export function fieldRoster(root,dom){
       button.setAttribute('aria-label',button.title);
     },
     close:()=>show(false),
-    dispose(){root.removeEventListener('click',clicked);root.removeEventListener('keydown',keys,true);}
+    dispose(){
+      layout?.disconnect();root.removeEventListener('focusin',remember);
+      root.removeEventListener('click',clicked);root.removeEventListener('keydown',keys,true);
+    }
   };
 }
 

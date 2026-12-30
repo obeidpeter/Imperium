@@ -301,6 +301,10 @@
 .rt-rivals p{margin:0;flex:1;font-size:.92rem}.rt-rivals kbd{font:600 .7rem system-ui;color:var(--rt-muted)}
 .rt-talk{min-inline-size:0;max-block-size:var(--rt-scene-height);overflow:auto;overscroll-behavior:contain;background:var(--rt-panel);border-block-end:1px solid var(--rt-bronze);padding:.7rem .8rem;display:grid;gap:.45rem;align-content:start;scroll-padding:1rem}
 .rt-talk-head{position:sticky;top:-.7rem;background:var(--rt-panel);z-index:1;padding-block:.2rem .45rem;border-block-end:1px solid #ffffff1a}
+/* A tall pinned heading can cover the very action brought into view by
+   the keyboard or controller. Let it scroll with the text during use. */
+.rt-talk:focus-within .rt-talk-head{position:relative;top:auto}
+.rt-talk,.rt-order-review,.rt-command-list,.rt-hud[data-roster-open]>.rt-unit-dock{scroll-padding-block:.4rem}
 @container (min-width:1000px){.rt-workspace:has(.rt-talk:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(19rem,25rem)}.rt-talk{border-inline-start:1px solid #c8aa7066;border-block-end:0;block-size:var(--rt-scene-height)}}
 .rt-talk-head{display:grid;grid-template-columns:auto 1fr auto;gap:.6rem;align-items:start}
 .rt-talk-head h3{margin:0;font-size:1.1rem}.rt-talk-head p{margin:0;font-size:.85rem;color:var(--rt-muted)}.rt-talk-head p strong{color:#f4ead5}

@@ -1,4 +1,5 @@
 import {pivotalDelegates} from '../ui/hearing-views.js';
+import {revealFocus} from '../ui/field-controls.js';
 import * as Chamber from '../core/chamber.js';
 import {getActions,agreementOptions} from '../core/game.js';
 import {MAGISTRATE,discessio,placeChamberWorld,pointTile,syncChamberWorld,tilePoint,walkRoute} from '../core/realtime/chamber-world.js';
@@ -313,8 +314,14 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     }
     return open;
   }
-  const controlKey=el=>el?['speak','walk','deal','ask','close','present','inspect','policy','precedent'].map(k=>el.dataset?.[k]!==undefined?`${k}:${el.dataset[k]}:${el.dataset.terms??''}`:null).find(Boolean)??null:null;
+  const controlKey=el=>el?['speak','walk','deal','ask','close','present','inspect','policy','precedent','hearingTalk'].map(k=>el.dataset?.[k]!==undefined?`${k}:${el.dataset[k]}:${el.dataset.terms??''}`:null).find(Boolean)??null:null;
   let talkKey='';
+  function focusControl(panel,opening,was){
+    if(!opening&&!was)return;
+    const target=(opening?panel.querySelector('button:not([data-close]):not(:disabled)'):
+      [...panel.querySelectorAll('button:not(:disabled)')].find(b=>controlKey(b)===was))??panel.querySelector('[data-close]');
+    revealFocus(target);
+  }
   function renderTalk(focus=false){
     if(talking===MOTION||talking===MAGISTRATE){renderOffice(focus);return;}
     const panel=dom.conversation;if(!panel)return;const s=state(),c=talking&&live()?Chamber.conversation(s,me(),talking,{known:rules.known(talking)}):null;if(!c){closeTalk();return;}
@@ -342,8 +349,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     for(const b of panel.querySelectorAll('[data-speak]'))b.onclick=()=>{const x=c.speeches.find(v=>v.action===b.dataset.speak);if(x?.command){lastForecast=x.forecast;apply({kind:'speak',command:x.command});}};
     for(const b of panel.querySelectorAll('[data-walk]'))b.onclick=()=>{const [x,y]=b.dataset.walk.split(',').map(Number);apply({kind:'walk',unitId:me(),tile:{x,y}});};
     for(const b of panel.querySelectorAll('[data-deal]'))b.onclick=()=>apply({kind:'speak',command:{kind:'agreement',targetId:p.id,terms:b.dataset.deal}});
-    if(focus)panel.querySelector('button:not([data-close]):not(:disabled)')?.focus({preventScroll:true});
-    else if(was)([...panel.querySelectorAll('button')].find(b=>controlKey(b)===was)??panel.querySelector('button:not(:disabled)'))?.focus({preventScroll:true});
+    focusControl(panel,focus,was);
   }
 
   // ——— The presiding magistrate and the Motion panel: the documents, the policy debate and the precedents. ———
@@ -386,8 +392,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
       `<h3 id="rt-talk-title">${talking===MAGISTRATE?'The presiding magistrate':'The motion and the evidence'}</h3><p>${unit('hero')?.acted?'Your soldier has spoken this hour.':'Your soldier may still speak this hour.'}</p></div>`+
       `<button type="button" class="rt-talk-close" data-close aria-label="Close (Esc)">×</button></header>${body}`;
     panel.hidden=false;bindOffice(panel);
-    if(focus)panel.querySelector('button:not([data-close]):not(:disabled)')?.focus({preventScroll:true});
-    else if(was)([...panel.querySelectorAll('button')].find(b=>controlKey(b)===was)??panel.querySelector('button:not(:disabled)'))?.focus({preventScroll:true});
+    focusControl(panel,focus,was);
   }
   function bindOffice(panel){
     panel.querySelector('[data-close]').onclick=()=>closeTalk(true);

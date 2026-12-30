@@ -1,4 +1,4 @@
-import {setExpanded,setHidden} from './field-controls.js';
+import {revealFocus,setExpanded,setHidden} from './field-controls.js';
 import {ORDERS} from '../data/realtime-squads.js';
 import {TIME} from '../data/realtime-rules.js';
 import {commandable,orderDelayTicks,orderProblem,roundNow} from '../core/realtime/command.js';
@@ -74,9 +74,14 @@ export function createOrderReview({dom,world,paused,issue,replace,say,changed=()
     const active=document.activeElement,focus=active?.dataset?.reviewAction?{action:active.dataset.reviewAction,id:active.dataset.squad}:null;
     body.innerHTML=orderReviewRows(rows);
     if(focus){const row=[...body.querySelectorAll('[data-review-squad]')].find(el=>el.dataset.reviewSquad===focus.id);
-      (row?.querySelector(`[data-review-action="${focus.action}"]`)??row?.querySelector('button:not([disabled])')??dom.closeOrderReview)?.focus({preventScroll:true});}
+      revealFocus(row?.querySelector(`[data-review-action="${focus.action}"]:not([disabled])`)??row?.querySelector('button:not([disabled])')??dom.closeOrderReview);}
   }
-  function show(){if(!enabled())return;opening();open=true;last='';setHidden(panel,false);setExpanded(button,true);update();dom.orderReviewTitle?.focus({preventScroll:true});}
+  function show(){
+    if(!enabled())return;
+    opening();open=true;last='';setHidden(panel,false);setExpanded(button,true);update();
+    if(panel)panel.scrollTop=0;
+    revealFocus(dom.orderReviewTitle);
+  }
   if(button)button.onclick=()=>open?close():show();
   if(dom.closeOrderReview)dom.closeOrderReview.onclick=()=>close();
   if(body)body.onclick=event=>{

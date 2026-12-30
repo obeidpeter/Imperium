@@ -1,4 +1,5 @@
 import {GAMEPAD_BUTTONS as B} from './gamepad.js';
+import {revealFocus} from './field-controls.js';
 
 // The field reads analogue motion. A dialog, a list or an explicit focus
 // request owns the pad instead, even when a 3D renderer has stopped drawing.
@@ -31,6 +32,34 @@ function stepValue(el,direction){
   return true;
 }
 const overlay='.rt-field .rt-order-review:not([hidden]),.rt-field .rt-command-list:not([hidden]),.rt-field .rt-talk:not([hidden]),.rt-field .rt-order-plan:not([hidden]),.rt-field [data-roster-open] #rt-roster,.rt-field [data-role="speechToggle"][aria-expanded="true"] + #rt-speeches';
+// Keep keyboard navigation on the visible layer. The camera and the
+// battlefield remain mounted behind these panels. Escape and each panel's
+// own close button still use its normal return-to-opener logic.
+export function fieldPanelKey(event){
+  if(event.defaultPrevented||event.ctrlKey||event.altKey||event.metaKey)return;
+  if(event.key!=='Tab'&&event.key!=='Escape')return;
+  const panel=event.target?.closest?.(overlay);
+  if(!panel||panel.id==='rt-speeches')return;
+  if(event.key==='Escape'){
+    const close=panel.querySelector('[data-close-roster],[data-close],[data-role="closeOrderReview"],[data-role="closeListButton"],[data-role="planCancel"]');
+    if(!close||!usable(close))return;
+    event.preventDefault();event.stopPropagation();close.click();
+    return;
+  }
+  // Don't override ordinary traversal, including arrow-key radio groups.
+  // Wrap at the edges, including a programmatically focused panel heading.
+  const controls=[...panel.querySelectorAll(selectors)].filter(el=>
+    el.tabIndex>=0&&(el.type!=='radio'||el.checked)&&usable(el));
+  const target=panelTabTarget(controls,event.target,event.shiftKey);
+  if(!target)return;
+  event.preventDefault();revealFocus(target);
+}
+export function panelTabTarget(controls,current,back){
+  if(!controls.length)return null;
+  const index=controls.indexOf(current);
+  if(index<0||index===(back?0:controls.length-1))return back?controls.at(-1):controls[0];
+  return null;
+}
 let mounted=null;
 export const menuOwnsPad=()=>mounted?.owns()??false;
 export const wakeMenuPad=()=>mounted?.start();

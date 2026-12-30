@@ -18,3 +18,10 @@ function flag(el,name,on){
 }
 export const setPressed=(el,on)=>flag(el,'aria-pressed',on);
 export const setExpanded=(el,on)=>flag(el,'aria-expanded',on);
+
+// Large text can push a focused control outside a scrolling field panel.
+// Reveal only as much as needed, including after rebuilding the panel.
+export function revealFocus(el){
+  el?.focus({preventScroll:true});
+  el?.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'instant'});
+}

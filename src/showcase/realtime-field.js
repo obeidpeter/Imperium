@@ -1,6 +1,6 @@
-import {setDisabled,setHidden,setPressed,setTitle,write} from '../ui/field-controls.js';
+import {revealFocus,setDisabled,setHidden,setPressed,setTitle,write} from '../ui/field-controls.js';
 import {observedVolley} from '../core/realtime/scout-report.js';
-import {menuOwnsPad,wakeMenuPad} from '../ui/controller-navigation.js';
+import {fieldPanelKey,menuOwnsPad,wakeMenuPad} from '../ui/controller-navigation.js';
 import {fieldLabelSpace} from './field-label-space.js';
 import {fieldRoster} from '../ui/field-roster.js';
 import {clockText,commandable,queueCommand,roundOf,routePreview,snapshotWorld,step} from '../core/realtime/simulation.js';
@@ -124,6 +124,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   const hudRoot=canvas.closest('.rt-field'),unbindDisclosures=bindHudDisclosures(canvas.closest('.realtime-frame')??hudRoot);let coalitionSummaryKey='';
   const roster=fieldRoster(hudRoot,dom),labelSpace=fieldLabelSpace(canvas,hudRoot);
   const hudListeners=new AbortController();
+  hudRoot?.addEventListener('keydown',fieldPanelKey,{signal:hudListeners.signal});
   function speeches(open,focus=false){
     if(!dom.speechToggle)return;
     const compact=(open||focus)&&dom.speechToggle.getClientRects().length>0;
@@ -686,7 +687,9 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       dom.listOptions.querySelectorAll('[data-option]').forEach(row=>{const o=options[Number(row.dataset.option)],d=row.querySelector('small'),detail=o?.reason?o.message:o?.detail;if(o&&d&&d.textContent!==detail)d.textContent=detail;});
       return;
     }
-    listKey=key;const focused=document.activeElement?.closest?.('[data-option]')?.querySelector('span')?.textContent??null;
+    listKey=key;
+    const actorFocused=dom.listActors?.contains(document.activeElement);
+    const focused=document.activeElement?.closest?.('[data-option]')?.querySelector('span')?.textContent??null;
     if(dom.listActors)dom.listActors.replaceChildren(...[...party,...bands].map(a=>{
       const label=document.createElement('label'),input=document.createElement('input');input.type='radio';input.name='rt-list-actor';input.value=a.id;
       input.checked=a.id===listActor;input.addEventListener('change',()=>{listActor=a.id;listKey='';renderList();});
@@ -703,7 +706,11 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
       }
       section.append(h,ul);return section;
     }));
-    if(focused){const row=[...dom.listOptions.querySelectorAll('[data-option]')].find(r=>r.querySelector('span')?.textContent===focused);row?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});}
+    if(actorFocused)revealFocus(dom.listActors.querySelector('input:checked')??dom.actionSearch);
+    else if(focused){
+      const row=[...dom.listOptions.querySelectorAll('[data-option]')].find(r=>r.querySelector('span')?.textContent===focused);
+      revealFocus(row?.querySelector('button:not(:disabled)')??dom.actionSearch);
+    }
   }
   function useOption(o){
     if(chamber){
@@ -716,7 +723,11 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   }
   function toggleList(open=!listOpen,actorId=world.controlled){
     listOpen=open;if(dom.commandList)dom.commandList.hidden=!open;dom.listButton?.setAttribute('aria-pressed',String(open));listKey='';
-    if(open){orderReview.close({focus:false});listActor=actorId;renderList();dom.listOptions?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});}
+    if(open){
+      orderReview.close({focus:false});listActor=actorId;renderList();
+      const target=dom.listOptions?.querySelector('button:not(:disabled)')??dom.actionSearch??dom.closeListButton;
+      revealFocus(target);
+    }
     else dom.listButton?.focus({preventScroll:true});
   }
 

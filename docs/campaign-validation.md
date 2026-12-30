@@ -28,8 +28,16 @@ persuading a delegate and loading a named slot. To repeat one case, use
 `outfit` and `checkpoint`. Use `turnOrders` to check the selected unit,
 objective markers and camera controls in both colour schemes. Use
 `turnVotes` to check each voting mark and inspect a delegate at 200%
-text. The formation case also checks the roster label and reopens a
-scrolled roster from the keyboard. The checkpoint case holds the Web Lock through
+text. The formation case checks the roster label, reopens a scrolled roster,
+changes units with the arrow keys and tabs in both directions at the edges
+of the roster, order review and action list. It also checks where focus
+lands when the compact roster expands inline and folds again after a
+window resize. Use `hearingFocus` to open the
+Chapter XI evidence at 200% text and return to the motion with Escape.
+These checks sample what is drawn over the focused control, since a button
+behind an open panel can still receive focus.
+
+The checkpoint case holds the Web Lock through
 two pauses, checks the restored position, plays a round and reloads
 again. The formation case checks that the cost and confirmation fit
 together at 320 pixels. The council case also returns from the speech
