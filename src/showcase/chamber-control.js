@@ -56,9 +56,19 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
   const presenter=()=>getPresenter();
 
   // ——— The rules, through the page. ———
-  let inflight=0;
+  // Commit and Retry replace the encounter before the save finishes. The
+  // old canvas may still receive frames, a queued skip or a command result.
+  // Bind those callbacks to this sitting, even on a retry of the same vote.
+  let sitting=null,inflight=0;
+  const current=()=>!!sitting&&sitting.encounter===contest();
+  function clearShow(){
+    show=null;if(dom.rivalsBand)dom.rivalsBand.hidden=true;hudKey='';reachKey='';
+  }
   async function apply(op,{quiet=false}={}){
-    inflight++;const outcome=await rules.apply(op).finally(()=>{inflight--;});if(!outcome)return null;
+    if(!current())return null;
+    const owner=sitting;
+    inflight++;const outcome=await rules.apply(op).finally(()=>{inflight--;});
+    if(!outcome||owner!==sitting||!current())return null;
     if(!outcome.ok){say(outcome.message,{warning:true});return outcome;}
     after(op,outcome,{quiet});return outcome;
   }
@@ -102,7 +112,11 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     // The rivals' hour and the division are watched: Votes & delegates, open over the chamber (release 12), closes for them.
     if(dom.coalitionDetails?.open)dom.coalitionDetails.open=false;
     dom.rivalsBand.innerHTML=`<p><strong>${esc(title)}</strong> <span data-line>${esc(text)}</span></p><button type="button" data-skip>Skip <kbd>Space</kbd></button>`;
-    dom.rivalsBand.querySelector('[data-skip]').onclick=()=>{skip();canvas.focus({preventScroll:true});};
+    const sequence=show;
+    dom.rivalsBand.querySelector('[data-skip]').onclick=()=>{
+      if(show!==sequence)return;
+      skip();if(current())canvas.focus({preventScroll:true});
+    };
   }
   function playShow(dt){
     if(!show)return;if(!paused())show.elapsed+=dt;
@@ -115,13 +129,14 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
   const walking=()=>world().actors.some(a=>a.path?.length);
   function skip(){
     if(!show)return;
+    if(!current())return clearShow();
     if(show.kind==='division'){for(const a of world().actors)if(a.goal){Object.assign(a,{x:a.goal.x,z:a.goal.z,px:a.goal.x,pz:a.goal.z,path:[],order:null,goal:null,moving:false});}}
     else placeChamberWorld(world(),state());
     if(show.kind==='rivals'&&show.lines.length)say(show.lines.at(-1));
     finish();
   }
   function finish(){
-    const was=show;show=null;if(dom.rivalsBand)dom.rivalsBand.hidden=true;hudKey='';reachKey='';
+    const was=show;clearShow();
     if(was?.kind==='rivals'){
       if(contest()?.status==='active'){const h=Chamber.hourView(state());say(`Hour ${h.hour} of ${h.of} begins. ${h.of-h.hour+1===1?'The vote follows this hour.':`${h.of-h.hour+1} hours to the vote.`}`,{announce:true});}
       else startDivision();
@@ -465,6 +480,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     presenter()?.setReach?.(tiles.length?tiles.map(tilePoint):null);
   }
   function update(now=performance.now()){
+    if(!current()){if(show)clearShow();return;}
     const dt=lastNow?Math.min(250,now-lastNow):0;lastNow=now;playShow(dt);
     const e=contest();if(!e)return;
     const key=JSON.stringify([e.turn,e.status,me(),speech,armed,!!show,talking,e.units.map(u=>[u.x,u.y,u.stance,u.resolve,u.acted,u.moved,!!u.moveOrigin]),e.promises?.length]);
@@ -560,10 +576,15 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     return false;
   }
 
-  function reset(){closeTalk();rivalsHeld=false;partyKey='';barKey='';hudKey='';coalitionKey='';reachKey='';logKey='';badgesKey='';show=null;target=null;armed=null;hover=null;keyboardTarget=false;targetKey='';lastForecast=null;
-    if(dom.rivalsBand)dom.rivalsBand.hidden=true;setBadges(null);presenter()?.setRoute?.(null);message('');buildParty();buildBar();update();}
+  function reset(){
+    const encounter=contest();sitting=encounter?{encounter}:null;
+    closeTalk();clearShow();lastNow=0;rivalsHeld=false;partyKey='';barKey='';coalitionKey='';logKey='';badgesKey='';
+    target=null;armed=null;hover=null;keyboardTarget=false;targetKey='';lastForecast=null;
+    setBadges(null);presenter()?.setRoute?.(null);message('');buildParty();buildBar();update();
+  }
   // The page changed the Contest (a panel's speech, a retry, a load): the world, the HUD and an hour's end follow.
   function sync(outcome=null){
+    if(!current())return clearShow();
     syncChamberWorld(world(),state());hudKey='';coalitionKey='';reachKey='';logKey='';
     if(outcome?.hourEnded)startRivals(outcome);else if(contest()&&contest().status!=='active'&&!show&&outcome)startDivision();
   }
@@ -579,7 +600,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     // A new presenter (the stage rebuilt): the reach and the forecast marks are drawn again.
     invalidate(){coalitionKey='';reachKey='';badgesKey='';hudKey='';barKey='';},
     speakers:()=>Chamber.speakers(state()).filter(s=>s.standing),
-    dispose(){closeTalk();presenter()?.setReach?.(null);presenter()?.setMarks({});canvas.removeEventListener('dragover',onDragOver);canvas.removeEventListener('drop',onDrop);}
+    dispose(){sitting=null;clearShow();closeTalk();presenter()?.setReach?.(null);presenter()?.setMarks({});canvas.removeEventListener('dragover',onDragOver);canvas.removeEventListener('drop',onDrop);}
   };
 }
 

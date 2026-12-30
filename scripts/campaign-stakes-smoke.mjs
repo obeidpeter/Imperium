@@ -6,6 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {serveRequest} from './serve.mjs';
 import {revealControl,settingsCommand,closedBy,closePanel,menuCommand,textContrast} from './ui-smoke-navigation.mjs';
 import {rehearse,strategies} from './career-strategies.mjs';
+import {playEncounter} from './autoplay.mjs';
+import {restoreCode} from '../src/ui/storage.js';
 import * as G from '../src/core/game.js';
 const dist=fileURLToPath(new URL(process.env.SOURCE_SITE?'../':'../dist/',import.meta.url)),out=fileURLToPath(new URL('../tests/visual-results/campaign'+(engine==='chromium'?'':'-'+engine)+'/',import.meta.url));
 const report={engine,build:process.env.SOURCE_SITE?'source':JSON.parse(await readFile(dist+'build-report.json','utf8')).revision,hardware:false,checks:[],errors:[]};
@@ -37,6 +39,10 @@ async function open(id,width=390,settings={}){
   if(!id){await page.waitForSelector('.hero-explore');return;}
   await settingsCommand(page,'restore');await page.fill('#restore-code',checkpoints[id]);
   await page.click('[data-cmd="import-code"]');await closedBy(page,()=>page.click('[data-cmd="confirm-import"]'));
+  if(id==='last-hour'){
+    await page.waitForSelector('.rt-scene[data-ready="true"]');
+    return;
+  }
   await page.waitForSelector(id.startsWith('promotion-')?'#promotion-title':settings.controlsModel==='turns'?'.camp-page':'.camp-page .rt-scene[data-ready="true"]');
   if(id.startsWith('promotion-'))await textContrast(page,'.ceremony-record>summary');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no side scrolling at '+width);
@@ -189,6 +195,43 @@ async function admissionBoard(){
   await page.waitForFunction(()=>document.querySelector('#command-doctrine summary')?.textContent.trim().startsWith('Evidence'));
   record('Turn-based petition shows legible eligibility, prices and exact vote changes before Longinus accepts',{eligibility,caption,textScale:2,tableWidths});
 }
+// Reach the last speech through normal play. Hold the actual save lock so
+// there is time for the old scene to receive frames after the vote is filed.
+async function recordVote(){
+  const s=G.decodeSave(checkpoints['ch11-adlection']);
+  assert.ok(G.startEncounter(s,{controls:'realtime'}).ok);
+  playEncounter(s,{beforeTurn(state){
+    if(state.encounter.turn===state.encounter.turnLimit)checkpoints['last-hour']=G.encodeSave(state);
+  }});
+  assert.equal(s.encounter.status,'lost');
+  await open('last-hour',580);
+  await role('motionButton').click();await page.locator('[data-hearing-talk]').click();
+  await page.locator('[data-present="earned-office"]').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-role="motionButton"] .rt-short')?.textContent==='Agenda');
+  await role('yieldButton').tap();
+  const commit=page.locator('.chamber-result.result-won [data-cmd="commit"]');
+  await commit.waitFor();
+  await page.evaluate(()=>new Promise((held,reject)=>{
+    navigator.locks.request('sacramentum-save',()=>new Promise(release=>{
+      window.releaseVoteSave=release;held();
+    })).catch(reject);
+  }));
+  try{
+    await commit.click();
+    // The page still shows the chamber until storage confirms the write.
+    await page.waitForFunction(async()=>(await navigator.locks.query()).pending.some(lock=>lock.name==='sacramentum-save'));
+    await page.waitForFunction(()=>document.querySelector('[data-role="rivalsBand"]')?.hidden);
+    await commit.waitFor();
+  }finally{await page.evaluate(()=>window.releaseVoteSave());}
+  await page.waitForSelector('.cinematic-promotion');
+  await settingsCommand(page,'export');
+  const saved=await restoreCode(await page.locator('#save-code').inputValue());
+  await closePanel(page);
+  assert.equal(saved.phase,'promotion');
+  assert.equal(saved.commandCampaign.records.at(-1).case,'earned-office');
+  assert.equal(saved.history.filter(h=>h.id==='ch11-adlection').length,1);
+  record('Recording the vote retires the chamber while the promotion save waits for storage');
+}
 async function decree(){
   await open('promotion-12');const entry=page.locator('[data-cmd="first-decree"][data-terms="revise"]').first();
   await entry.scrollIntoViewIfNeeded();await screenshot('first-petition');await entry.tap();
@@ -202,7 +245,7 @@ async function decree(){
 try{
   const tasks={largeText,seal,voice,map,milan:()=>hearing('ch7-council','survivor-witness',/Lucan.*allowance/s),
     rome:()=>hearing('ch11-accounts','public-accounts',/Milan.*both seals/s),
-    admission:()=>hearing('ch11-adlection','earned-office',/Faustus.*Army [-−]6.*Longinus.*Public [-−]4/is),admissionBoard,decree};
+    admission:()=>hearing('ch11-adlection','earned-office',/Faustus.*Army [-−]6.*Longinus.*Public [-−]4/is),admissionBoard,recordVote,decree};
   for(const name of process.env.STAKES_CASE?.split(',')??Object.keys(tasks)){
     console.log('Running '+name);await tasks[name]();
   }

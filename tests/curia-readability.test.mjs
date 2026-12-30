@@ -8,10 +8,11 @@ import {createChamberControl} from '../src/showcase/chamber-control.js';
 import {delegatePortrait} from '../src/ui/delegate-portrait.js';
 import {DEFAULT_KEYMAP} from '../src/ui/action-map.js';
 
-let checkpoint;
+let checkpoint,recordedVote;
 function council(){
   if(!checkpoint){const done=new Error('reached council');
-    try{runCommandCampaign({featureEdition:35,onCheckpoint(s){if(G.getChapter(s).encounters[s.encounterIndex]?.id==='ch7-council'){checkpoint=G.serialize(s);throw done;}}});}
+    try{runCommandCampaign({featureEdition:35,onCheckpoint(s){if(G.getChapter(s).encounters[s.encounterIndex]?.id==='ch7-council')checkpoint=G.serialize(s);},
+      onResolved(s){if(s.encounter.id==='ch7-council'){recordedVote=G.serialize(s);throw done;}}});}
     catch(error){if(error!==done)throw error;}}
   const s=G.deserialize(checkpoint);assert.ok(G.startEncounter(s).ok);return s;
 }
@@ -38,14 +39,15 @@ test('the same speech restriction reports a walk, spent speech, exhausted promis
   e.recordUses=[nearby.id];assert.match(C.speechProblem(s,hero.id,'record',nearby.id),/already heard your Record/);
 });
 
-function controller(s){
+function controller(s,apply=async()=>null){
   const world=createChamberWorld(s),messages=[],spoken=[],canvas=Object.assign(new EventTarget(),{dataset:{},focus(){}});
   const conversation={hidden:false,children:['stale'],classList:{remove(){}},replaceChildren(){this.children=[];}};
   const coalition={innerHTML:'',querySelectorAll(){return [];}};
-  const control=createChamberControl({world:()=>world,canvas,dom:{conversation,coalition},keymap:DEFAULT_KEYMAP,
-    rules:{state:()=>s,known:()=>false,ask(){},apply:async()=>null},takeControl:id=>{world.controlled=id;},
+  const rivalsBand={hidden:true,skip:{},querySelector(sel){return sel==='[data-skip]'?this.skip:null;}};
+  const control=createChamberControl({world:()=>world,canvas,dom:{conversation,coalition,rivalsBand},keymap:DEFAULT_KEYMAP,
+    rules:{state:()=>s,known:()=>false,ask(){},apply},takeControl:id=>{world.controlled=id;},
     presenter:()=>({setReach(){},setMarks(){},setRoute(){}}),say(){},message:text=>messages.push(text),announce:text=>spoken.push(text)});
-  return {control,world,messages,spoken,conversation,coalition};
+  return {control,world,messages,spoken,conversation,coalition,rivalsBand};
 }
 
 test('keyboard target range and forecast refresh after a legal walk and speech without repeating announcements',()=>{
@@ -81,6 +83,60 @@ test('retry reset closes stale conversation DOM even when its selected person is
   c.conversation.hidden=false;c.conversation.children=['old defeat or dialogue'];c.control.reset();
   assert.equal(c.conversation.hidden,true);assert.deepEqual(c.conversation.children,[]);assert.equal(c.control.target,null);
   assert.equal(c.messages.at(-1),'');c.control.dispose();
+});
+
+test('recording a vote retires the rivals and the division before the next frame or a skip',()=>{
+  council();
+  for(const stage of ['rivals','division'])for(const input of ['clock','skip']){
+    const s=G.deserialize(recordedVote),c=controller(s);
+    assert.equal(s.encounter.status,'won');
+    c.control.sync({hourEnded:true,status:'won',events:s.encounter.turnEvents});
+    if(stage==='division')c.control.skip();
+    assert.ok(c.control.busy&&!c.rivalsBand.hidden);
+    assert.ok(G.commitEncounter(s).ok);
+    const before=G.serialize(s),actors=structuredClone(c.world.actors),calls=c.spoken.length;
+    // The original page can still receive frames and input during the save.
+    if(input==='skip')c.rivalsBand.skip.onclick();
+    for(let i=1;i<=64;i++)c.control.update(10000+i*250);
+    assert.equal(c.control.busy,false);
+    assert.equal(c.rivalsBand.hidden,true);
+    assert.equal(c.spoken.length,calls);
+    assert.deepEqual(c.world.actors,actors);
+    assert.equal(G.serialize(s),before);
+    c.control.dispose();
+  }
+});
+
+test('a retry of the same vote cannot inherit a pending walk or an old skip button',()=>{
+  const s=council(),c=controller(s);
+  const next=()=>{const result=C.yieldFloor(s);assert.ok(result.ok);c.control.sync({...result,hourEnded:true});};
+  next();
+  const skipPrevious=c.rivalsBand.skip.onclick,old=s.encounter;
+  assert.ok(G.retry(s).ok);assert.notEqual(s.encounter,old);
+  const actors=structuredClone(c.world.actors),text=G.serialize(s);
+  c.control.skip();assert.equal(c.control.busy,false);
+  assert.deepEqual(c.world.actors,actors);assert.equal(G.serialize(s),text);
+  c.control.reset();next();skipPrevious();
+  assert.ok(c.control.busy,'a queued skip from the first hour cannot skip a different hour');
+  c.control.skip();assert.equal(c.control.busy,false);c.control.dispose();
+});
+
+test('a delayed chamber command cannot play over a retry or a disposed field',async()=>{
+  for(const exit of ['retry','dispose']){
+    const s=council();let release;
+    const c=controller(s,async op=>{
+      assert.equal(op.kind,'yield');const result=C.yieldFloor(s);assert.ok(result.ok);
+      await new Promise(resolve=>{release=resolve;});return result;
+    });
+    assert.ok(c.control.act('yield_floor'));assert.equal(c.control.pending,1);
+    if(exit==='retry'){assert.ok(G.retry(s).ok);c.control.reset();}
+    else c.control.dispose();
+    const before=G.serialize(s),actors=structuredClone(c.world.actors);
+    release();await new Promise(setImmediate);
+    assert.equal(c.control.pending,0);assert.equal(c.control.busy,false);
+    assert.equal(c.rivalsBand.hidden,true);assert.deepEqual(c.world.actors,actors);
+    assert.equal(G.serialize(s),before);if(exit==='retry')c.control.dispose();
+  }
 });
 
 test('the ability-bar focus shortcut falls through without being mistaken for a numbered speech',()=>{
