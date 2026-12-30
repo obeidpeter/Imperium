@@ -1,3 +1,4 @@
+import {admissionNeedsSponsor} from '../core/hearings.js';
 import {receiptMarkup} from './mission-receipt.js';
 import {practiceResult,practiceLabel} from './practice-view.js';
 import {battleTraining} from '../core/leadership.js';
@@ -99,12 +100,13 @@ export function fieldMarkup({state,keymap,kind='field'}){
   const e=camp?{id:`camp-${state.chapter}`,title:campFor(state.chapter)?.title??'The camp',objective:campFor(state.chapter)?.purpose??'Prepare, speak to people, and depart through the gate.'}:state.encounter;
   const {label,keys}=fieldHints({state,keymap,kind});
   const panels=e.type==='skirmish'?[['options','Settings','panel_options'],['help','Help','help']]:FIELD_PANELS;
+  const objective=admissionNeedsSponsor(e)?'Secure a sponsor, use Denounce and win the vote.':chamber?e.issue??e.objective??'':e.objective??'';
   const missionStrip=`<section class="rt-status-strip" aria-label="${camp?'Camp briefing':'Current mission'}">
-      ${camp?'':`<div class="rt-mission-summary"><p class="rt-objective" data-role="missionHeadline">${esc(chamber?e.issue??e.objective??'':e.objective??'')}</p>
+      ${camp?'':`<div class="rt-mission-summary"><p class="rt-objective" data-role="missionHeadline">${esc(objective)}</p>
         <span class="rt-progress" data-role="progressBadge"></span><span class="rt-deadline" data-role="deadlineBadge"></span><span class="rt-order-feedback" data-role="orderBadge"></span></div>`}
       <p class="rt-mission-warning" data-role="missionWarning" hidden></p><p class="rt-opportunity" data-role="opportunity" hidden></p>
       <details class="rt-mission-details" data-role="missionDetails"><summary>${camp?'Camp briefing':'<span class="rt-long">Mission details</span><span class="rt-short" aria-hidden="true">Details</span>'}</summary><div class="rt-detail-body">
-        ${camp?`<h3>${esc(e.title)}</h3>`:''}<p class="rt-objective" data-role="objective">${esc(chamber?e.issue??e.objective??'':e.objective??'')}</p>
+        ${camp?`<h3>${esc(e.title)}</h3>`:''}<p class="rt-objective" data-role="objective">${esc(objective)}</p>
         <p class="rt-progress" data-role="progress"></p><p class="rt-next" data-role="missionNext" hidden></p>
         <div class="rt-status-facts"><p class="rt-deadline" data-role="deadlineLine" hidden></p><p data-role="orderStatus" hidden></p></div><p data-role="fieldIntelligence" hidden></p>
         ${!camp&&!chamber?`<section data-role="volleyReport" hidden><h4>Scout report</h4><p data-role="volleyMessage"></p>

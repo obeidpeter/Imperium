@@ -62,7 +62,7 @@ export function initializeCommandCampaign(state,record=null){
     // In-progress older hearings have no docket. Adding one on retry
     // changes cases, costs and the earliest legal vote. Only a new
     // departure or a recorded hearing uses the new rules.
-    if(!record||record.hearing===1)openHearing(state,e);
+    openHearing(state,e,record);
     return;
   }
   const chapter=definition(state),pair=opportunityPair(state,e.id);
@@ -160,7 +160,7 @@ export function presentCase(state,id){
 }
 export function commitCommandCampaign(state,e){
   if(!enabled(e))return;
-  state.commandCampaign.records.push({id:e.id,chapter:state.chapter,plan:e.commandCampaign.plan,opportunity:e.commandCampaign.opportunity,case:e.commandCampaign.case,witness:e.commandCampaign.witness,...(e.commandCampaign.hearing?{hearing:1}:{})});
+  state.commandCampaign.records.push({id:e.id,chapter:state.chapter,plan:e.commandCampaign.plan,opportunity:e.commandCampaign.opportunity,case:e.commandCampaign.case,witness:e.commandCampaign.witness,...(e.commandCampaign.hearing?{hearing:e.commandCampaign.hearing}:{})});
   state.commandCampaign.plan='balanced';
 }
 export function validateCommandCampaign(state,fail){

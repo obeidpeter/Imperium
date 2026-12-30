@@ -1,3 +1,4 @@
+import {canCallEarly,admissionNeedsSponsor} from './hearings.js';
 import {CHAPTERS} from '../data/campaign.js';
 import {alive,clamp,distance,result} from './shared.js';
 
@@ -70,7 +71,8 @@ export function tacticalAdvice(state){
   const e=state.encounter;if(!e||e.status!=='active')return [];
   if(e.kind==='contest'){
     const support=e.units.filter(u=>u.vote==='for'||u.role==='voter'&&u.stance>=1).length,remaining=e.turnLimit-e.turn+1;
-    const advice=[`${support}/${e.electorate} currently support you; ${e.majority} votes are needed after ${remaining} more end turn${remaining===1?'':'s'}. An early majority does not finish the vote.`];
+    const advice=[canCallEarly(e)?`${support}/${e.electorate} currently support you. You need ${e.majority} votes by turn ${e.turnLimit}. ${admissionNeedsSponsor(e)?'Choose a sponsor and use Denounce.':'A named delegate can call the vote early after you present a case.'}`:
+      `${support}/${e.electorate} currently support you; ${e.majority} votes are needed after ${remaining} more end turn${remaining===1?'':'s'}. An early majority does not finish the vote.`];
     if(e.units.some(u=>['player','ally'].includes(u.side)&&u.role==='speaker'&&u.resolve>0&&u.resolve<=4)&&state.chapter>=10)advice.push('A friendly speaker has little Resolve left. Rebut can restore four Resolve to a friendly speaker in range; withdrawal removes their speeches, but their vote remains.');
     else advice.push('Members at stance +3 or higher resist reversal. Compare the preview’s actual vote gain before spending a speech on an already committed supporter.');
     if(state.chapter>=8&&e.promises.length<2)advice.push(`Promise can gain interest-specific support, but creates a two-supply obligation due at accession. ${2-e.promises.length} promise${e.promises.length===1?'':'s'} remain in this vote.`);

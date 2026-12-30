@@ -13,7 +13,7 @@ import {derivedValues} from '../src/core/realtime/combat.js';
 import {span} from '../src/core/realtime/navigation.js';
 import {clone} from '../src/core/shared.js';
 import {playEncounter} from './autoplay.mjs';
-import {protectCoalition} from './command-autoplay.mjs';
+import {protectCoalition,introducePetition} from './command-autoplay.mjs';
 import {controlsFor} from '../src/core/controls-model.js';
 import {deploy,deploying,soundTheAdvance} from '../src/core/realtime/deployment.js';
 import {fielded,membersOf,squadCentre} from '../src/core/realtime/squads.js';
@@ -207,7 +207,7 @@ export function companionWatch(){
 // When none wins (Veteran's Chapter VII council on a few seeds, by a vote), it takes the game's
 // own recovery after the lost vote: the patron-backed re-run, at its cost in supplies and debt.
 const protect=s=>{if(s.encounter.kind==='contest')protectCoalition(s,(target,name,...args)=>{const r=G[name](target,...args);if(!r.ok)throw Error(r.message);return r;});};
-const CONTEST_POLICIES=[{beforeTurn:protect},{}];
+const CONTEST_POLICIES=[{beforeTurn:s=>{introducePetition(s);protect(s);}},{beforeTurn:introducePetition}];
 const contestPolicy=state=>CONTEST_POLICIES.find(policy=>playEncounter(clone(state),policy).status==='won')??CONTEST_POLICIES[0];
 function playTurnEncounter(state){
   if(state.encounter.kind!=='contest')return playEncounter(state);

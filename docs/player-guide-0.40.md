@@ -1647,8 +1647,10 @@ first two tiles in Chapter VIII, three on Chapter X's road.
   for your motion. At **+3 or −3** his commitment hardens, and reversing
   it takes more effort.
 
-- **Only the vote at the deadline wins.** An early majority does not end
-  the Contest, and a tie rejects the motion.
+- **Keep a majority after your rivals reply.** The tribunal, inquiry
+  and admission hearing can close early with a named delegate’s support
+  after you present a case and meet the requirements. Otherwise the
+  deadline decides. A tie rejects the motion.
 
 - Use both your speakers: compare staying together with covering distant
   benches, and keep enough votes while demonstrating the chapter's
@@ -1764,8 +1766,17 @@ reopen a private file or reconstruct missing evidence at a higher cost.
 
 The tribunal can release bread now or save grain for sowing. The
 committee can expose the discrepancy or accept a private settlement.
-Choose a sponsor for your admission. In these three hearings a named
-delegate can call the question early. Complete the required actions and
+For admission in Chapter XI, choose **Sponsor** in the chamber or
+**Choose a sponsor** under Evidence & interests in the turn-based view.
+Present one case with your soldier’s speech. Faustus releases a cohort
+to retire (Army −6, Public +3). Longinus gives his clients the first
+survey (Public −4, Political +4). The price is paid on victory. Use
+Denounce and win a majority too. A majority alone cannot admit you,
+even at the deadline. Petitions already in progress when this rule was
+introduced keep their original terms.
+
+In these three hearings a named delegate can call the question early.
+Complete the required actions and
 hold both that vote and a majority after the rivals’ replies. Check the
 coalition panel for the hour and the two delegates to watch. The final
 legitimacy vote still runs to its full deadline.

@@ -264,7 +264,7 @@ export function createPanels(context){
       '<p>Promises shift stance strongly but create a debt: once per recipient, at most two per Contest. Grain and office promises cost three supplies in '+
       'revised Contests; other promises cost two. The preview names the debt and the deadline. Threats cost Public Confidence and harden the bloc. Denounce '+
       'reduces a rival’s Resolve. Rebut heals a friendly speaker or weakens a rival’s next move.</p><p class="panel-note">'+
-      '<strong>The deadline vote decides.</strong> Votes are counted at the end of the final turn; an early majority does not end the debate. A tie fails. A '+
+      '<strong>Win the vote.</strong> An early majority does not end the debate. At the tribunal, inquiry and admission hearing, a named delegate can call an early vote after you present a case. Meet the requirements and hold a majority after the reply. Otherwise the deadline decides. A tie fails. A '+
       'withdrawn speaker cannot act but keeps their vote. Check your required new capabilities '+
       'before the final turn.</p>','guide-section')}${section('Reading the battlefield','<p>Base arrows show facing; a guard arc marks bracing. Formation '+
       'bases show a line, wedge or battlement. An exclamation marks low morale. Double vote rims show commitment at ±3; wax seals mark promises. Textual '+

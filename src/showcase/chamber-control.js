@@ -1,3 +1,4 @@
+import {admissionNeedsSponsor} from '../core/hearings.js';
 import {pivotalDelegates} from '../ui/hearing-views.js';
 import {revealFocus} from '../ui/field-controls.js';
 import * as Chamber from '../core/chamber.js';
@@ -369,7 +370,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     if(talking===MAGISTRATE)body=docs.length?documentsHtml(docs):'<p>No documented case in your keeping fits this hearing.</p>';
     else{
       if(docs.length)body+=`<section><h4>Before the magistrate</h4><p class="rt-talk-note">${esc(Chamber.hearingBrief(s))}</p>
-        <button data-hearing-talk type="button">Take evidence to the magistrate</button></section>`;
+        <button data-hearing-talk type="button">${admissionNeedsSponsor(s.encounter)?'Choose a sponsor':'Take evidence to the magistrate'}</button></section>`;
       const p=motion?.policy,t=p?.tabled,row=(attrs,label,detail,ok)=>`<li><button type="button" ${attrs} ${ok?'':'disabled'}><strong>${esc(label)}</strong><small>${esc(detail)}</small></button></li>`;
       if(p)body+=`<section><h4>The motion</h4>${t?`<p><strong>${esc(t.label)}</strong>, ${t.terms==='amended'?'amended terms':'original terms'}: ${esc(t.effect)}</p>`+
         (t.awaiting?`<p class="rt-talk-note">The rival offers an amendment: ${esc(t.amendment)}</p><ul class="rt-talk-speeches">`+
@@ -473,7 +474,17 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     if(dom.roundLabel)dom.roundLabel.textContent=`Hour ${h.hour} of ${h.of}`;
     if(dom.clockTime)dom.clockTime.textContent=e.status!=='active'?'The vote is taken':h.of-h.hour===0?'The vote follows this hour':`${h.of-h.hour+1} hours to the vote`;
     dom.clockRing?.setAttribute('stroke-dasharray',`${Math.round((e.status==='active'?h.hour-1:h.of)/h.of*100)} 100`);
-    if(dom.yieldButton)dom.yieldButton.disabled=e.status!=='active';if(dom.motionButton){dom.motionButton.disabled=e.status!=='active';dom.motionButton.setAttribute('aria-pressed',String(talking===MOTION));}
+    if(dom.yieldButton)dom.yieldButton.disabled=e.status!=='active';
+    if(dom.motionButton){
+      const button=dom.motionButton,needed=admissionNeedsSponsor(e);
+      button.disabled=e.status!=='active';
+      button.setAttribute('aria-pressed',String(talking===MOTION));
+      for(const label of button.querySelectorAll('.rt-long,.rt-short')){
+        const text=needed?'Sponsor':label.classList.contains('rt-long')?'Vote agenda':'Agenda';
+        if(label.textContent!==text)label.textContent=text;
+      }
+      button.title=needed?'Choose a sponsor in the vote agenda. Present one case before the vote.':'The policy motion, career precedents and the hearing’s documents';
+    }
     if(talking)renderTalk();if(keyboardTarget)refreshTarget();else if(hover)hoverAt(hover,{refresh:true});
     // Held across an hour's end, U says the new hour's plans.
     if(rivalsHeld)rivalLine();

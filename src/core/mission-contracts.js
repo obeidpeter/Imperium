@@ -4,6 +4,7 @@ import {CHAPTERS} from '../data/campaign.js';
 import {MISSION_GUIDANCE} from '../data/campaign-guidance.js';
 import {DONATIVES,TP} from '../data/soldier.js';
 import {leadershipLimit} from './leadership.js';
+import {admissionNeedsSponsor} from './hearings.js';
 
 const drill=['move','strike','brace','throw'];
 const camp=['prepare','stratagem','allocate','negotiate','judge'];
@@ -20,7 +21,8 @@ for(const chapter of CHAPTERS)for(const data of chapter.encounters){
 export const missionContract=id=>contracts.get(id);
 export function missionBriefing(e,m=e?.mission){
   const contract=missionContract(e?.id),objective=m?.objective??m?.label??e?.objective??contract?.objective??'';
-  const [heading,advice]=e?.kind==='contest'?['Build a majority that will last',e.issue||'Persuade the chamber before the deadline.']:
+  const [heading,advice]=admissionNeedsSponsor(e)?['Choose a sponsor','Present a case, use Denounce and win a majority.']:
+    e?.kind==='contest'?['Build a majority that will last',e.issue||'Persuade the chamber before the deadline.']:
     MISSION_GUIDANCE[m?.mode]??['Follow your orders',objective];
   return {heading,advice,objective,description:[heading,objective,advice!==objective?advice:''].filter(Boolean).join('. ')};
 }
@@ -33,6 +35,7 @@ export function missingAbilities(s,e=s.encounter){
   const used=e.usedAbilities??[],chapter=s.chapterCapabilities?.[s.chapter]??[],modern=s.contractEdition===1;
   const required=modern?missionContract(e.id)?.ability??e.requiredAbility:e.requiredAbility;
   const missing=[];
+  if(admissionNeedsSponsor(e))missing.push('sponsor');
   if(required&&!used.includes(required)&&!((camp.includes(required)||modern&&e.id==='ch1-road')&&chapter.includes(required)))missing.push(required);
   for(const id of e.requiredAbilities??[]){
     if(used.includes(id)||missing.includes(id))continue;

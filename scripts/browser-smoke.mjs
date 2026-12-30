@@ -29,7 +29,7 @@ import {serveRequest} from './serve.mjs';
 import {closePanel,closedBy,menuCommand,passStory,storyScenesOff,revealControl,settingsCommand,settingsPage,verifyCampPanelTransitions,throttleCpu,watchEventLine,watchAreaCards,openRoster} from './ui-smoke-navigation.mjs';
 import * as Game from '../src/core/game.js';
 import {runProgressionCampaign} from './progression-autoplay.mjs';
-import {runCommandCampaign,protectCoalition} from './command-autoplay.mjs';
+import {runCommandCampaign,protectCoalition,introducePetition} from './command-autoplay.mjs';
 import {runRealtimeCampaign} from './realtime-autoplay.mjs';
 import {playEncounter,command} from './autoplay.mjs';
 import {tpAuditTotal} from '../src/core/tp-audit.js';
@@ -957,10 +957,14 @@ async function chamberContests(){
     // The existing coalition policy accounts for the rival's reply instead of
     // protecting only this turn's vote. Every move/speech is still previewed,
     // issued publicly and recorded for the browser's exact replay below.
-    const trace=[],summary=playEncounter(probe,{approach:'record',trace,beforeTurn:s=>protectCoalition(s,(target,name,payload)=>{
-      assert.equal(name,'act');return command(target,target.encounter.units.find(u=>u.id===payload.unitId),payload.action,
-        {x:payload.x,y:payload.y,unitId:payload.targetId});
-    })});assert.equal(summary.status,'won',`${id}: the recorded log wins`);
+    const trace=[],summary=playEncounter(probe,{approach:'record',trace,beforeTurn:s=>{
+      const sponsor=introducePetition(s);
+      if(sponsor)trace.push({kind:'act',payload:{kind:'case',id:sponsor}});
+      protectCoalition(s,(target,name,payload)=>{
+        assert.equal(name,'act');return command(target,target.encounter.units.find(u=>u.id===payload.unitId),payload.action,
+          {x:payload.x,y:payload.y,unitId:payload.targetId});
+      });
+    }});assert.equal(summary.status,'won',`${id}: the recorded log wins`);
     const page=await open();await restoreChamber(page,code,'2d');
     const start=await page.evaluate(()=>['hero','member0','member8','rival-speaker'].map(id=>window.__chamber.unit(id)).map(u=>[u.x,u.y,u.stance??u.resolve]));
     const fresh=Game.decodeSave(code);Game.startEncounter(fresh);

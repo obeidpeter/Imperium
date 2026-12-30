@@ -3,6 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../src/core/game.js';
 import {runCommandCampaign} from '../scripts/command-autoplay.mjs';
+import {playEncounter} from '../scripts/autoplay.mjs';
+import {practiceRecord,asServed} from '../src/core/practice.js';
+import {missingAbilities} from '../src/core/mission-contracts.js';
+import {encounterDebrief} from '../src/ui/tactical-intel.js';
+import {commandIntelligence} from '../src/ui/command-edition-views.js';
 import {payHearingPanel,decreePanel} from '../src/ui/hearing-views.js';
 import {departureMap,chapterNote} from '../src/ui/departure-view.js';
 import {commitments} from '../src/data/campaign.js';
@@ -73,8 +78,9 @@ test('a pre-hearing save keeps the original four sittings on Retry, while future
     delete camp.payRoll;delete camp.contractEdition;
     const s=intact(camp);ok(G.startEncounter(s));
     const e=s.encounter,brief=G.hearingBrief(s);
-    assert.ok(brief);assert.equal(e.commandCampaign.hearing,1);
+    assert.ok(brief);assert.equal(e.commandCampaign.hearing,id==='ch11-adlection'?2:1);
     assert.equal(e.log.pop(),brief);delete e.commandCampaign.hearing;
+    if(id!=='ch7-council')e.log[e.log.length-1]=`${e.majority} of ${e.electorate} votes required at the end of turn ${e.turnLimit}. An early majority does not end the debate; a tie fails.`;
     const old=G.serialize(s),options=G.caseOptions(s);
     const restored=G.deserialize(old);ok(G.endTurn(restored));
     ok(G.retry(restored));
@@ -85,6 +91,78 @@ test('a pre-hearing save keeps the original four sittings on Retry, while future
     const fresh=intact(camp);ok(G.startEncounter(fresh));
     assert.equal(G.hearingBrief(fresh),brief);
     const start=G.serialize(fresh);ok(G.retry(fresh));assert.equal(G.serialize(fresh),start);
+  }
+});
+function petition(version=2){
+  const s=checkpoint('ch11-adlection');ok(G.startEncounter(s));
+  const e=s.encounter;
+  if(version<2){
+    assert.equal(e.log.pop(),G.hearingBrief(s));
+    if(version===1){e.commandCampaign.hearing=1;e.log.push(G.hearingBrief(s));}
+    else{
+      delete e.commandCampaign.hearing;
+      e.log[e.log.length-1]=`${e.majority} of ${e.electorate} votes required at the end of turn ${e.turnLimit}. An early majority does not end the debate; a tie fails.`;
+    }
+  }
+  return intact(s);
+}
+test('a majority and Denounce cannot carry an unintroduced admission petition at the deadline',()=>{
+  const s=petition(),start=G.serialize(s);
+  assert.match(commandIntelligence(s),/Choose a sponsor/);
+  const result=playEncounter(s);
+  assert.equal(result.status,'lost');assert.ok(result.used.includes('denounce'));
+  assert.ok(G.voteCount(s).for>=s.encounter.majority);
+  assert.deepEqual(missingAbilities(s),['sponsor']);
+  assert.match(s.encounter.log.at(-1),/sponsor must introduce/);
+  assert.match(encounterDebrief(s.encounter).diagnostic,/lacked a sponsor/);
+  refused(s,()=>G.commitEncounter(s));const restored=intact(s);
+  ok(G.retry(restored));assert.equal(G.serialize(restored),start);
+  s.encounter.status='won';assert.equal(G.commitEncounter(s).ok,false);
+  assert.throws(()=>intact(s),/petition sponsor/);
+});
+for(const [choice,name,cost] of [
+  ['earned-office','Faustus',{army:-6,public:3,political:0}],
+  ['provincial-guarantee','Longinus',{army:0,public:-4,political:4}]
+])test(name+' introduces exactly one petition, charges the stated price and leaves the correct practice rules',()=>{
+  const s=petition(),start=G.serialize(s);
+  const r=playEncounter(s,{beforeTurn(q){
+    if(q.encounter.turn!==2)return;
+    const meters={...q.meters};
+    ok(G.presentCase(q,choice));assert.deepEqual(q.meters,meters);
+    assert.deepEqual(q.encounter.staged.meters,cost);
+    assert.match(G.hearingBrief(q),new RegExp(name+' has introduced'));
+    assert.doesNotMatch(commandIntelligence(q),/Choose a sponsor/);
+    const loaded=intact(q);ok(G.endTurn(loaded));
+    const other=choice==='earned-office'?'provincial-guarantee':'earned-office';
+    refused(loaded,()=>G.presentCase(loaded,other));
+    ok(G.retry(loaded));assert.equal(G.serialize(loaded),start);
+  }});
+  assert.equal(r.status,'won');assert.deepEqual(missingAbilities(s),[]);
+  const rec=practiceRecord(s);ok(G.commitEncounter(s));s.history.at(-1).served=rec.stamp;
+  const filed=s.commandCampaign.records.at(-1);
+  assert.equal(filed.hearing,2);assert.equal(filed.case,choice);
+  assert.ok(G.rollHistory(s).some(line=>line.includes(name)));
+  refused(s,()=>G.commitEncounter(s));
+  const trial=asServed(intact(s),rec.id,rec);
+  assert.ok(missingAbilities(trial).includes('sponsor'));
+  filed.case=null;assert.throws(()=>intact(s),/petition sponsor/);
+});
+test('the original admission rules survive an unsponsored win and As served practice',()=>{
+  const s=petition(1);assert.match(G.hearingBrief(s),/sponsor may/);
+  assert.equal(playEncounter(s).status,'won');assert.equal(s.encounter.commandCampaign.case,null);
+  const rec=practiceRecord(s);ok(G.commitEncounter(s));s.history.at(-1).served=rec.stamp;
+  const trial=asServed(intact(s),rec.id,rec);assert.equal(trial.encounter.commandCampaign.hearing,1);
+  assert.equal(playEncounter(trial).status,'won');
+});
+test('patron-backed reruns and retries keep each admission edition without granting a sponsor',()=>{
+  for(const version of [0,1,2]){
+    const s=petition(version);
+    while(s.encounter.status==='active')ok(G.endTurn(s));
+    assert.equal(s.encounter.status,'lost');ok(G.acceptFallback(s));
+    assert.equal(s.encounter.commandCampaign.hearing,version||undefined);
+    const q=intact(s);ok(G.retry(q));assert.equal(G.serialize(q),G.serialize(s));
+    assert.equal(missingAbilities(q).includes('sponsor'),version===2);
+    assert.equal(q.encounter.commandCampaign.case,null);
   }
 });
 test('pivotal delegates, early hearings, and a full legitimacy vote follow the visible reply',()=>{

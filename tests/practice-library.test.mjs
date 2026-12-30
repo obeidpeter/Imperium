@@ -39,6 +39,8 @@ test('an old accounts hearing keeps its evidence rules in As served, a turning p
   const s=G.deserialize(G.serialize(camp));legal(G.startEncounter(s,{controls:'realtime'}));
   assert.equal(s.encounter.log.pop(),G.hearingBrief(s));
   delete s.encounter.commandCampaign.hearing;
+  const e=s.encounter;
+  e.log[e.log.length-1]=`${e.majority} of ${e.electorate} votes required at the end of turn ${e.turnLimit}. An early majority does not end the debate; a tie fails.`;
   const original=structuredClone(s.encounter),before=G.serialize(s.snapshot);
   const branch=turningPoint(s);
   assert.deepEqual(branch.encounter,original);

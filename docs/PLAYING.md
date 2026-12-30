@@ -106,7 +106,7 @@ A Contest is a chamber encounter on the same grid. Speakers move to reach member
 
 In the 3D chamber a member's bloc shows in two ways, so it never rests on colour alone: his toga trim (Veterans a broad crimson band, Landholders a double wheat-ochre band, Civic a blue band broken into three lengths, Chamber purple with a gilt line) and the letter at the head of his stance marker (V, L, C or Ch). The 2D board uses the same colours and letters. His posture shows his stance: leaning in with an open hand for your motion, arms folded against it. When the deadline vote is decided, the members divide (*discessio*) and walk to stand behind the speaker whose side they were counted on. Click the board to skip the walk.
 
-Members’ **Stance** runs from −6 to +6. At +1 a member votes for your motion. At −3 or +3, commitment hardens, so reversing it takes more effort. The interface shows the support count and the deadline. **Only the vote at the deadline wins**; gaining an early majority does not end the Contest. A tie rejects the motion.
+Members’ **Stance** runs from −6 to +6. At +1 a member votes for your motion. At −3 or +3, commitment hardens, so reversing it takes more effort. The interface shows the support count and the deadline. **Hold a majority after the rivals reply.** The tribunal, accounts inquiry and admission hearing can close early if you present a case, fulfil the requirements and keep the named delegate in favour. Otherwise the deadline decides. New admission petitions require a sponsor as well as Denounce and a majority. A tie rejects the motion.
 
 | Speech | Effect and trade-off |
 | --- | --- |

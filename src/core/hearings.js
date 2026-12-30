@@ -46,9 +46,22 @@ const civilCases={
   'provincial-guarantee':{label:'Seek Longinus’s guarantee',detail:'Decimus Longinus will introduce you if his clients receive the first land survey.',interest:'law',opposition:'security',member:1,public:-4,political:4}
 };
 const docketIds=['ch7-council','ch10-tribunal','ch11-accounts','ch11-adlection'];
-export function openHearing(s,e){
-  if(e.politicsVersion!==2||s.tacticsEdition!==35||!docketIds.includes(e.id))return;
-  e.commandCampaign.hearing=1;
+// The first docket allowed an unintroduced petition at the deadline.
+// Preserve that rule for both retries and recorded practice departures.
+const admission='ch11-adlection';
+const validDocket=(id,v)=>(v===1&&docketIds.includes(id))||(v===2&&id===admission);
+const hasDocket=e=>validDocket(e?.id,e?.commandCampaign?.hearing);
+export const canCallEarly=e=>e?.id!=='ch7-council'&&hasDocket(e);
+export function hearingVersion(s,e,record=null){
+  if(s.campaignEdition!==34||e.politicsVersion!==2||s.tacticsEdition!==35||!docketIds.includes(e.id))return;
+  return record?record.hearing:e.id===admission?2:1;
+}
+const sponsors={'earned-office':'Faustus','provincial-guarantee':'Longinus'};
+const isSponsor=id=>typeof id==='string'&&Object.hasOwn(sponsors,id);
+export const admissionNeedsSponsor=e=>e?.id===admission&&e.commandCampaign?.hearing===2&&!isSponsor(e.commandCampaign.case);
+export function openHearing(s,e,record=null){
+  const version=hearingVersion(s,e,record);if(!version)return;
+  e.commandCampaign.hearing=version;
   // Campaigns without the standing coalition still meet named delegates.
   for(const u of e.units.filter(u=>u.role==='voter'&&!u.negotiatorId)){
     const rep=NEGOTIATORS[Number(u.id.slice(6))];if(rep)u.name=rep.name;
@@ -56,11 +69,15 @@ export function openHearing(s,e){
   const intro=hearingBrief(s,e);if(intro)note(e,intro);
 }
 export function hearingBrief(s,e=s.encounter){
-  if(e?.commandCampaign?.hearing!==1)return '';
+  if(!hasDocket(e))return '';
   const seal=signed(s);
   if(e.id==='ch7-council')return seal?'At Milan the clerk reads the marked roll. '+asText(s,seal)+' Choose public evidence or a private concession.':'No sealed correction travelled with the chest. The service roll and witnesses can still be heard.';
   if(e.id==='ch10-tribunal')return 'There is grain for either seed or bread. Which remedy will carry out the judgment?';
-  if(e.id==='ch11-adlection')return 'One sponsor may introduce your petition. Weigh the cost before asking.';
+  if(e.id===admission){
+    if(e.commandCampaign.hearing===1)return 'One sponsor may introduce your petition. Weigh the cost before asking.';
+    return admissionNeedsSponsor(e)?'A sponsor must introduce your petition. Present one case with your soldier’s speech, use Denounce and secure a majority.':
+      sponsors[e.commandCampaign.case]+' has introduced your petition. Admission also requires Denounce and a majority.';
+  }
   if(e.id==='ch11-accounts')return (seal?'The committee unrolls the strip from the pay chest. '+asText(s,seal):'There is no signed entry. Reconstruct the watch from provincial receipts, or settle in private.')+' '+milanLine(s);
   return '';
 }
@@ -70,7 +87,7 @@ function milanLine(s){
     c==='company-roll'?witnessName(s)+' took a private allowance at Milan. The clerk must reopen a sealed file.':'No Milan deposition was filed.';
 }
 function hearingOption(s,e,id){
-  if(e?.commandCampaign?.hearing!==1)return null;
+  if(!hasDocket(e))return null;
   if(civilCases[id])return civilCases[id];
   const seal=signed(s),name=witnessName(s),milan=filed(s,'ch7-council');
   if(e.id==='ch7-council'&&seal){
@@ -91,7 +108,7 @@ function hearingOption(s,e,id){
   return {label:'Seal the discrepancy in committee',detail:'Publius Rufinus accepts a private settlement. The petitioners lose the right to question the clerk.',
     member:4,interest:'office',opposition:'law',cost:!seal?2:0,extra:milan==='company-roll'||seal?.id==='official'?1:0,political:4,public:-4};
 }
-const priceText=o=>[o.cost&&o.cost+' supplies on victory (any shortage costs 2 Political each)',
+const priceText=o=>[o.cost&&(o.cost===1?'1 supply':o.cost+' supplies')+' on victory (any shortage costs 2 Political each)',
   ...['army','public','political'].filter(k=>o[k]).map(k=>k[0].toUpperCase()+k.slice(1)+' '+sign(o[k]))].filter(Boolean).join(' · ');
 export function hearingCases(s,e=s.encounter){
   return (ISSUE_CASES[e?.id]??[]).map(c=>{
@@ -109,7 +126,7 @@ export function stageHearing(s,id){
   if(cost)e.staged.supplies-=cost;
 }
 export function hearingShortfall(s,e){
-  if(e.commandCampaign?.hearing!==1||!e.commandCampaign.case)return 0;
+  if(!hasDocket(e)||!e.commandCampaign.case)return 0;
   const cost=hearingOption(s,e,e.commandCampaign.case)?.cost??0;
   return Math.min(cost,Math.max(0,-s.supplies-(e.staged.supplies??0)));
 }
@@ -117,12 +134,12 @@ export function finishHearing(s,e){
   const id=e.commandCampaign?.case,o=id&&hearingOption(s,e,id);if(!o)return;
   const short=hearingShortfall(s,e);
   if(short)s.meters.political=clamp(s.meters.political-2*short);
-  chronicle(s,o.label+'. '+o.detail+(short?' The treasury made up '+short+' missing supplies. Political −'+2*short+'.':''));
+  chronicle(s,o.label+'. '+o.detail+(short?' The treasury made up '+short+' missing '+(short===1?'supply':'supplies')+'. Political −'+2*short+'.':''));
 }
 // Shorter sittings are earned by winning the named delegate after the
-// opposition speaks. A normal majority at the deadline stays available.
+// opposition speaks. At the deadline the named delegate need not vote for you.
 export function hearingThreshold(e){
-  if(e.commandCampaign?.hearing!==1||e.id==='ch7-council')return null;
+  if(!canCallEarly(e))return null;
   const id=e.commandCampaign.case;
   if(!id)return null;
   const i=e.id==='ch11-accounts'?(id==='public-accounts'?5:4):civilCases[id]?.member;
@@ -136,7 +153,7 @@ export function rollHistory(s){
   if(seal)lines.push(asText(s,seal));
   if(seal&&s.history.some(h=>h.id==='ch7-council'))lines.push(milanLine(s));
   for(const entry of s.commandCampaign?.records??[]){
-    if(entry.hearing!==1||!entry.case||entry.id==='ch7-council')continue;
+    if(!validDocket(entry.id,entry.hearing)||!entry.case||entry.id==='ch7-council')continue;
     const o=hearingOption(s,{id:entry.id,commandCampaign:entry},entry.case);
     if(o)lines.push(o.label+'. '+o.detail+' '+NEGOTIATORS[o.member].name+' backed the case for an extra '+(1+(o.extra??0))+' stance before resistance.');
   }
@@ -149,6 +166,9 @@ export function validateHearings(s,fail){
        r.witness!==witnessId(s)||Object.keys(r).length!==3||(!s.archiveReplay&&(!s.history.some(h=>h.id==='ch3-rolls'&&h.result==='won')||s.chapter<3||s.chapter===3&&s.phase!=='promotion')))fail('pay roll.');
   }
   for(const x of [...(s.commandCampaign?.records??[]),s.encounter?.commandCampaign]){
-    if(x?.hearing!==undefined&&(x.hearing!==1||!docketIds.includes(x.id??s.encounter?.id)||s.tacticsEdition!==35))fail('hearing.');
+    if(x?.hearing===undefined)continue;
+    const active=x===s.encounter?.commandCampaign;
+    if(!validDocket(active?s.encounter.id:x.id,x.hearing)||s.tacticsEdition!==35)fail('hearing.');
+    if(x.hearing===2&&(!active||s.encounter.status==='won'||x.case!==null)&&!isSponsor(x.case))fail('petition sponsor.');
   }
 }

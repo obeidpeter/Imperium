@@ -9,6 +9,8 @@
 - Review the cost of deploying the company and scouts, hear about a threat to the engineers, or spend Army support on relief. A failed ferry escort now offers a costly withdrawal alongside practice and an exact retry.
 - New careers share mission goals, leadership rewards and receipts across both play styles. Existing careers retain their mission rules. The people who come home affect the camp, promotions and ending.
 
+New Chapter XI petitions require a sponsor alongside Denounce and a majority. Both displays identify the available sponsors and their prices. Older hearings retain the terms they started with on retry, including a patron-backed rerun.
+
 ### From camp to the field
 
 - Open **Ready to march** to check obligations, wounded veterans and changed equipment. Save a loadout or return directly to a service after the first visit.

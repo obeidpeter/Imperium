@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {writeFile} from 'node:fs/promises';
 import * as G from '../src/core/game.js';
+import {admissionNeedsSponsor} from '../src/core/hearings.js';
 import {runProgressionCampaign} from './progression-autoplay.mjs';
 import {alive,distance,pathDistance} from '../src/core/shared.js';
 import {contestIntents,votes} from '../src/core/contest.js';
@@ -38,6 +39,15 @@ function speechCandidates(s,speaker){
   candidates.sort((a,b)=>b.score-a.score);
   // Retain distinct arguments, not sixteen nearly identical positions.
   const seen=new Set();return candidates.filter(c=>{const key=`${c.cmd.action}:${c.cmd.targetId}`;if(seen.has(key))return false;seen.add(key);return true;}).slice(0,10);
+}
+// Leave the first speech free for Denounce. Replays need the case ID
+// because presenting a document spends a speech just like any other action.
+export function introducePetition(s){
+  if(s.encounter.turn!==2||!admissionNeedsSponsor(s.encounter))return null;
+  const offer=G.caseOptions(s).find(o=>o.preview.ok);
+  assert.ok(offer,'Admission needs an earned sponsor');
+  const presented=G.presentCase(s,offer.id);assert.ok(presented.ok,presented.message);
+  return offer.id;
 }
 export function protectCoalition(s,call){
   const speakers=s.encounter.units.filter(u=>['player','ally'].includes(u.side)&&alive(u)&&!u.acted);

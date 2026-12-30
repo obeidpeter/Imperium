@@ -13,7 +13,7 @@ const report={engine,build:process.env.SOURCE_SITE?'source':JSON.parse(await rea
 // Every screen comes from a legal career with an earned, portable checkpoint.
 const checkpoints={};
 rehearse(strategies[1],275,'standard',{onSave(s,id){
-  if(['promotion-3','ch5-mine','ch7-council','ch11-accounts','promotion-12'].includes(id))checkpoints[id]=G.encodeSave(s);
+  if(['promotion-3','ch5-mine','ch7-council','ch11-accounts','ch11-adlection','promotion-12'].includes(id))checkpoints[id]=G.encodeSave(s);
 }});
 await mkdir(out,{recursive:true});
 const server=http.createServer((req,res)=>serveRequest(req,res,dist));
@@ -158,10 +158,13 @@ async function map(){
 async function hearing(id,document,match){
   await open(id,id==='ch11-accounts'?580:390);
   await (await revealControl(page,'[data-cmd="start"]')).click();await role('motionButton').waitFor();
+  const labels=()=>role('motionButton').locator('.rt-long,.rt-short').allTextContents();
+  if(id==='ch11-adlection')assert.deepEqual(await labels(),['Sponsor','Sponsor']);
   await role('motionButton').click();await page.locator('[data-hearing-talk]').click();
   const docs=page.locator('.rt-talk-docs');await docs.waitFor();assert.match(await docs.innerText(),match);
   await screenshot(id);await page.locator('[data-present="'+document+'"]').tap();
   await page.waitForFunction(()=>document.querySelector('.rt-talk')?.hidden||document.querySelector('.rt-talk-docs [data-present]:disabled'));
+  if(id==='ch11-adlection')assert.deepEqual(await labels(),['Vote agenda','Agenda']);
   record('Named evidence is readable and presentable in '+id);
 }
 async function decree(){
@@ -176,7 +179,8 @@ async function decree(){
 }
 try{
   const tasks={largeText,seal,voice,map,milan:()=>hearing('ch7-council','survivor-witness',/Lucan.*allowance/s),
-    rome:()=>hearing('ch11-accounts','public-accounts',/Milan.*both seals/s),decree};
+    rome:()=>hearing('ch11-accounts','public-accounts',/Milan.*both seals/s),
+    admission:()=>hearing('ch11-adlection','earned-office',/Faustus.*Army [-−]6.*Longinus.*Public [-−]4/is),decree};
   for(const name of process.env.STAKES_CASE?.split(',')??Object.keys(tasks)){
     console.log('Running '+name);await tasks[name]();
   }
