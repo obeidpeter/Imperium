@@ -105,13 +105,14 @@ export function chapterOfflineAssets(chapter,availableFiles=[],{desktop}={}) {
 }
 export const chapterFlatAssets=chapter=>chapterAssets(chapter).filter(isFlatArt);
 // Regular tactical play retains 3D kit inspection. The optional light
-// download keeps the same scripts, rules, portraits, 2D art and audio, but
-// no sculpted models, material maps or renderer-only textures.
-export function splitChapterPack(paths){
+// download keeps gameplay, portraits, 2D art and audio. The build supplies
+// the complete import graph for that view, including any dynamic modules.
+export function splitChapterPack(paths,lightModules){
   const models=new Set(worldFiles().filter(file=>file.endsWith('.glb')).map(file=>'./'+file));
   const shared=[],scenery=[];
   for(const path of paths)(models.has(path)?scenery:shared).push(path);
-  const light=shared.filter(path=>!/^\.\/assets\/(models|textures|showcase)\//.test(path));
+  const light=shared.filter(path=>!/^\.\/(?:assets\/(?:models|textures|showcase)|vendor)\//.test(path)
+    &&(!lightModules||!path.endsWith('.js')||lightModules.has(path)));
   return {shared,scenery,light};
 }
 let chapterRequest=0;

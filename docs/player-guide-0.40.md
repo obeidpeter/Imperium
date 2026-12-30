@@ -2054,6 +2054,16 @@ downloaded and discarded it, your chronicle saves again.
 - If artwork is missing, choose **Retry chapter download**. You can
   restart an interrupted full download from the Menu.
 
+- In a narrow camp, tap **Status** for the full next step, your save
+  status and download progress. The short link beside it leads to
+  your next task. **Table** takes you to the commander’s table.
+
+- If the camp, chamber or battlefield cannot open, reconnect and choose
+  **Try again**. **Save and reload** checks the save first. Choose
+  **Continue** on the title screen. If another tab has changed your save
+  or the game cannot save, keep this tab open and use **Export save code**.
+  Practice and Frontier let you leave without saving over your career.
+
 - On iPhone, add the game to the Home Screen from Safari's Share menu.
   Browser storage can still be cleared, so keep a save code.
 

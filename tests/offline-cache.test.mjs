@@ -15,16 +15,20 @@ const files=[...initial,...groups[1],...groups[12],...flatGroups[1],scenery];
 function harness(manifest=packs){
   const handlers={},stores=new Map(),messages=[],fetches=[];
   let fail=null,stale=null,httpCopy=null,offline=false,skipCalls=0;
+  const faults={};
   const normalize=path=>new URL(typeof path==='string'?path:path.url,base).href;
   const fetcher=async request=>{
     const url=normalize(request);fetches.push({url,cache:request.cache});
-    if(offline||url===fail)throw Error('Unavailable');
+    if(offline||url===fail||faults.interrupt===url&&request.cache==='force-cache')throw Error('Unavailable');
     const old=url===stale||url===httpCopy&&request.cache==='force-cache';
     return new Response((old?'previous:':'current:')+url);
   };
   const cache=name=>{
     if(!stores.has(name))stores.set(name,new Map());const store=stores.get(name);
-    return {match:async path=>store.get(normalize(path))?.clone(),put:async(path,response)=>store.set(normalize(path),response.clone()),keys:async()=>[...store.keys()]};
+    return {
+      match:async path=>{if(faults.read===normalize(path))throw Error('Cache unavailable');return store.get(normalize(path))?.clone();},
+      put:async(path,response)=>{if(faults.write===normalize(path))throw Error('Quota');store.set(normalize(path),response.clone());},
+      keys:async()=>[...store.keys()]};
   };
   const client={postMessage:message=>messages.push(message)};
   const self={registration:{scope:base},location:{origin:new URL(base).origin},clients:{matchAll:async()=>[client],claim:async()=>{}},skipWaiting:()=>{skipCalls++;},addEventListener:(name,handler)=>handlers[name]=handler};
@@ -32,11 +36,43 @@ function harness(manifest=packs){
   const code=template.replaceAll('__REVISION__',revision).replace('__ALL_FILES__',JSON.stringify(inventory)).replace('__INITIAL_FILES__',JSON.stringify(initial)).replace('__CHAPTER_FILES__',JSON.stringify(manifest)).replace('__CHAPTER_FLAT_FILES__',JSON.stringify(flatGroups));
   vm.runInNewContext(code,{self,crypto:webcrypto,caches:{open:async name=>cache(name),keys:async()=>[...stores.keys()],delete:async name=>stores.delete(name)},fetch:fetcher,URL,Request,Response,console});
   const fire=async(name,data={})=>{let result;handlers[name]({...data,waitUntil:p=>{result=p;},respondWith:p=>{result=p;}});return result;};
-  return {fire,client,messages,stores,fetches,cache,normalize,cacheName:'imperium:'+base+':'+revision,
+  return {fire,client,messages,stores,fetches,cache,normalize,faults,cacheName:'imperium:'+base+':'+revision,
     setStale:path=>{stale=path?normalize(path):null;},setFail:path=>{fail=path?normalize(path):null;},
     setHttpCopy:path=>{httpCopy=normalize(path);},
     setOffline:value=>{offline=value;},skipCalls:()=>skipCalls};
 }
+test('a failed HTTP cache read gets one fresh attempt and never accepts another edition',async()=>{
+  const h=harness(),url=h.normalize(initial[1]),request={url,mode:'cors',method:'GET'};
+  h.faults.interrupt=url;h.setStale(url);
+  await assert.rejects(h.fire('fetch',{request}),/different edition/);
+  assert.deepEqual(h.fetches.map(f=>f.cache),['force-cache','reload']);
+  assert.ok(!h.stores.get(h.cacheName).has(url));
+  h.setStale(null);
+  assert.equal(await (await h.fire('fetch',{request})).text(),'current:'+url);
+  h.setOffline(true);
+  assert.equal(await (await h.fire('fetch',{request})).text(),'current:'+url);
+  assert.equal(h.fetches.length,4);
+});
+test('a live module remains readable with no cache access and still requires matching bytes',async()=>{
+  const h=harness(),url=h.normalize(initial[1]),request={url,mode:'cors',method:'GET'};
+  h.faults.read=url;
+  assert.equal(await (await h.fire('fetch',{request})).text(),'current:'+url);
+  h.setStale(url);
+  await assert.rejects(h.fire('fetch',{request}),/different edition/);
+  assert.ok(!h.stores.get(h.cacheName).has(url));
+});
+test('a full cache cannot strand concurrent imports or certify an incomplete chapter',async()=>{
+  const h=harness(),url=h.normalize(initial[1]),request={url,mode:'cors',method:'GET'};
+  const pack=()=>h.fire('message',{data:{type:'cache-chapter',chapter:1},source:h.client});
+  await h.fire('install');h.stores.get(h.cacheName).delete(url);h.fetches.length=0;h.faults.write=url;
+  const [a,b]=await Promise.all([h.fire('fetch',{request}),h.fire('fetch',{request}),pack()]);
+  assert.equal(await a.text(),'current:'+url);assert.equal(await b.text(),'current:'+url);
+  assert.equal(h.fetches.filter(f=>f.url===url).length,1);
+  assert.ok(!h.stores.get(h.cacheName).has(url));
+  assert.ok(h.messages.some(m=>m.type==='offline-error'));assert.equal(h.messages.at(-1).ready,false);
+  h.faults.write=null;await pack();
+  assert.equal(h.messages.at(-1).ready,true);assert.ok(h.stores.get(h.cacheName).has(url));
+});
 
 test('CACHE-01 install and activation fetch only the opening shell without forcing activation',async()=>{
   const h=harness();await h.fire('install');await h.fire('activate');

@@ -209,7 +209,11 @@ function status(c,g,p,s,u,active,contest){if(u.role==='voter'){
   else if(u.side==='enemy')polygon(c,[[p.x-3*s,markerY-2*s],[p.x+3*s,markerY-2*s],[p.x,markerY+3*s]],markerColor,IVORY,.65);
   else oval(c,p.x,markerY,2.5*s,2.5*s,markerColor,0,IVORY,.65);
   const morale=!contest&&moraleState(u);if(morale){const x=p.x-bw/2-7*s;polygon(c,[[x,yy-3*s],[x+4*s,yy+5*s],[x-4*s,yy+5*s]],morale==='broken'?'#963f32':'#997432',IVORY,.7);c.fillStyle=IVORY;c.font=`bold ${Math.max(6,7*s)}px system-ui`;c.textAlign='center';c.fillText('!',x,yy+4*s);}
-  if(!contest&&['archer','cavalry','heavy','escort'].includes(u.role)){c.fillStyle=markerColor;c.font=`bold ${Math.max(8,9*s)}px system-ui`;c.textAlign='center';c.fillText(({archer:'↗',cavalry:'»',heavy:'◆',escort:'○'})[u.role],p.x+bw/2+7*s,yy+4);}
+  if(!contest&&u.role==='archer'){
+    const x=p.x+bw/2+7*s,r=Math.max(3,3.4*s),weight=Math.max(1,1.2*s);
+    line(c,[[x-r,yy+r],[x+r,yy-r]],markerColor,weight);
+    line(c,[[x-r*.5,yy-r],[x+r,yy-r],[x+r,yy+r*.5]],markerColor,weight);
+  }else if(!contest&&['cavalry','heavy','escort'].includes(u.role)){c.fillStyle=markerColor;c.font=`bold ${Math.max(8,9*s)}px system-ui`;c.textAlign='center';c.fillText(({cavalry:'»',heavy:'◆',escort:'○'})[u.role],p.x+bw/2+7*s,yy+4);}
   if(contest){c.fillStyle='#3f473c';c.font=`bold ${8*s}px system-ui`;c.textAlign='left';c.fillText('R',p.x-bw/2-8*s,yy+4);}
   if(u.moved&&u.acted){oval(c,p.x+bw/2+5*s,yy+1,4.8*s,4.8*s,IVORY);c.fillStyle='#426056';c.font=`bold ${8*s}px system-ui`;c.textAlign='center';c.fillText('✓',p.x+bw/2+5*s,yy+4*s);}
 }

@@ -1,6 +1,6 @@
 import {departureForecast,reliefOptions} from '../core/deployment.js';
 import {HISTORICAL_NOTES} from '../data/campaign.js';
-import {esc} from './view-helpers.js';
+import {esc,northeastArrow} from './view-helpers.js';
 
 const context=[
   'The lead identity seal','Abritus and the plague','A composite career, not the standard ladder',
@@ -16,7 +16,7 @@ export function chapterNote(s){
     s.chapter===5?'Excavators at Dura-Europos found mines beneath the western wall. Your fort and the evacuation under your command are fictional. ':
     s.chapter===11?'The petition here takes place while Aurelian is alive. ':'';
   return `<details class="camp-disclosure" id="chapter-note"><summary>${esc(label)}</summary><p>${esc(extra+item.text)}</p>
-    ${item.url?`<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Read the source for this note ↗</a>`:''}</details>`;
+    ${item.url?`<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Read the source for this note ${northeastArrow}</a>`:''}</details>`;
 }
 // The map is a public terrain plan. Unobserved troops and optional finds
 // are deliberately absent. Its text alternative describes every new route.

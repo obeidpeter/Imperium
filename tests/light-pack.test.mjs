@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+import {lightModules,moduleClosure,staticImportClosure} from '../scripts/module-closure.mjs';
 import {loadSettings} from '../src/ui/settings.js';
 import {packView,chooseView,lightPack,ensureView} from '../src/ui/light-pack.js';
 import {chapterAssets,chapterAudioAssets,chapterOfflineAssets,chapterFlatAssets,viewDecodes,splitChapterPack,TACTICAL_2D_ONLY} from '../src/ui/art.js';
@@ -35,6 +37,25 @@ test('each lightweight chapter keeps its own portraits, tactical art, voices, dy
     assert.ok(light.every(f=>!/^\.\/assets\/(models|textures|showcase)\//.test(f)));
     const paint=chapterFlatAssets(n).filter(p=>viewDecodes(p,{painted:true}));
     assert.ok(TACTICAL_2D_ONLY.every(p=>!paint.includes(p)&&pack.has(p)));
+  }
+});
+test('every tactical download follows dynamic scenes but leaves the 3D engine out',async()=>{
+  const root=fileURLToPath(new URL('../',import.meta.url)),entry='src/ui/app.js';
+  const [tactical,all,shell]=await Promise.all([lightModules(root),moduleClosure(root,entry),staticImportClosure(root,entry)]);
+  for(const name of ['realtime-field','flat-stage','field-scene'])assert.ok(tactical.has('./src/showcase/'+name+'.js'),name);
+  for(const name of ['stage','live-figures','soldier-preview','ceremony']){
+    const path='./src/showcase/'+name+'.js';
+    assert.ok(all.includes(path),name);assert.ok(!tactical.has(path),name);
+  }
+  assert.ok(all.some(path=>path.startsWith('./vendor/three/')));
+  assert.ok([...tactical].every(path=>!path.startsWith('./vendor/')));
+  for(let chapter=1;chapter<=12;chapter++){
+    const {light,shared}=splitChapterPack(chapterOfflineAssets(chapter,all),tactical);
+    for(const path of all.filter(p=>!shell.includes(p)&&p.startsWith('./src/showcase/'))){
+      assert.equal(light.includes(path),tactical.has(path),chapter+' '+path);
+      assert.ok(shared.includes(path),chapter+' '+path);
+    }
+    assert.ok(light.every(path=>!path.startsWith('./vendor/')));
   }
 });
 test('model requests check chapter, view, current worker and readiness before switching',async()=>{

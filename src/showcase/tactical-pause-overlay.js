@@ -1,36 +1,17 @@
 import * as T from '../../vendor/three/three.module.js';
-import {tacticalShapes,countdown} from './tactical-geometry.js';
+import {tacticalShapes} from './tactical-geometry.js';
 import {span} from '../core/realtime/navigation.js';
-import {ITEMS} from '../data/items.js';
+export {commandPauseMarkup} from '../ui/realtime-hud.js';
 
 // Tactical Pause "Command Mode" presentation & 3D battlefield overlays:
 // - Champion heavy-attack telegraph warning cones (crimson ground sector filling to contact)
 // - Explorator Signal Smoke screens (translucent tactical fog disc + perimeter ring)
 // - Tactical Pause queued routes & drag-to-orient formation line preview
-// - High-contrast Command Pause HUD intel banner
+// The command banner lives in realtime-hud.js so the 2D view can show it without Three.js.
 // Pure presentation: reads world state only, never mutates simulation or RNG.
 
 const TILE=2.5;
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const worldPt=(world,p)=>({x:p.x-world.map.width*TILE/2,z:p.z-world.map.height*TILE/2});
-
-export function commandPauseMarkup(intel,{paused=false}={}){
-  if(!intel)return '';
-  const danger=intel.telegraphs?.[0]??null,smoke=intel.smokeClouds?.[0];
-  const bits=[];
-  if(paused)bits.push('<strong class="rt-cmd-badge">COMMAND PAUSE</strong>');
-  if(danger)bits.push(`<span class="rt-cmd-warn">⚠ ${esc(danger.name)} · ${esc(danger.target)} · ${countdown(danger)} — brace or step clear</span>`);
-  if(intel.volley)bits.push(`<span class="rt-cmd-warn">↗ ${esc(intel.volley.message)} See Mission details for cover or a feint.</span>`);
-  if(smoke)bits.push(`<span class="rt-cmd-smoke">Signal smoke · ${countdown(smoke)}</span>`);
-  if(intel.riposteReady)bits.push('<span class="rt-cmd-riposte">⚔ Counter-riposte ready (+6 Attack, +2 dmg)</span>');
-  if(paused&&intel.doctrine)bits.push(`<span class="rt-cmd-doc">Doctrine: ${esc(intel.doctrine)}</span>`);
-  if(paused&&intel.routes?.length)bits.push(`<span class="rt-cmd-routes">${intel.routes.length} queued ${intel.routes.length===1?'route':'routes'}</span>`);
-  // Keep combat readiness visible while running. A pause or a warning can
-  // then use this same strip without pushing targets away from the pointer.
-  if(intel.pathTech)bits.push(`<span class="rt-cmd-tech">${esc(intel.pathTech.name)}: ${intel.pathTechReady?'Ready':intel.pathTechReason==='RECOVERING'?'Recovering':'Unavailable'}</span>`);
-  if(intel.reserveWeapon){const name=ITEMS[intel.reserveWeapon]?.name??intel.reserveWeapon;bits.push(`<span class="rt-cmd-swap">Reserve: ${esc(name)}</span>`);}
-  return bits.length?`<div class="rt-cmd-strip">${bits.join('<span class="rt-cmd-sep" aria-hidden="true">·</span>')}</div>`:'';
-}
 
 export function createTacticalPauseOverlay(stage,{world:getWorld}={}){
   const group=new T.Group();group.name='tactical-pause-overlay';stage.overlay.add(group);

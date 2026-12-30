@@ -5,7 +5,9 @@ export const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&
 export const offlineNotice = ({offline=false,chapterReady=false,progress=''}={}) =>
   [offline ? '✓ All chapters available offline' : chapterReady ? '✓ This chapter is ready offline' : '', progress].filter(Boolean).join(' · ');
 export const actionNames = {guard:'Protect comrade',inspire:'Inspire company',volley:'Aimed volley',move:'Move',strike:'Strike',brace:'Brace',throw:'Throw javelin',assist:'Assist',scout:'Scout',order:'Order',formation:'Formation',rally:'Rally',deploy:'Deploy',persuade:'Persuade',promise:'Promise',threaten:'Threaten',address:'Address chamber',record:'Invoke record',denounce:'Denounce',rebut:'Rebut',oath:'Swear the oath',prepare:'Prepare',negotiate:'Negotiate',stratagem:'Stratagem',allocate:'Allocate',judge:'Judge'};
-export const actionSymbols = {guard:'▣',inspire:'✦',volley:'⇢',move:'↗',strike:'╱',brace:'□',throw:'→',assist:'+',scout:'◎',order:'↠',formation:'≡',rally:'↑',deploy:'⊞',persuade:'◇',promise:'=',threaten:'!',address:'○',record:'▤',denounce:'−',rebut:'↶'};
+// Keep directional marks legible even on systems without a symbol font.
+export const northeastArrow='<svg aria-hidden="true" focusable="false" width=".85em" height=".85em" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 13.5 13 3M4 3h9v9"/></svg>';
+export const actionSymbols = {guard:'▣',inspire:'✦',volley:'⇢',move:northeastArrow,strike:'╱',brace:'□',throw:'→',assist:'+',scout:'◎',order:'↠',formation:'≡',rally:'↑',deploy:'⊞',persuade:'◇',promise:'=',threaten:'!',address:'○',record:'▤',denounce:'−',rebut:'↶'};
 
 export function companyPanel(roster = [], paths = {}) {
   const rankLabel = c => c >= 6 ? 'Evocatus Augusti · Gold phalerae & crest' : c >= 3 ? 'Optio cohortis · Silver phalerae' : c >= 1 ? 'Immunis · Bronze torque' : 'Miles gregarius';

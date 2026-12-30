@@ -12,8 +12,7 @@ import {ABILITIES,FIELD_BAR,FIELD_ORDER,REASONS,TIME,capabilityTasks} from '../d
 import {createFieldAlerts} from '../ui/field-alerts.js';
 import {movementSubmitted} from '../ui/live-performance.js';
 import {CARD} from '../data/realtime-squads.js';
-import {createLivePresenter,simPoint,stageEncounter,stageTile} from './live-figures.js';
-import {createFlatPresenter} from './flat-stage.js';
+import {simPoint,stageEncounter,stageTile} from './field-scene.js';
 import {bindRealtimeInput} from './realtime-input.js';
 import {createSquadControl} from './squad-control.js';
 import {createChamberControl} from './chamber-control.js';
@@ -25,7 +24,7 @@ import {DEFAULT_KEYMAP,actionFor,actionLabel,firstKeyLabel,learnKey} from '../ui
 import {targetReadout} from '../ui/realtime-target-readout.js';
 import {fieldShortcutAllowed} from '../ui/realtime-shortcuts.js';
 import {missionReadout} from '../ui/realtime-mission-readout.js';
-import {abilityGroups,bindHudDisclosures,chamberReadoutKey,compactChamberReadout,compactMissionReadout,earlierMessages,messageTime,rememberMessage,revealAbility} from '../ui/realtime-hud.js';
+import {abilityGroups,bindHudDisclosures,commandPauseMarkup,chamberReadoutKey,compactChamberReadout,compactMissionReadout,earlierMessages,messageTime,rememberMessage,revealAbility} from '../ui/realtime-hud.js';
 import {fieldNotice,missionAbilities,missionAbilityHint,oathNote,opportunityReadout} from '../ui/field-experience.js';
 import {oathForecast} from '../core/realtime/mission.js';
 import {commandSoundCue} from '../ui/adaptive-score.js';
@@ -35,7 +34,6 @@ import {FIELD_PITCH,FIELD_YAW} from './camera-bearing.js';
 import {feedbackCanReplace,fieldTaskOptions,noticeRemaining,noticePriority} from '../ui/realtime-assistance.js';
 import {tacticalWarnings} from './tactical-geometry.js';
 import {commandPauseIntel,pathTechniqueFor,tacticalGround} from '../core/realtime/path-combat.js';
-import {commandPauseMarkup} from './tactical-pause-overlay.js';
 import {ITEMS} from '../data/items.js';
 import {createGamepadController} from '../ui/gamepad.js';
 import {radialWheelMarkup} from '../ui/gamepad-radial.js';
@@ -1149,7 +1147,7 @@ export function createRealtimeField({dom,world:initial,base:initialBase,options=
   function resetPresenter(){
     presenter?.dispose();if(!stage)return;
     // The 3D stage poses figures; the 2D view (flat-stage.js) draws them on its canvas.
-    presenter=(stage.flat?createFlatPresenter:createLivePresenter)(stage,{world:()=>world,alpha:()=>clockAlpha(clock),beforeFrame,paused:()=>clock.paused&&!stepping(clock),
+    presenter=stage.createPresenter({world:()=>world,alpha:()=>clockAlpha(clock),beforeFrame,paused:()=>clock.paused&&!stepping(clock),
       // Floating numbers and objective markers are the player's to turn off (presentation only).
       view:()=>({appearance:appearance(),textScale:options.textScale??1,highContrast:options.highContrast,numbers:options.floatingNumbers!==false,markers:options.objectiveMarkers!==false,targetId:chamber?.target??keyTarget,selectedAbility:ability})});
     presenter.labelSpace=labelSpace;

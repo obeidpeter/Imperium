@@ -4,13 +4,25 @@ import {readFileSync} from 'node:fs';
 import {abilityGroups,bindHudDisclosures,chamberReadoutKey,compactChamberReadout,compactMissionReadout,earlierMessages,EVENT_READING,messageTime,rememberMessage,revealAbility} from '../src/ui/realtime-hud.js';
 import {feedbackCanReplace} from '../src/ui/realtime-assistance.js';
 import {FIELD_ORDER,TIME} from '../src/data/realtime-rules.js';
-import {fieldMarkup} from '../src/ui/realtime-view.js';
+import {fieldMarkup,fieldRecovery} from '../src/ui/realtime-view.js';
 import {DEFAULT_KEYMAP} from '../src/ui/action-map.js';
 import * as G from '../src/core/game.js';
 import {yieldFloor} from '../src/core/chamber.js';
 import {missionReadout} from '../src/ui/realtime-mission-readout.js';
 import {runCommandCampaign} from '../scripts/command-autoplay.mjs';
 
+test('a missing field offers local recovery without saving practice or Frontier over a career',()=>{
+  for(const kind of ['camp','field','chamber']){
+    const markup=fieldRecovery({kind});
+    assert.match(markup,/role="alert"/);assert.match(markup,/retry-field/);assert.match(markup,/reload-field/);
+    assert.match(markup,/export-field/);assert.doesNotMatch(markup,/exit-/);
+    for(const skirmish of [false,true]){
+      const temporary=fieldRecovery({kind,skirmish,practice:true});
+      assert.match(temporary,skirmish?/exit-skirmish/:/exit-archive/);
+      assert.doesNotMatch(temporary,/reload-field|export-field/);assert.match(temporary,/retry-field/);
+    }
+  }
+});
 test('the common action group is bounded while every learned action remains available in its original order',()=>{
   const ids=[...FIELD_ORDER],before=JSON.stringify(ids),groups=abilityGroups(ids);
   assert.deepEqual(groups.primary,['strike','brace','throw_pilum']);

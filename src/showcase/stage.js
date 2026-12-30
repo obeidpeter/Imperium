@@ -39,7 +39,9 @@ import {createSky} from './sky.js';
 import {createSceneLighting,readableLighting} from './scene-lighting.js';
 import {createSceneCompositor} from './scene-compositor.js';
 import {createContactShadows} from './contact-shadows.js';
-import {createParticleMask,createImpactCloud,sampleImpactParticles,createWeatherField,sampleWeatherParticles,sampleFlamePlume} from './stage-particles.js';
+import {createLivePresenter} from './live-figures.js';
+export {positionProjectileTip} from './stage-particles.js';
+import {positionProjectileTip,createParticleMask,createImpactCloud,sampleImpactParticles,createWeatherField,sampleWeatherParticles,sampleFlamePlume} from './stage-particles.js';
 export {preloadBattleFigures} from './stage-preload.js';
 import {stageInput} from './stage-input.js';
 export {intersectGround,rayToUpright} from './stage-input.js';
@@ -91,16 +93,6 @@ export function discessioPlan(encounter){
 }
 const blendYaw=(from,to,t)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*ease(clamp(t,0,1));
 const pathYaw=(a,b)=>Math.atan2(b.x-a.x,b.y-a.y);
-
-// The authored release anchor and impact point describe the missile tip, not
-// its mesh origin. Preserve those endpoints through either projectile scale.
-export function positionProjectileTip(projectile,from,to,progress){
-  const t=clamp(progress,0,1),tip=from.clone().lerp(to,t),direction=to.clone().sub(from);tip.y+=Math.sin(t*Math.PI)*1.8;
-  direction.y+=Math.cos(t*Math.PI)*Math.PI*1.8;direction.normalize();
-  projectile.position.copy(tip);projectile.lookAt(tip.clone().add(direction));projectile.position.addScaledVector(direction,-1.01*projectile.scale.z);
-}
-
-
 
 // Interpret the shared 2D presentation timeline without modifying it or the
 // committed unit. Walking progress is distance, action progress is time.
@@ -335,6 +327,7 @@ export class BattleStage{
   }
   wake(){this.wokeAt=performance.now();}
   // Real time: `source` steps the world before each frame and poses every figure from it (live-figures.js).
+  createPresenter(options){return createLivePresenter(this,options);}
   setLive(source){this.live=source??null;this.wake();}
   setAudio(enabled,volume){this.sound.setEnabled(enabled,volume);campaignSoundscape().configure({audio:enabled,audioVolume:volume});}
   setPaused(value){this.paused=!!value;if(value){this.finishMotion();this.sound.stop();}}

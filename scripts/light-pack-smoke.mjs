@@ -12,7 +12,14 @@ import {deserialize} from '../src/core/game.js';
 const browser=await openBrowser();
 const root=resolve('dist'),out=resolve(process.env.LIGHT_OUT||'tests/visual-results/light'+(engine==='chromium'?'':'-'+engine));
 const build=JSON.parse(await readFile(resolve(root,'build-report.json'),'utf8'));
-const requests=[],server=http.createServer((req,res)=>{requests.push(req.url);serveRequest(req,res,root);});
+const rich=path=>/^\/assets\/(models|textures|showcase)\//.test(path);
+const renderer=path=>/^\/(vendor\/|src\/showcase\/(stage|live-figures|soldier-preview|ceremony)\.js)/.test(path);
+let allowModels=false;
+const requests=[],server=http.createServer((req,res)=>{
+  requests.push(req.url);
+  if(!allowModels&&(rich(req.url)||renderer(req.url))){res.writeHead(503);res.end();return;}
+  serveRequest(req,res,root);
+});
 await mkdir(out,{recursive:true});
 let page;
 try{
@@ -39,8 +46,8 @@ try{
   await menuCommand(page,'settings');await revealControl(page,'#settings-offline-status');
   await page.locator('#settings-offline-status').filter({hasText:/chapter I is available offline/i}).waitFor({timeout:120000});
   await snap('download');
-  const rich=path=>/^\/(assets\/(models|textures|showcase)\/)/.test(path);
   assert.deepEqual(requests.filter(rich),[],'Lightweight recruited without models');
+  assert.deepEqual(requests.filter(renderer),[],'Lightweight play and the offline pack need no 3D renderer');
   console.log('PASS downloaded Chapter I',build.revision,build.chapterDownloadGzipBytes[1],new Set(requests).size,'URLs');
   // Shut down the origin itself. In WebKit the offline emulation can reject
   // navigation before the controlling service worker receives the request.
@@ -83,11 +90,13 @@ try{
   await view.selectOption('2d');
   await page.waitForFunction(()=>document.querySelector('#battle-view').value==='light');
   assert.equal(await view.inputValue(),'light','An unavailable upgrade never abandons the offline view');
+  allowModels=true;
   await new Promise(done=>server.listen(port,'127.0.0.1',done));
   if(engine==='chromium')await context.setOffline(false);
   await view.selectOption('2d');
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('sacramentum.settings')).lightPack===false,null,{timeout:120000});
   assert.ok(requests.some(rich),'Reconnect downloaded the models');
+  assert.ok(requests.some(renderer),'The richer view obtained its renderer only on request');
   assert.deepEqual(errors,[]);
   console.log('PASS offline recovery, interrupted model download and successful retry');
 }catch(error){

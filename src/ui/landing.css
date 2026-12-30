@@ -216,3 +216,34 @@ html[data-reduced=true] .landing-header * ,html[data-reduced=true] .site-landing
 /* The demo's notice for a chronicle past its last chapter (the Steam plan, S2). */
 .held-chronicle{margin:0 0 1rem;padding:.8rem 1rem;border:1px solid #d8be83;background:#fff8ea;color:#3d1c1f;border-radius:4px}
 .held-chronicle p{margin:0 0 .6rem}
+
+/* Give the five career stages room for their full names as type grows. */
+.site-landing .hero-explore svg{flex:none}
+@media(min-width:761px){
+  .site-landing .journey .career-path{grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(9.5rem * var(--text-scale,1))),1fr))}
+}
+@media(min-width:761px) and (max-width:1150px){
+  .site-landing .hero-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .site-landing .hero-facts li:nth-child(odd){padding-left:0;border:0}
+  html:is([data-text-scale="1.5"],[data-text-scale="2"]) .site-landing .choice-example{grid-template-columns:1fr;gap:1.75rem}
+}
+@media(min-width:761px) and (max-width:900px){
+  html[data-text-scale="2"] .site-landing :is(.gameplay-lead,.begin-section){grid-template-columns:1fr;row-gap:1.5rem}
+  html[data-text-scale="2"] .site-landing .begin-section>.text-link{grid-column:1;margin-top:0}
+}
+@media(max-width:760px){
+  html:is([data-text-scale="1.5"],[data-text-scale="2"]) .site-landing .title-hero .title-copy{padding-block-end:5.75rem}
+}
+@media(max-width:500px){
+  html:is([data-text-scale="1.5"],[data-text-scale="2"]) .site-landing .hero-facts{grid-template-columns:1fr}
+  html:is([data-text-scale="1.5"],[data-text-scale="2"]) .site-landing .hero-facts li{border:0;padding-left:0}
+}
+@media(max-width:390px){
+  html[data-text-scale="2"] .site-landing .choice-preview{flex-direction:column}
+  html[data-text-scale="2"] .site-landing .site-section{padding-inline:.75rem}
+  html[data-text-scale="2"] .site-landing .journey .career-path li{padding-inline-start:1rem}
+  html[data-text-scale="2"] .site-landing .choice-preview-list{padding-inline:.625rem}
+  .site-landing .section-heading h2,.site-landing .world-copy h2{font-size:calc(clamp(2rem,10vw,2.35rem) * var(--text-scale,1))}
+  html[data-text-scale="2"] .footer-brand strong{letter-spacing:.06em}
+  html[data-text-scale="1.25"] .site-landing .hero-facts{gap:1.2rem .6rem}
+}

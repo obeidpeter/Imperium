@@ -6,7 +6,7 @@ import {setPaused,setSpeed} from '../core/realtime/clock.js';
 import {actorById} from '../core/realtime/abilities.js';
 import {mix32} from '../core/realtime/rng-streams.js';
 import {TIME} from '../data/realtime-rules.js';
-import {stageEncounter} from './live-figures.js';
+import {stageEncounter} from './field-scene.js';
 import {createRealtimeField} from './realtime-field.js';
 import {DEFAULT_KEYMAP,loadKeyLabels} from '../ui/action-map.js';
 import {SETTINGS_KEY,loadSettings} from '../ui/settings.js';

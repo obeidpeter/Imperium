@@ -23,6 +23,7 @@ const SIDE={player:'#9fd3d0',ally:'#9fd3d0',neutral:'#e6dfc8',enemy:'#ef8f74'};
 export class FlatStage{
   constructor(canvas,{onFrame=()=>{},quality='balanced'}={}){
     this.canvas=canvas;this.flat=true;this.ctx=canvas.getContext('2d',{alpha:false});this.onFrame=onFrame;this.live=null;this.cameraView='follow';this.selected='hero';
+    if(!this.ctx)throw new Error('The tactical canvas is unavailable.');
     this.focusMode=true;this.zoomLevel=1;this.point=null;this.paused=false;this.disposed=false;this.ready=Promise.resolve();this.revealed=true;this.quality=quality;
     this.cadence=createFrameCadence({fps:60});this.resting=false;this.redraw=true;
     this.reducedMotion=false;this.sound=createBattleSound();this.cuesPlayed=0;this.terrain=null;
@@ -34,6 +35,7 @@ export class FlatStage{
     this.resize=new ResizeObserver(()=>{this.terrain=null;this.background=null;this.size=null;});this.resize.observe(canvas);
     this.frame=requestAnimationFrame(t=>this.tick(t));
   }
+  createPresenter(options){return createFlatPresenter(this,options);}
   setLive(source){this.live=source??null;}
   sync(encounter){this.encounter=encounter;}
   wake(){this.redraw=true;}

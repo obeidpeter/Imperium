@@ -123,6 +123,20 @@ test('a missing preparation is named on the camp strip itself, not only in its t
     assert.equal(next.getAttribute('title'),`${problem} · Review departure preparations`,'its tooltip holds the whole of it');
   }
 });
+test('the small camp strip names the destination and keeps its field when a warning arrives',()=>{
+  for(const [chapter,compact] of [[1,'Table'],[8,'Terms'],[9,'Stratagem'],[10,'Convoys']]){
+    const state=camp(chapter);
+    if(chapter!==1)assert.ok(Game.choose(state,Game.getChapter(state).decision.options[0].id).ok);
+    for(const saveProblem of ['','Storage is full.']){
+      const doc=documentFor(createCampaignViews(()=>({state,settings:{},screen:'game',saveProblem})).realtimeCamp());
+      assert.equal(doc.querySelector('.rt-camp-grid').getAttribute('data-key'),'walkable-camp');
+      const task=doc.querySelector('.world-camp-problem');
+      assert.equal(task.getAttribute('data-compact'),compact);
+      assert.match(task.getAttribute('aria-label'),new RegExp(compact,'i'));
+      assert.ok(doc.querySelector('[data-cmd="camp-status"]'));
+    }
+  }
+});
 test('the compact camp shell retains save recovery and conflict takeover outside optional content',()=>{
   const state=camp(5),html=createCampaignViews(()=>({state,screen:'game',settings:{},saveProblem:'Storage is full.',saveConflict:true})).realtimeCamp(),doc=documentFor(html);
   const warning=doc.querySelector('[role="alert"]');assert.match(warning.textContent,/Storage is full/);

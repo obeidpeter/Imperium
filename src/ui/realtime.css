@@ -32,6 +32,15 @@
 .rt-canvas:focus-visible{box-shadow:inset 0 0 0 3px var(--rt-focus)}
 .rt-veil{position:absolute;inset:0;display:grid;place-items:center;background:#141a17;font-size:1.05rem;z-index:5;transition:opacity .4s;padding:1rem;text-align:center}
 .rt-scene[data-ready="true"] .rt-veil{opacity:0;pointer-events:none;visibility:hidden}
+html[data-world="full"] .rt-host>.rt-field[data-failed]{overflow:auto;overscroll-behavior:contain}
+/* Leave space for Menu and recovery even if a storage conflict arrives
+   while text is enlarged. Its full message and actions scroll together. */
+html[data-world="full"] main.realtime-camp>.system-notice,
+html[data-world="full"] main.realtime-frame>.command-save-warning{max-block-size:30dvh;overflow:auto;overscroll-behavior:contain;margin:0}
+.rt-recovery{margin:auto;padding:1rem;max-inline-size:36rem;text-align:center;font-size:calc(1rem * var(--text-scale,1));line-height:1.4;overflow-wrap:anywhere}
+.rt-recovery h2{font-size:1.2em;margin:0;color:#f3d48d}
+.rt-recovery>div{display:flex;flex-wrap:wrap;justify-content:center;gap:.6rem}
+.rt-recovery button{max-inline-size:100%;white-space:normal}
 /* Hidden text stays available; controls have solid backing for predictable contrast. */
 .realtime-frame .visually-hidden,.rt-field .visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .rt-field button{min-block-size:2.75rem;min-inline-size:2.75rem;padding:.45rem .8rem;border:1px solid var(--rt-line);border-radius:.4rem;background:#29312a;color:#f4ead5;
@@ -607,6 +616,22 @@ html[data-world="full"] .rt-chronicle-bar>.save-status{flex:none;white-space:now
 html[data-world="full"] .rt-chronicle-bar>.world-line-status:not([hidden]){flex:0 100 auto;min-inline-size:1.6em;white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis;color:#3f513c}
 html[data-contrast="high"] .rt-chronicle-bar>.world-line-status{color:var(--ink)}
+.world-camp-bar .camp-compact-status{display:none}
+/* Keep the task readable and the save and download updates announced. */
+@media(max-width:1100px){
+  html[data-world="full"] main.realtime-camp>.world-camp-bar{
+    gap:.5rem;padding-inline:.5rem;
+    &>.eyebrow{flex:none;font-size:inherit;letter-spacing:.04em}
+    & .camp-long,&>.save-status,&>.world-line-status:not([hidden]){
+      position:absolute;clip-path:inset(50%);overflow:hidden;inline-size:1px;block-size:1px;min-inline-size:0;white-space:nowrap}
+    & .world-camp-problem{flex:0 1 auto;font-size:inherit;padding:.1rem .25rem;min-block-size:2.75rem}
+    & .world-camp-problem::before{content:attr(data-compact) " →"}
+    & .march-full{display:none}
+    & .march-short{display:inline}
+    & .camp-compact-status{display:inline-flex;font-size:inherit;min-block-size:2.75rem;align-items:center;
+      border:1px solid currentColor;border-radius:.35rem;background:transparent;color:inherit;padding:.12rem .45rem}
+  }
+}
 /* A page message with no site header to sit under (a full-screen page before its world has opened) floats over it. */
 body>.system-feedback{position:fixed;z-index:60;pointer-events:none;inset-block-start:3.2rem;inset-inline:50% auto;translate:-50% 0;inline-size:max-content;
   max-inline-size:min(34rem,calc(100% - 2rem));border:1px solid #b9c3ae;border-radius:.4rem;box-shadow:0 .4rem 1.2rem #0006}

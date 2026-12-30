@@ -52,27 +52,42 @@ async function matchesFile(response,url){
 }
 // Never mix game logic, models or audio from different editions. Reuse a
 // downloaded file only when it has exactly this build's expected bytes.
+async function verified(url,previous=[]){
+  for(const old of previous){
+    if(!old.urls.has(url))continue;
+    try{
+      const response=await old.cache.match(url);
+      if(await matchesFile(response,url))return response;
+    }catch{} // A damaged old copy need not prevent a fresh download.
+  }
+  // Try the opening page's HTTP cache first. A failed read or an interrupted
+  // transfer gets the same single fresh attempt as a stale copy.
+  if(!previous.length)try{
+    const hit=await fetch(new Request(url,{cache:'force-cache'}));
+    if(await matchesFile(hit,url))return hit;
+  }catch{}
+  const response=await fetch(new Request(url,{cache:'reload'}));
+  if(!await matchesFile(response,url))throw new Error('Asset unavailable or from a different edition');
+  return response;
+}
+function cacheFile(cache,url,previous){
+  if(!inflight.has(url))inflight.set(url,(async()=>{
+    const response=await verified(url,previous);
+    // A module import can join the chapter download. Keep its verified
+    // response for the live page even if storage fills up during the write.
+    const script=url.endsWith('.js')?response:null;
+    try{await cache.put(url,script?response.clone():response);}
+    catch(error){if(!script)throw error;return {script,error};}
+    return {script};
+  })().finally(()=>inflight.delete(url)));
+  return inflight.get(url);
+}
 async function ensure(path,previous=[]){
   const url=absolute(path),cache=await caches.open(CACHE);
   if(await cache.match(url))return false;
-  if(!inflight.has(url))inflight.set(url,(async()=>{
-    for(const old of previous){
-      if(!old.urls.has(url))continue;
-      const response=await old.cache.match(url);
-      if(await matchesFile(response,url)){await cache.put(url,response);return;}
-    }
-    // The opening page often just loaded this script or picture. Check the
-    // browser's copy first. A stale HTTP hit never enters the offline pack.
-    // During an update the old edition has already been checked above.
-    if(!previous.length){
-      const hit=await fetch(new Request(url,{cache:'force-cache'}));
-      if(await matchesFile(hit,url)){await cache.put(url,hit);return;}
-    }
-    const response=await fetch(new Request(url,{cache:'reload'}));
-    if(!await matchesFile(response,url))throw new Error('Asset unavailable or from a different edition');
-    await cache.put(url,response);
-  })().finally(()=>inflight.delete(url)));
-  await inflight.get(url);return true;
+  const {error}=await cacheFile(cache,url,previous);
+  if(error)throw error; // Offline readiness requires a durable copy.
+  return true;
 }
 // Mark only completed downloads. Receipts live in the edition cache, never
 // in a save file, and are excluded from the file count shown to the player.
@@ -192,14 +207,25 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET'||new URL(event.request.url).origin!==self.location.origin)return;
   event.respondWith((async()=>{
-    const cache=await caches.open(CACHE),navigation=event.request.mode==='navigate';
+    const navigation=event.request.mode==='navigate';
     const page=navigation&&new URL(event.request.url).pathname.endsWith('/')?new URL('index.html',event.request.url).href:event.request.url;
-    const hit=await cache.match(page);
-    if(hit)return hit;
+    let cache;
+    try{
+      cache=await caches.open(CACHE);
+      const hit=await cache.match(page);
+      if(hit)return hit;
+    }catch(error){
+      if(KNOWN.has(page)&&page.endsWith('.js'))return verified(page);
+      throw error;
+    }
     // Known optional pages must load their own document before the campaign
     // fallback. Otherwise the cached title intercepts the first 3D-study visit.
     if(KNOWN.has(page)){
-      try{await ensure(page);return await cache.match(page);}catch(error){if(!navigation)throw error;}
+      try{
+        const {script}=await cacheFile(cache,page);
+        if(script)return script.clone();
+        return await cache.match(page);
+      }catch(error){if(!navigation)throw error;}
     }
     if(navigation){
       const shell=await cache.match('./index.html');if(shell)return shell;

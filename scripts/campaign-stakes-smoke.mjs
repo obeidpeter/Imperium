@@ -25,19 +25,74 @@ const record=(text,data={})=>{console.log('ok - '+text);report.checks.push({text
 const role=id=>page.locator('[data-role="'+id+'"]');
 const screenshot=label=>page.screenshot({path:out+label+'.png',timeout:30000});
 const button=(cmd,id='')=>page.locator('[data-cmd="'+cmd+'"]'+(id?'[data-id="'+id+'"]':''));
-async function open(id,width=390){
+async function open(id,width=390,settings={}){
   if(page)await page.context().close();
   page=await browser.newPage({viewport:{width,height:844},hasTouch:true});
   page.setDefaultTimeout(60000);page.on('pageerror',e=>{report.errors.push(e.message);console.error(e);});
-  await page.addInitScript(()=>localStorage.getItem('sacramentum.settings')||localStorage.setItem('sacramentum.settings',JSON.stringify({
+  await page.addInitScript(extra=>localStorage.getItem('sacramentum.settings')||localStorage.setItem('sacramentum.settings',JSON.stringify({
     controlsModel:'realtime',controlsChosen:true,battleView:'2d',quality:'performance',qualityChoice:'performance',coach:false,guide:false,
-    reducedMotion:true,storyScenes:false,paceChosen:true
-  })));
-  await page.goto(url);await settingsCommand(page,'restore');await page.fill('#restore-code',checkpoints[id]);
+    reducedMotion:true,storyScenes:false,paceChosen:true,...extra
+  })),settings);
+  await page.goto(url);
+  if(!id){await page.waitForSelector('.hero-explore');return;}
+  await settingsCommand(page,'restore');await page.fill('#restore-code',checkpoints[id]);
   await page.click('[data-cmd="import-code"]');await closedBy(page,()=>page.click('[data-cmd="confirm-import"]'));
   await page.waitForSelector(id.startsWith('promotion-')?'#promotion-title':'.camp-page .rt-scene[data-ready="true"]');
   if(id.startsWith('promotion-'))await textContrast(page,'.ceremony-record>summary');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no side scrolling at '+width);
+}
+async function largeText(){
+  const widths=[320,390,580,761,844,1051,1280],settings={textScale:2,highContrast:true,lightPack:true};
+  const inspect=async selector=>{
+    for(const width of widths){
+      await page.setViewportSize({width,height:844});
+      const result=await page.evaluate(async selector=>{
+        await document.fonts.ready;
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+        const nodes=[...document.querySelectorAll(selector)],split=[];
+        for(const node of nodes){
+          const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),range=document.createRange();
+          while(walker.nextNode()){
+            const n=walker.currentNode;
+            for(const word of n.data.matchAll(/[A-Za-z]{3,}/g)){
+              range.setStart(n,word.index);range.setEnd(n,word.index+word[0].length);
+              const boxes=[...range.getClientRects()].filter(r=>r.width>=1);
+              if(boxes.length>1&&Math.abs(boxes[0].top-boxes.at(-1).top)>4)split.push(word[0]);
+            }
+          }
+        }
+        const caption=document.querySelector('.title-art .art-caption'),links=document.querySelector('.title-copy .hero-utilities');
+        return {count:nodes.length,split,overflow:document.documentElement.scrollWidth-innerWidth,
+          overlap:!!(caption&&links&&caption.getBoundingClientRect().top<links.getBoundingClientRect().bottom)};
+      },selector);
+      assert.ok(result.count>0&&result.overflow<=1&&!result.overlap,selector+' at '+width);
+      assert.deepEqual(result.split,[],selector+' at '+width);
+    }
+  };
+  await open(null,320,settings);await page.locator('.hero-explore svg[aria-hidden="true"]').waitFor();
+  await inspect('.hero-facts strong,.career-path h3,.choice-preview h3,.gameplay-shot h3,.section-heading h2,.world-copy h2,.footer-brand strong');
+  await open('promotion-3',320,settings);await page.locator('.ceremony-portrait [data-cmd="download-models"]').waitFor();
+  await inspect('.ceremony-portrait figcaption,.ceremony-portrait [data-cmd="download-models"]');
+  await page.setViewportSize({width:320,height:844});
+  await page.locator('.ceremony-portrait figcaption').first().scrollIntoViewIfNeeded();
+  await screenshot('wage-large');
+  await open('promotion-12',320,settings);
+  await page.locator('#decree-title').waitFor();
+  await inspect('#promotion-title,.ceremony-record .career-brief h3,.appointment-choice h3');
+  await page.locator('[data-cmd="first-decree"][data-terms="revise"]').first().click();
+  await page.waitForSelector('[data-cmd="first-decree"]',{state:'detached'});
+  await button('advance').click();await page.waitForSelector('#accession-title');
+  await inspect('.accession-oath .soldier-model figcaption');
+  await open('ch5-mine',320,settings);
+  const status=page.locator('.camp-compact-status');
+  await status.waitFor();await status.tap();
+  await page.waitForSelector('#modal [data-camp-report]');
+  assert.match(await page.locator('#modal [data-camp-report]').innerText(),/Chapter V/i);
+  await page.locator('#modal [data-cmd="camp-settings"]').tap();
+  await page.locator('#settings-offline-status').waitFor();await closePanel(page);
+  await page.locator('.rt-scene[data-ready="true"]').waitFor();
+  await screenshot('camp-large');
+  record('Large text keeps headings and equipment labels whole through the final oath. Compact camp opens the full save and download report.',{widths});
 }
 async function voice(){
   await open('promotion-3');
@@ -120,7 +175,7 @@ async function decree(){
   record('A named renegotiation survives the oath and appears in the epilogue');
 }
 try{
-  const tasks={seal,voice,map,milan:()=>hearing('ch7-council','survivor-witness',/Lucan.*allowance/s),
+  const tasks={largeText,seal,voice,map,milan:()=>hearing('ch7-council','survivor-witness',/Lucan.*allowance/s),
     rome:()=>hearing('ch11-accounts','public-accounts',/Milan.*both seals/s),decree};
   for(const name of process.env.STAKES_CASE?.split(',')??Object.keys(tasks)){
     console.log('Running '+name);await tasks[name]();

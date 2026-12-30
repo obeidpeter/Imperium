@@ -215,6 +215,7 @@ jobs:
       - run: npm run smoke:slots
       - run: npm run smoke:tabs -- tests/visual-results/tabs.json
       - run: npm run smoke:light
+      - run: npm run smoke:field-load
       - run: npm run smoke:update
       - run: npm run smoke:access
       - run: npm run smoke:march

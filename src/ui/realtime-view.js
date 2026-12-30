@@ -78,6 +78,22 @@ export function relabelField(root,{state,keymap,kind='field'}){
     const kbd=el.matches('[data-panel]')?el.querySelector('kbd'):null;if(kbd)kbd.textContent=k;}
 }
 
+// Loading can fail before there is a field, keyboard handler or game menu.
+// Practice and Frontier never replace the player's saved chronicle.
+export function fieldRecovery({kind,skirmish,practice}){
+  const place=kind==='camp'?'camp':kind==='chamber'?'chamber':'battlefield';
+  const exit=skirmish?'<button type="button" data-cmd="exit-skirmish">Leave Frontier</button>'
+    :practice?'<button type="button" data-cmd="exit-archive">Leave practice</button>':'';
+  return `<div class="rt-recovery">
+    <h2 tabindex="-1">The ${place} could not open</h2>
+    <p role="alert">Check your connection and try again.${exit?' Your chronicle is unchanged.':' If you reload, choose Continue on the title screen.'}</p>
+    <div><button type="button" data-cmd="retry-field">Try again</button>
+      ${exit||'<button type="button" data-cmd="reload-field">Save and reload</button><button type="button" data-cmd="export-field">Export save code</button>'}
+      <button type="button" data-cmd="menu">Menu</button></div>
+    <p role="status"></p>
+  </div>`;
+}
+
 export function fieldMarkup({state,keymap,kind='field'}){
   const camp=kind==='camp',chamber=kind==='chamber',chapter=chapterOf(state),key=action=>esc(actionLabel(action,keymap));
   const e=camp?{id:`camp-${state.chapter}`,title:campFor(state.chapter)?.title??'The camp',objective:campFor(state.chapter)?.purpose??'Prepare, speak to people, and depart through the gate.'}:state.encounter;

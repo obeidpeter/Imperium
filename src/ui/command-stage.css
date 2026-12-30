@@ -73,7 +73,7 @@
 .command-stage .command-hint { color:var(--command-muted); font-size:var(--font-label); margin-block-end:.7rem; }
 .command-stage .command-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr)); gap:.4rem; }
 .command-stage .command-actions button { position:relative; display:flex; align-items:center; justify-content:flex-start; gap:.5rem; min-block-size:49px; padding:.5rem .65rem; text-align:start; font-weight:550; }
-.command-stage .command-action-symbol { flex:0 0 1.2rem; color:var(--command-bronze); font:1.35rem/1 var(--serif); text-align:center; }
+.command-stage .command-action-symbol { flex:0 0 1.2rem; color:var(--command-bronze); font:1.35rem/1 var(--serif),'Segoe UI Symbol','Noto Sans Symbols 2','DejaVu Sans',sans-serif; text-align:center; }
 .command-stage .command-actions kbd { margin-inline-start:auto; align-self:flex-start; padding-inline:.1rem; color:var(--command-muted); background:transparent; border:0; font:var(--font-label)/1.25 var(--sans); }
 .command-stage .command-empty { color:var(--command-muted); font-size:var(--font-label); }
 .command-stage .command-formation { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:.55rem; margin-block-start:.75rem; }

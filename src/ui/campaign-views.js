@@ -15,7 +15,7 @@ import {CONFIG} from '../config.js';
 import {CAREER_GUIDANCE} from '../data/campaign-guidance.js';
 import {heroPortrait,chapterScene,promotionScene} from './art.js';
 import {figurePreview} from './soldier-views.js';
-import {esc,roman,actionNames,companyPanel,offlineNotice} from './view-helpers.js';
+import {esc,roman,actionNames,companyPanel,offlineNotice,northeastArrow} from './view-helpers.js';
 import {controlsFor,skirmishControls} from '../core/controls-model.js';
 import {storyTranscript} from './story-scene.js';
 import {soldierCampCard} from './soldier-views.js';
@@ -58,7 +58,7 @@ function titleView(){
   // A returning player sees where the chronicle stands; a newcomer, what the game is.
   const opening=state?`${chronicleCard(state)}<div class="title-actions title-links"><a class="hero-secondary" href="#play">Explore the game</a>${skirmish}</div>`
     :(heldChronicle&&demo?`<div class="held-chronicle" role="status"><p>${esc(pastDemoMessage(heldChronicle,demo))} ${esc(heldChronicle.name)}’s chronicle stays on this device as it is. Keep its save code to bring it to the full game; a new game here replaces it, and it then waits among the older progress you can recover.</p><button data-cmd="export-held">Keep its save code</button></div>`:'')+
-      `<div class="title-actions">${playButton}<a class="hero-secondary hero-explore" href="#play">Explore the game <span aria-hidden="true">↗</span></a></div>`+
+      `<div class="title-actions">${playButton}<a class="hero-secondary hero-explore" href="#play">Explore the game ${northeastArrow}</a></div>`+
       `<div class="hero-utilities">${skirmish}<button class="ghost hero-restore" data-cmd="restore">${platformKind()==='desktop'?'Import a chronicle from the browser':'Restore a save code'}</button></div>`;
   const shot=(src,[width,height],alt,label,title,text,lead='')=>`<figure class="gameplay-shot${lead}"><div class="gameplay-media"><img data-src="./assets/site/${src}" width="${width}" height="${height}" loading="lazy" decoding="async" alt="${alt}"></div>`+
     `<figcaption><span>${label}</span><h3>${title}</h3><p>${text}</p></figcaption></figure>`;
@@ -66,7 +66,7 @@ function titleView(){
     <section class="title-hero${state?' returning':''}" aria-labelledby="site-title"><div class="title-art"><img class="title-illustration" src="./assets/scenes/frontier-oath.webp" width="832" height="468" fetchpriority="high" alt="A young recruit overlooks the Danube camp at sunrise"><span class="art-caption">Illustrative key art · The Danube frontier</span></div><div class="title-copy"><p class="eyebrow hero-kicker">${demo?`FREE DEMO · CHAPTERS I–${roman(demo.lastChapter)} OF XII`:'A ROMAN TACTICAL CHRONICLE · AD 250–276'}</p><h1 id="site-title"><span>Begin as a soldier.</span><em>Rise to Emperor.</em></h1><p class="hero-summary">Hold the line. Earn your command. Carry your choices from the frontier to the Senate.</p>${opening}</div><a class="hero-discover" href="#rise">Discover the chronicle <span aria-hidden="true">↓</span></a></section>
     ${state?'':`<div class="landing-facts">${heroFacts({demo})}</div>`}
     ${journeySection()}
-    <section id="play" class="site-section play-section" aria-labelledby="play-title"><div class="section-heading"><p class="eyebrow">ON THE FIELD. IN THE CHAMBER.</p><h2 id="play-title">Every move has<br>a consequence.</h2><p>${facts.encounters} playable encounters: ${facts.battles} battles and ${facts.contests} political Contests. Read the field, choose your moment, and carry each consequence forward. Explore in 3D, or choose the clear 2D tactical view.</p></div><div class="gameplay-gallery">${
+    <section id="play" class="site-section play-section" aria-labelledby="play-title"><div class="section-heading"><p class="eyebrow">ON THE FIELD. IN THE CHAMBER.</p><h2 id="play-title">Every order<br>has a cost.</h2><p>${facts.encounters} playable encounters: ${facts.battles} battles and ${facts.contests} political Contests. Read the field, choose your moment, and carry each consequence forward. Explore in 3D, or choose the clear 2D tactical view.</p></div><div class="gameplay-gallery">${
       shot('battle-3d.webp',[1200,600],'Actual Chapter V gameplay in 3D: legionaries in formation and mounted troops before the walls of a Euphrates fortress, with a colonnade in the desert haze','Actual gameplay · 3D battlefield, Chapter V','Keep the formation together.','Use terrain, protect exposed troops, and give orders as your command grows.',' gameplay-lead')+
       shot('senate-3d.webp',[960,540],'Actual Chapter XI gameplay in 3D: senators in coloured togas stand across the marble floor of the Senate chamber, seen from above','Actual gameplay · Political Contest, Chapter XI','Win the room before the vote.','Persuade, make promises, and defend a coalition through the final turn.')+
       shot('board-2d.webp',[960,540],'Actual Chapter IV gameplay in the 2D tactical view: Roman soldiers and raiders on a tiled board between stone walls, trees and a watchtower','Actual gameplay · 2D tactical view, Chapter IV','Read the field at a glance.','Switch any chapter to the clear 2D board. Commands and progress are shared.')}</div></section>
@@ -154,16 +154,24 @@ function worldCampBar(state,ch,next){
   const {saving,lastSaved,saveProblem,saveConflict,offline,offlineProgress,currentChapterOffline,artProgress}=context();
   const offlineText=offlineNotice({offline,chapterReady:currentChapterOffline,progress:offlineProgress});
   const problem=Game.departureCheck(state),task=campNextTask(state);
+  // Keep one recognisable destination or missing preparation on narrow
+  // screens. Status gives the complete instruction and the saved position.
+  const short=task.tree==='table'?'Table':task.actorId==='signifer'?'Quintus':Game.ferryPetition(state)?'Aelia':
+    state.chapter===8&&!state.negotiation?'Terms':state.chapter===9&&!state.stratagem?'Stratagem':
+    state.chapter===10&&!state.allocation?'Convoys':state.chapter===10&&!state.judgment?'Dispute':
+    state.chapter===7&&!state.preparation?'Legion':'Prepare';
+  const instruction=task.panel?task.detail.replace(/\.$/,''):task.label;
   // The offline and artwork notices say their piece on the strip's own line, beside the save, rather than as bands under
   // it that take the world's room when they come (the owner's request after Gate 4). The page updates them in place
   // (app.js updateLoadingStatus); a notice too long for the line ends in an ellipsis, with the whole of it its tooltip.
   const notice=(id,text)=>`<span id="${id}" class="world-line-status" role="status"${text?` title="${esc(text)}"`:' hidden'}>${esc(text||'')}</span>`;
-  return `<div class="rt-chronicle-bar world-camp-bar"><span class="eyebrow">Chapter ${roman(ch.id)} · ${esc(state.rank)} · Next: ${esc(next?.title||ch.title)}</span>`+
+  return `<div class="rt-chronicle-bar world-camp-bar"><span class="eyebrow"><span class="camp-long">Chapter </span>${roman(ch.id)}<span class="camp-long"> · ${esc(state.rank)} · Next: ${esc(next?.title||ch.title)}</span></span>`+
     // A missing preparation says what is missing, not only where to look (the owner's choice after #65): the
     // reason, in full in its tooltip if the line cuts it. Its button opens the camp list, as before.
-    `${problem?`<button class="world-camp-problem camp-task-link" data-cmd="camp-next" title="${esc(task.detail)} · ${esc(task.panel?task.label:task.location)}">${esc(task.panel?task.detail.replace(/\.$/,''):task.label)} →</button>`:
+    `${problem?`<button class="world-camp-problem camp-task-link" data-cmd="camp-next" data-compact="${short}" title="${esc(task.detail)} · ${esc(task.panel?task.label:task.location)}" aria-label="${esc(instruction)}${instruction.toLowerCase().includes(short.toLowerCase())?'':' · '+short}"><span class="camp-long">${esc(instruction)} →</span></button>`:
       '<button id="march-menu" class="camp-task-link march-menu" data-cmd="page-overlay" data-id="services" aria-expanded="false" aria-controls="camp-services" aria-label="Ready to march. Review equipment, obligations and departure orders" title="Review equipment, obligations and departure orders"><span class="march-full">Ready to march</span><span class="march-short">Review</span> →</button>'}${notice('offline-status',offlineText)}${notice('art-loading-status',artProgress)}`+
-    `<span class="save-status game-status" role="status">${saving?'Saving…':lastSaved?'Chronicle saved':''}</span></div>`+
+    `<span class="save-status game-status" role="status">${saving?'Saving…':lastSaved?'Chronicle saved':''}</span>`+
+    `<button type="button" class="camp-compact-status" data-cmd="camp-status" aria-haspopup="dialog" aria-label="Status of your camp, save and downloads">Status</button></div>`+
     `${saveProblem?`<div class="notice system-notice" role="alert">${esc(saveProblem)} <button data-cmd="export">Export a save code</button> ${saveConflict?'<button data-cmd="takeover">Continue in this tab</button>':''}</div>`:''}`;
 }
 // walks up to people and things, beside the list path to every one of them
@@ -178,7 +186,7 @@ function realtimeCamp(){
     campDisclosure('camp-promotion',`Promotion requirements · ${Game.chapterRequirements(state).filter(r=>!r.done).length} still to demonstrate`,requirements()+`<p>Complete ${ch.encounters.length} encounters (${state.encounterIndex}/${ch.encounters.length}). Retry restores the encounter’s starting checkpoint.</p>`)+fieldReports();
   return `<main id="main" class="frame camp-page realtime-camp world-courtyard world-first${c.id==='ch5-camp'?' chapter-v-courtyard':''}" data-key="rt-camp:${state.chapter}">
     <h1 class="visually-hidden">${esc(c.title??'The camp')} · Chapter ${roman(ch.id)}</h1>${worldCampBar(state,ch,next)}${campDueNotice(state)}
-    <div class="rt-camp-grid">
+    <div class="rt-camp-grid" data-key="walkable-camp">
       <div class="rt-camp-scene"><div id="rt-host" class="rt-host" data-key="rt-host:${esc(c.id)}"></div></div>
       <aside id="camp-services" class="camp-side camp-sidebar world-camp-services" aria-labelledby="camp-services-title" tabindex="-1">
         <div class="world-services-heading"><h2 id="camp-services-title">Camp</h2><button class="ghost" type="button" data-cmd="page-overlay" data-id="services" data-close-page aria-label="Close the camp list">Close <kbd>Esc</kbd></button></div>

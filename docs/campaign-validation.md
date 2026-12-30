@@ -6,7 +6,7 @@ Use a fresh test profile and Node 22 or newer. Work from the repository root. Us
 
 | Change | First check | Integration |
 | --- | --- | --- |
-| Manual saves, sessions and offline recovery | `node --test tests/manual-saves.test.mjs tests/session-boundaries.test.mjs tests/offline-cache.test.mjs` | `smoke:slots`, `smoke:tabs`, `smoke:recovery`, `smoke:light`, `smoke:update` |
+| Manual saves, sessions and offline recovery | `node --test tests/manual-saves.test.mjs tests/session-boundaries.test.mjs tests/offline-cache.test.mjs` | `smoke:slots`, `smoke:tabs`, `smoke:recovery`, `smoke:light`, `smoke:field-load`, `smoke:update` |
 | Returning to camp | `node --test tests/march-review.test.mjs tests/immersive-interface.test.mjs` | `smoke:march`, `smoke:immersive` |
 | Command geometry and input | `node --test tests/realtime-order-review.test.mjs tests/field-controls.test.mjs tests/stage-label-layout.test.mjs` | `smoke:access`, `smoke:orders`, `smoke:cavalry`, `smoke:polish`, `smoke:labels` |
 | Campaign, promotion or economy | `node --test tests/mission-contracts.test.mjs tests/campaign-consequences.test.mjs` | `check:missions`, `audit:careers`, `smoke:campaign` |
@@ -45,6 +45,15 @@ list to its toggle using B. Keep physical controller and screen reader sessions 
 [playtest checklist](playtest-kit.md).
 
 ## Rehearse an update
+
+After `npm run build`, run `npm run smoke:field-load` to deliberately
+interrupt each field import. It checks a conflict with a real second tab,
+the portable copy, a saved reload and the automatic tactical fallback.
+Chromium also checks the damage label on the 3D training partner. Run
+`npm run smoke:light` to block the model and renderer downloads, stop the
+server and play from an offline chapter before requesting a model upgrade.
+To check the phone status panel and promotion copy at twice the text size
+on their own, use `STAKES_CASE=largeText npm run smoke:campaign`.
 
 Build the web edition first. Run `npm run smoke:update` for a self-contained
 check with a different revision stamp and configuration. To test an actual

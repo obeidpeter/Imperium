@@ -9,23 +9,31 @@ const STATIC=/(?:^|[;\s}])(?:import|export)\s*(?:[^'"();]*?\sfrom\s*)?['"](\.{1,
 // Every module the page may load, its dynamic import()s followed too: the
 // offline packs must hold all of them (scripts/build.mjs checks).
 const DYNAMIC=/import\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g;
-export async function moduleClosure(root,entry){
+async function dependencies(root,entry,{dynamic,omit}){
   const seen=new Set(),queue=[resolve(root,entry)];
   while(queue.length){
     const file=queue.pop();if(seen.has(file))continue;seen.add(file);
     const source=(await readFile(file,'utf8')).replace(/\/\*[\s\S]*?\*\//g,'').replace(/(^|[^:'"`])\/\/.*$/gm,'$1');
-    for(const pattern of [STATIC,DYNAMIC])for(const [,specifier]of source.matchAll(pattern))queue.push(join(dirname(file),specifier));
+    for(const pattern of dynamic?[STATIC,DYNAMIC]:[STATIC])for(const [,specifier]of source.matchAll(pattern)){
+      const next=join(dirname(file),specifier);
+      if(pattern===DYNAMIC&&omit?.has(next))continue;
+      queue.push(next);
+    }
   }
   return [...seen].map(file=>'./'+relative(root,file).replaceAll('\\','/')).sort();
 }
-export async function staticImportClosure(root,entry){
-  const seen=new Set(),queue=[resolve(root,entry)];
-  while(queue.length){
-    const file=queue.pop();if(seen.has(file))continue;seen.add(file);
-    const source=(await readFile(file,'utf8')).replace(/\/\*[\s\S]*?\*\//g,'').replace(/(^|[^:'"`])\/\/.*$/gm,'$1');
-    for(const [,specifier]of source.matchAll(STATIC))queue.push(join(dirname(file),specifier));
-  }
-  return [...seen].map(file=>'./'+relative(root,file).replaceAll('\\','/')).sort();
+export const staticImportClosure=(root,entry)=>dependencies(root,entry,{dynamic:false});
+export const moduleClosure=(root,entry)=>dependencies(root,entry,{dynamic:true});
+
+// The tactical edition can reach every chapter, practice and the walking
+// chamber. Only explicit requests for a 3D stage, ceremony or model may
+// require a new download. A static import always wins over this exclusion.
+export async function lightModules(root){
+  const models=['stage','ceremony','soldier-preview'].map(id=>resolve(root,'src/showcase/'+id+'.js'));
+  const scripts=await dependencies(root,'src/ui/app.js',{dynamic:true,omit:new Set(models)});
+  for(const path of scripts)if(path.startsWith('./vendor/')||models.includes(resolve(root,path)))
+    throw Error('Lightweight play requires a 3D dependency: '+path);
+  return new Set(scripts);
 }
 
 // The first download: the shell (everything the entry loads statically, the

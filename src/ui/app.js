@@ -30,7 +30,7 @@ import {watchEditionUpdates} from './offline-updates.js';
 import {FIGURE_STYLES,createGraphicsQuality,phoneLike} from './graphics-quality.js';
 import {SETTINGS_KEY,SETTING_TOGGLES,choosePace,followDifficulty,loadSettings,newGamePlayMode,choosePlayMode,canChangePlayMode} from './settings.js';
 import {normalizeControls,controlsFor,chamberFor} from '../core/controls-model.js';
-import {realtimeEncounterView,fieldMarkup,relabelField} from './realtime-view.js';
+import {realtimeEncounterView,fieldMarkup,fieldRecovery,relabelField} from './realtime-view.js';
 import {realtimeLesson,rememberLesson,lessonProgress} from './realtime-lessons.js';
 import {tpAuditTotal} from '../core/tp-audit.js';
 import {chamberEncounterView,documentPreview} from './chamber-view.js';
@@ -50,7 +50,6 @@ import {kitPanel,characterPanel as soldierCharacterPanel,decorationsPanel,compan
 import {INVENTORY_PANELS,SHOPS,otherFor,dropCommand} from './inventory-views.js';
 import {bindInventory} from './inventory-input.js';
 import * as Game from '../core/game.js';
-import {CHAPTERS} from '../data/campaign.js';
 import {storyDue} from '../data/story-stages.js';
 import {CONFIG} from '../config.js';
 import {drawBattle,pickBattlePoint,drawReignCard,reignLaurels} from './renderer.js';
@@ -115,6 +114,7 @@ const saves=createSaveCoordinator({saveLocal,onBusyChange:syncSessionControls,re
     const label=document.querySelector('.save-status');if(!label)return;
     if(busy)label.textContent='Saving…';
     else if(label.textContent==='Saving…')label.textContent=when?(label.classList.contains('game-status')?'Chronicle saved':'Saved'):'';
+    updateCampStatus();
   }});
 const sessionGate=saves.gate;
 // Camp decisions and preparations share the save transaction with departure.
@@ -210,6 +210,10 @@ function toast(text,{problem=false}={}){
     note.textContent=text;note.scrollIntoView({block:'nearest'});return;
   }
   feedback=text;const inline=document.querySelector('#action-feedback');if(inline){inline.textContent=text;inline.hidden=false;return;}
+  if(field?.failed&&field.element.isConnected){
+    field.element.querySelector('[role="status"]').textContent=text;
+    return;
+  }
   // The full-screen camp, field and chamber have no site header (release 12): the world's own message line says it, for
   // as long as the note below would stay. It was announced above; the line is not announced again.
   if(field?.runtime&&field.element?.isConnected){field.runtime.say(text,{warning:problem,ms:6500});return;}
@@ -298,8 +302,8 @@ function render(){
   navigation.restore(route);
   refreshTrackedErrand();
   syncSessionControls();
-  const target=fieldTarget();
-  if(target)mountField(target);
+  const worldTarget=fieldTarget();
+  if(worldTarget)mountField(worldTarget);
   else if(uses3D()){
     const motion=pendingMotion,cmd=command(),checked=cmd?Game.preview(state,cmd):null,
       commendations=Object.fromEntries((state.company||[]).map(v=>[v.id,v.commendations||0]));
@@ -312,7 +316,7 @@ function render(){
         holdDelay:settings.holdDelay,reducedMotion:settings.reducedMotion,audio:settings.audio,audioVolume:settings.audioVolume,paused:modal.open,
         onPick:p=>{if(p)selectPoint(p);},onHover:boardHover,onFrame:cost=>graphics.recordFrame(cost,{hidden:document.hidden,active:!modal.open}),motion});
   }else battleStage.release();
-  if(field&&!target)disposeField();
+  if(field&&!worldTarget)disposeField();
   // A restore can replace the encounter while its previous field still exists.
   // Use the reconciled runtime so old health/results cannot colour the new mix.
   soundscape.update(session,screen,field?.runtime?.world);
@@ -463,6 +467,11 @@ function campBase(world){
 function mountField(target){
   const host=document.querySelector('#rt-host');if(!host)return;
   if(field&&(field.kind!==target.kind||!field.element.isConnected||(target.kind==='field'&&field.key!==target.key)))disposeField();
+  if(field?.failed){
+    if(field.owner!==activeSession()||field.key!==target.key)disposeField();
+    else if(field.view!==flatView()&&!field.reloading){keptField=field.retained;disposeField();}
+    else return;
+  }
   if(field){
     if(field.runtime&&target.kind==='field'&&!target.skirmish&&field.source!==fieldSource()){
       // A retry or a load brings another fight here: the same field plays it.
@@ -484,7 +493,7 @@ function mountField(target){
   const element=host.querySelector('.rt-field'),ticket={};watchWorldArea(element);
   // A field built again for another view (rebuildField) takes over the world its predecessor held.
   const kept=keptField?.kind===target.kind&&keptField.key===target.key?keptField:null;keptField=null;
-  field={ticket,kind:target.kind,key:target.key,chapter:markupState.chapter,encounterId:markupState.encounter?.id??null,source:fieldSource(),element,runtime:null};
+  field={ticket,kind:target.kind,key:target.key,chapter:markupState.chapter,encounterId:markupState.encounter?.id??null,source:fieldSource(),element,runtime:null,retained:kept};
   Promise.all([import('../showcase/realtime-field.js'),import('../core/realtime/chamber-world.js')]).then(([{createRealtimeField,fieldDom},{createChamberWorld}])=>{
     if(field?.ticket!==ticket||!element.isConnected)return;
     // A hearing's chamber has its presiding magistrate at the tribunal.
@@ -494,7 +503,7 @@ function mountField(target){
     const cbs=target.skirmish?skirmishCallbacks(markupState):camp?campCallbacks():chamber?chamberCallbacks():fieldCallbacks();
     field.runtime=createRealtimeField({dom:fieldDom(element),world,base,options:settings,keymap,appearance:()=>activeSession()?.soldier?.appearance,
       holdDelay:()=>settings.holdDelay??450,callbacks:cbs,kind:target.kind,recorder:playMetrics});
-    syncSessionControls();handOverNote(field.runtime);
+    field.retained=null;syncSessionControls();handOverNote(field.runtime);
     // A checkpoint is the moment the player returns to. Rebuilding only
     // the view keeps the live clock's state instead.
     if(kept?.paused||state?.archiveReplay?.turning||(!kept&&!target.skirmish&&base.realtime?.resume))field.runtime.keepPaused();
@@ -505,7 +514,50 @@ function mountField(target){
     // A chamber built again for another view (the 3D view failing) keeps the conversation that was open: Escape still
     // closes it, rather than opening the Menu, and the failure's notice is the last thing said.
     if(kept?.talking)field.runtime.chamber?.talk(kept.talking,{quiet:true});
-  }).catch(error=>{console.error(error);toast(`The real-time field could not start: ${error.message}`);});
+  }).catch(error=>fieldFailed(ticket,error));
+}
+function fieldFailed(ticket,error){
+  if(field?.ticket!==ticket||!field.element.isConnected||field.failed)return;
+  console.error(error);
+  const {element}=field;
+  // Freeze a handover as well as a newly created world. A later retry gets
+  // the same orders and clock, with no listeners running under the message.
+  field.retained=retainField(field)??field.retained;
+  field.failed=true;field.owner=activeSession();field.view=flatView();field.flatLoading=false;
+  field.runtime?.dispose();field.runtime=null;field.flat?.dispose();field.flat=null;
+  battleStage.release();worldArea?.disconnect();
+  element.dataset.failed='';delete element.dataset.kind;
+  element.innerHTML=fieldRecovery({kind:field.kind,skirmish:screen==='skirmish',practice:!!state?.archiveReplay});
+  const note=document.querySelector('body>.system-feedback');
+  if(floatingNote&&note&&!note.hidden){
+    if(floatingNote.problem)element.querySelector('[role="status"]').textContent=note.textContent;
+    note.hidden=true;clearTimeout(toastTimer);floatingNote=null;
+  }
+  syncSessionControls();
+  if(!modal.open&&!navigation.overlay)element.querySelector('h2').focus();
+}
+function retryField(){
+  if(!field?.failed||field.reloading)return;
+  keptField=field.retained;disposeField();render();
+}
+async function recoverField(command,button){
+  const failed=field;
+  if(!failed?.failed||failed.reloading||screen!=='game'||!state||state!==sessions.chronicle()||!failed.element.contains(button))return;
+  const note=failed.element.querySelector('[role="alert"]');
+  if(command==='export-field'){
+    const snapshot=syncFieldIntoChronicle();
+    if(!snapshot.ok){note.textContent=snapshot.message;return;}
+    await showExport();return;
+  }
+  // Failed module imports can stick for the lifetime of a document. Only
+  // leave on explicit request, with this exact chronicle safely on disk.
+  failed.reloading=true;button.disabled=true;
+  try{
+    const saved=await saveBeforeQuit();
+    if(field!==failed||state!==failed.owner||!button.isConnected)return;
+    if(saved&&!modal.open&&!saveConflict&&!sessionGate.busy&&!saves.dirty(state)){location.reload();return;}
+    note.textContent='Could not confirm the save. Stay on this page and export your save code.';
+  }finally{failed.reloading=false;button.disabled=false;}
 }
 // ——— The chamber (from Chapter VII): its walks, speeches and yields are recorded in the
 // chronicle like any Contest command (chamber.js checks them); the field animates what they did. ———
@@ -698,6 +750,28 @@ function campWalk(place){
   const result=runtime.issue({actorId:runtime.world.heroId,kind:'move',payload:{x:p.x,z:p.z+2}});
   if(result.ok){runtime.follow();announce(`Walking to ${campPlaceName(state.chapter,place)}.`);}
 }
+function updateCampStatus(){
+  const panel=modal.querySelector('[data-camp-report]');if(!panel||!modal.open)return;
+  const write=(id,value)=>{
+    const p=panel.querySelector('#'+id);
+    if(p.textContent!==value)p.textContent=value;
+    p.hidden=!value;
+  };
+  write('camp-save',saveProblem||(saving?'Saving…':lastSaved?'Chronicle saved':memoryOnly?'Playing in memory. Export a save code before closing.':''));
+  write('camp-offline',desktop?'All chapters are installed.':offlineNotice({offline,chapterReady:currentChapterOffline,progress:offlineProgress})||'This chapter is not fully downloaded yet.');
+  write('camp-art',artProgress);
+}
+function showCampStatus(){
+  if(!campMode())return;
+  const chapter=Game.getChapter(state),task=campNextTask(state);
+  showModal('Camp status',`<div data-camp-report><p class="eyebrow">Chapter ${roman(chapter.id)} · ${esc(state.rank)}</p>
+    <h3>${esc(chapter.encounters[state.encounterIndex]?.title||chapter.title)}</h3>
+    <p>${esc(task.label)} · ${esc(task.detail)}</p>
+    <p id="camp-save" role="status"></p><p id="camp-offline" role="status"></p><p id="camp-art" role="status"></p>
+    <div class="panel-actions"><button data-cmd="saves">Save &amp; load</button>
+    <button data-cmd="camp-settings">${desktop?'Save settings':'Saves &amp; offline'}</button></div></div>`,{pause:true});
+  updateCampStatus();
+}
 function goToCampTask(){
   const runtime=field?.kind==='camp'&&field.runtime,task=campNextTask(state,runtime?.world);if(!task)return;
   if(task.panel){if(modal.open)modal.close();navigation.overlay='services';render();return;}
@@ -730,7 +804,7 @@ function mountFieldStage(){
         mine.flat=new FlatStage(canvas,{quality:graphics.mode,onFrame:cost=>{graphics.recordFrame(cost,{hidden:document.hidden,active:!modal.open});field?.runtime?.frameDone(cost,{tier:graphics.mode,visible:!document.hidden&&!modal.open&&!performanceCheck});}});
         mine.flat.setAudio(settings.audio,settings.audioVolume);mine.flat.setReducedMotion(settings.reducedMotion);
         mine.runtime?.attach(mine.flat);canvas.parentElement.dataset.ready='true';
-      }).catch(error=>{console.error(error);toast(`The 2D view could not start: ${error.message}`);});
+      }).catch(error=>fieldFailed(mine.ticket,error));
     }
     return;
   }
@@ -793,11 +867,11 @@ function slotSummary(){
 }
 // Bring the fight in progress into the chronicle first, so the save holds it exactly.
 function syncFieldIntoChronicle({pause=false}={}){
-  const runtime=field?.runtime;
-  if(screen!=='game'||field?.kind!=='field'||!runtime?.world||!Game.isRealtime(state)||state.encounter.status!=='active'||state.archiveReplay)return {ok:true};
+  const runtime=field?.runtime,world=runtime?.world??field?.retained?.world;
+  if(screen!=='game'||field?.kind!=='field'||!world||!Game.isRealtime(state)||state.encounter.status!=='active'||state.archiveReplay)return {ok:true};
   // Native close can arrive mid-round without opening a menu or hiding the page.
-  if(pause)setPaused(runtime.clock,true);
-  const saved=Game.saveRealtime(state,runtime.world);
+  if(pause&&runtime)setPaused(runtime.clock,true);
+  const saved=Game.saveRealtime(state,world);
   if(saved.ok)field.source=fieldSource();
   return saved;
 }
@@ -1140,6 +1214,7 @@ function updateLoadingStatus(){
       // On the camp strip's line (campaign-views.js worldCampBar) a long notice ends in an ellipsis: its tooltip is the whole.
       if(node.classList.contains('world-line-status')){if(text)node.title=text;else node.removeAttribute('title');}}
   }
+  updateCampStatus();
   const progress=document.querySelector('#settings-offline-status');
   if(progress)progress.textContent=offline?`${allChapters.charAt(0).toUpperCase()+allChapters.slice(1)} are available offline.`:offlineProgress||(currentChapterOffline&&state?`Chapter ${roman(state.chapter)} `+
     `is available offline in this view. Changing views may need a connection.`:'The current chapter is not fully cached yet.');
@@ -1452,6 +1527,8 @@ document.addEventListener('click',
     }
     const b=event.target.closest('[data-cmd]');if(!b||b.disabled)return;const id=b.dataset.id,cmd=b.dataset.cmd;
     switch(cmd){
+      case 'retry-field':retryField();break;
+      case 'reload-field':case 'export-field':await recoverField(cmd,b);break;
       case 'retry-offline':{
         const registration=await navigator.serviceWorker.getRegistration();
         if(registration?.active){
@@ -1473,6 +1550,8 @@ case 'reply':await replyConversation(Number(id));break;
 case 'camp-travel':if(navigation.overlay){navigation.overlay='';render();}campTravel(id);break;
 case 'camp-walk':campWalk(id);break;
 case 'camp-next':goToCampTask();break;
+case 'camp-status':showCampStatus();break;
+case 'camp-settings':showSettings('saves');break;
 case 'track-errand':trackErrand(id);break;
 case 'untrack-errand':untrackErrand();break;
 case 'errand-destination':goToErrand(id);break;

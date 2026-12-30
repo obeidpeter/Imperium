@@ -95,6 +95,20 @@ test('A stage still being built is discarded when the battle changes, and a late
   c.release();
 });
 
+test('a rejected first frame releases only its own stage and requests fallback once',async()=>{
+  const {FakeStage}=fakeClass(),jobs=[],errors=[];
+  class WaitingStage extends FakeStage{
+    constructor(...args){super(...args);const job=deferred();jobs.push(job);this.ready=job.promise;}
+  }
+  const c=createBattleStageController({load:async()=>({BattleStage:WaitingStage}),onError:e=>errors.push(e)});
+  c.mount(canvas(),options('old'));await settle();const old=c.stage;
+  const board=canvas();c.mount(board,options('new'));await settle();const current=c.stage;
+  jobs[0].reject(new Error('stale'));old.onError('expired');await settle();
+  assert.equal(c.stage,current);assert.deepEqual(errors,[]);assert.equal(old.disposals,1);
+  jobs[1].reject(new Error('first draw failed'));await settle();current.onError('again');
+  assert.deepEqual(errors,['first draw failed']);assert.equal(current.disposals,1);
+  assert.equal(board.parentElement.dataset.ready,undefined);assert.equal(c.stage,null);
+});
 test('Import and constructor failures request fallback and allow a later successful initialization',async()=>{
   const rejected=deferred(),{FakeStage}=fakeClass(),broken=fakeClass({fail:true}),errors=[];let calls=0;const c=createBattleStageController({load:()=>{calls++;return calls===1?rejected.promise:Promise.resolve({BattleStage:calls===2?broken.FakeStage:FakeStage});},onError:e=>errors.push(e)});
   c.mount(canvas(),options());rejected.reject(new Error('Module unavailable'));await settle();assert.equal(c.stage,null);assert.deepEqual(errors,['Module unavailable']);
