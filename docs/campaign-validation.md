@@ -14,7 +14,7 @@ Use a fresh test profile and Node 22 or newer. Work from the repository root. Us
 | Performance | `node --test tests/perception-pass.test.mjs tests/play-performance.test.mjs tests/readable-figures.test.mjs` | `benchmark:active`, `smoke:measure`, `benchmark:stage` |
 | Distribution | `npm run build:demo` and `npm run smoke:demo` | [Desktop packages and transfer](desktop.md#demo-to-full-game), [playtest kit](playtest-kit.md) |
 
-Use `npm run` with the script names above. For a new checkout, run `npm run pretest` once to earn the campaign fixtures. Run `npm run verify` before integration. It prepares fixtures, runs the Node tests, exercises legal play, builds the full website and audits its assets. Run browser checks after the build completes. Rebuilding the same output while a browser or a worker is using it invalidates the measurement.
+Use `npm run` with the script names above. For a new checkout, run `npm run pretest` once to earn the campaign fixtures. Run `npm run verify` before integration. It prepares fixtures, runs the Node tests, checks the six practice cards against fresh campaigns, exercises legal play, builds the full website and audits its assets. Run browser checks after the build completes. Rebuilding the same output while a browser or a worker is using it invalidates the measurement.
 
 ## Exercise complete input paths
 

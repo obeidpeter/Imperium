@@ -68,6 +68,27 @@ test('a damaged, absent, incompatible or wrong career record refuses reproducibl
   const another=open();playEncounter(another);legal(library.commit(another));assert.equal(await library.flush(),false);
   assert.equal(data.get('start:'+id),'bad');assert.equal(another.history.at(-1).id,id);
 });
+test('Senate challenge starts record the current tribunal and remain comparable to earlier I1 starts',()=>{
+  for(const seed of [137,275,831]){
+    const key='VOTE-'+seed,current=cards[key],earlier=structuredClone(current);
+    const docket=(s,id)=>s.commandCampaign.records.find(r=>r.id===id);
+    assert.equal(docket(current,'ch7-council').hearing,1,key);
+    assert.equal(docket(current,'ch10-tribunal').hearing,2,key);
+    // Earlier I1 cards were issued before the tribunal briefing changed.
+    // The finished case is history, not a reason to change the scored inquiry.
+    docket(earlier,'ch10-tribunal').hearing=1;
+    const career=open(key);
+    assert.equal(playEncounter(career).status,'won');legal(G.commitEncounter(career));
+    for(const mode of ['turns','realtime']){
+      const code=challengeCode('ch11-accounts',seed,mode);
+      const a=beginChallenge(career,code,cards),b=beginChallenge(career,code,{[key]:earlier});
+      assert.deepEqual(a.encounter,b.encounter,code);
+      for(const state of [a,b])assert.equal(playEncounter(state).status,'won',code);
+      assert.ok(challengeScore(a)?.points>0,code);
+      assert.deepEqual(challengeScore(a),challengeScore(b),code);
+    }
+  }
+});
 test('seeded starts require the right completed encounter and a supported short code, independent of the players’ names and equipment',async()=>{
   const first=open();playEncounter(first);legal(G.commitEncounter(first));const second=structuredClone(first);second.name='Someone else';second.supplies=0;
   for(const key of Object.keys(cards))for(const mode of ['turns','realtime']){

@@ -14,7 +14,7 @@
     "pretest": "node scripts/prepare-tests.mjs",
     "test": "node --test tests/*.test.mjs",
     "autoplay": "node scripts/autoplay.mjs",
-    "verify": "npm test && npm run autoplay && npm run autoplay:expanded && npm run autoplay:command && npm run autoplay:production && npm run build && node scripts/verify-assets.mjs && npm run audit:characters && npm run audit:production && node scripts/check-character-handoff.mjs --warn",
+    "verify": "npm test && npm run check:practice && npm run autoplay && npm run autoplay:expanded && npm run autoplay:command && npm run autoplay:production && npm run build && node scripts/verify-assets.mjs && npm run audit:characters && npm run audit:production && node scripts/check-character-handoff.mjs --warn",
     "audit:characters": "node scripts/audit-character-assets.mjs",
     "autoplay:expanded": "node scripts/expanded-autoplay.mjs",
     "smoke": "node scripts/browser-smoke.mjs",
