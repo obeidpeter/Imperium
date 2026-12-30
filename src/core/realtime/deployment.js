@@ -47,6 +47,9 @@ export function deploy(world,{id,x,z}){
 // Sound the advance: the clock may start.
 export function soundTheAdvance(world){
   if(!deploying(world))return {ok:false,reason:'NOT_DEPLOYING'};
+  // Once the clock starts, Deploy is no longer available. Keep the zone
+  // open until a required placement has actually been accepted.
+  if(world.mission?.required?.includes('deploy')&&!world.used.includes('deploy'))return {ok:false,reason:'PLACE_FIRST'};
   world.deployment.done=true;emit(world,{kind:'advance-sounded'});return {ok:true,reason:null};
 }
 // The zone for a battle: the first `tiles` 0.38 columns of the map, all its depth.

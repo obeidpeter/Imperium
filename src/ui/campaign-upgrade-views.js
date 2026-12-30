@@ -1,5 +1,5 @@
 import * as Game from '../core/game.js';
-import {CAST} from '../data/campaign.js';
+import {CAST,present,recovering} from '../data/campaign.js';
 import {speakerPortrait} from './art.js';
 import {esc,actionNames} from './view-helpers.js';
 import {briefingFor} from './soundscape-data.js';
@@ -40,10 +40,10 @@ export function warCouncilAdvisories(state){
     paullus:CAST.senator,
   };
   const add=(id,focus,quote)=>{
-    const person=castMap[id]||CAST[id];if(!person)return;
-    advisories.push({id,name:person.name,role:person.role,portrait:speakerPortrait(person.name),focus,quote});
+    const person=castMap[id]||CAST[id];if(!person||!present(state,id)||recovering(state,id))return;
+    advisories.push({id,name:person.name,role:id==='varro'&&c>=7?'Letter from your old instructor':person.role,portrait:speakerPortrait(person.name),focus,quote});
   };
-  if(c<=6||state.decisions?.ch6!=='leave'){
+  if(present(state,'mentor')){
     const varroNotes={
       1:'Learn the shield brace before you test your blade. A recruit who keeps formation comes home.',
       2:'The marsh road slows every step. If we carry the wounded, keep a shield beside the litter and never let raiders reach the flank.',
@@ -54,7 +54,12 @@ export function warCouncilAdvisories(state){
     };
     add('varro',next?.kind==='contest'?'Discipline before the benches':'Field discipline & survival',varroNotes[c]||`Keep ${ state.supplies } supplies in mind and steady the front before pressing ${next?.title||'the next objective'}.`);
   }
-  if(state.decisions?.ch2!=='leave'){
+  const comrade=present(state,'comrade')?'lucan':'sabinus';
+  if(recovering(state,comrade)){
+    const person=castMap[comrade];
+    advisories.push({id:'ward',name:'Report from the infirmary',role:'Medical orderly',portrait:speakerPortrait(person.name),
+      focus:person.name,quote:`${person.name} is still recovering. Choose another shield for the march and check his place on the company roll before leaving.`});
+  }else if(present(state,'comrade')){
     add('lucan',picked?'Comrades in the ranks':'The soldiers’ trust',c<=3?'The contubernium watches how you treat a faltering comrade. Stand by the file and they will follow you anywhere.':`The cohorts are ready for ${next?.title||'the march'}. Give us a clear order and we will hold the flank.`);
   }else if(c>=3){
     add('sabinus','Veteran file-leader',`The senior ranks respect a commander who counts the cost. In ${next?.title||'the field'}, keep the shields locked.`);
@@ -77,5 +82,16 @@ export function warCouncilPanel(state){
   return `<details id="war-council" class="progression-panel war-council-panel"><summary>Consult the War Council · ${advisories.length} ${advisories.length===1?'voice':'voices'} in camp</summary><p>Hear how your officers and counterparts weigh this chapter’s decision and the challenge ahead.</p><div class="war-council-list">${advisories.map(a=>`<article class="war-council-card"><img class="avatar-mini" src="${a.portrait}" width="72" height="72" loading="lazy" alt="${esc(a.name)}"><div><span class="eyebrow">${esc(a.role)} · ${esc(a.focus)}</span><h4>${esc(a.name)}</h4><blockquote>“${esc(a.quote)}”</blockquote></div></article>`).join('')}</div></details>`;
 }
 
-export function soundscapeSettings(settings){return `${[['music','Music','Original strings, reeds and percussion.'],['ambience','Environmental ambience','River, rain, courtyards and chambers.'],['voices','Voiced briefings','Selected moments with the complete text shown.']].map(([id,label,detail])=>`<label class="setting" for="${id}-setting"><span>${label}<small class="muted">${detail}</small></span><input id="${id}-setting" type="checkbox" ${settings[id]?'checked':''}></label>`).join('')}<label class="setting" for="soundtrack-volume"><span>Music, ambience & voice volume<small id="soundtrack-volume-value">${Math.round((settings.soundtrackVolume??.45)*100)}%</small></span><input id="soundtrack-volume" type="range" min="0" max="100" step="5" value="${Math.round((settings.soundtrackVolume??.45)*100)}"></label><p class="settings-description">Recordings download only when used or when you download a chapter. Every command and briefing is readable without sound.</p>`;}
+const tracks=[
+  ['music','soundtrack','Music','Strings, reeds and percussion.'],
+  ['ambience','ambience','Environmental ambience','River, rain, courtyards and chambers.'],
+  ['voices','voice','Speech','Briefings, the oath and selected testimony.']
+];
+export function soundscapeSettings(settings){
+  return tracks.map(([id,channel,label,detail])=>{
+    const volume=Math.round((settings[channel+'Volume']??settings.soundtrackVolume??.45)*100);
+    return `<label class="setting" for="${id}-setting"><span>${label}<small class="muted">${detail}</small></span><input id="${id}-setting" type="checkbox" ${settings[id]?'checked':''}></label>
+    <label class="setting" for="${channel}-volume"><span>${label} volume<small aria-hidden="true" id="${channel}-volume-value">${volume}%</small></span><input id="${channel}-volume" type="range" min="0" max="100" step="5" value="${volume}" aria-valuetext="${volume}%"></label>`;
+  }).join('')+'<p class="settings-description">Recordings download on use or with their chapter. Spoken lines stay on screen as text. A voice lowers music and ambient sound while it plays.</p>';
+}
 

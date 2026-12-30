@@ -24,6 +24,14 @@ For development:
 - `IMPERIUM_DEVTOOLS=1` lets F12 open the developer tools.
 - `IMPERIUM_GAME_DIR` and `IMPERIUM_USER_DATA` point the app at another build and another data folder, as the check does.
 
+## Demo to full game
+
+In the web demo, finish the Chapter III hearing, choose **Keep a save code** and copy the complete code. In the desktop game choose Restore from Settings. **Paste save code from clipboard** reads the clipboard only when pressed. A typed or pasted code also works. Check the displayed soldier, chapter and any checkpoint warning before confirming a replacement. The first full-game promotion advances to the Chapter IV gate. Named slots, controller bindings and local exercise scores remain on their original device.
+
+Run `npm run build:demo` and `npm run smoke:demo` from the root, then build and package the full desktop game and run `npm run smoke:handover`. The test uses a fresh profile, the exported demo promotion, an emulated controller and an offline browser context. It checks the on-disk chronicle after confirmation and again after advancing and restarting the application. Local runs supply a test clipboard. Only on an isolated disposable display, `HANDOVER_TEST_CLIPBOARD=isolated` exercises the native clipboard and clears it afterwards. The Linux CI display is isolated. Both desktop jobs take the demo report and save from the paired web job.
+
+For an actual release test use a disposable OS account and physical gamepad. Install the older signed package when available, begin a battle, save, close and install the candidate over it. Test both the update and a clean install disconnected from the internet. Compare the save code, active record, backup and manual slots. Repeat after reconnecting. Check controller focus and the overlay from the real Steam client once configured. An unpacked build is unsigned and does not cover the installer or live Steam services.
+
 ## How it works
 
 - **One origin, forever.** The app serves the game from its own files at `app://imperium`, a privileged scheme registered in `desktop/main.cjs`, so ES modules, workers, WebAssembly and the content security policy work as on the web. The page's saves (IndexedDB and localStorage) belong to that origin, so **it must never change**: a different origin would strand every save.

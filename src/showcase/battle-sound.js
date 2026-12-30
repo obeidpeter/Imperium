@@ -47,6 +47,8 @@ export function battleSoundPlan(kind,{side='player',intensity=1,surface,material
     :[noise(.12,.28,200),noise(.085,.09,950,'bandpass',.004),noise(.13,.045,2200,'lowpass',.015)];
   else if(key==='swing')layers=[{...noise(weapon==='spear'?.15:weapon==='knife'?.07:.11,.065,weapon==='spatha'?730:weapon==='knife'?1450:950,'bandpass',0,.65),attack:.018,endFrequency:weapon==='spear'?1900:2800}];
   else if(key==='cloth')layers=[{...noise(.19,.04,1300,'bandpass'),attack:.025,endFrequency:2300}];
+  else if(key==='order-refused')layers=[noise(.08,.24,400),ring(.19,.10,[[347,1],[710,.31]]),ring(.25,.09,[[182,1],[394,.48]],.14)];
+  else if(key==='line-wavers')layers=[ring(.38,.13,[[175,1],[340,.67],[522,.16]]),ring(.50,.13,[[147,1],[293,.63],[436,.16]],.35)];
   else if(key==='champion-horn')layers=[ring(.58,.12,[[130.8,1],[196,.74],[261.6,.48],[392,.2]],0),{...noise(.42,.06,480,'bandpass',.02,1.2),attack:.06,endFrequency:760}];
   else if(key==='pilum-stick')layers=[noise(.09,.24,240),ring(.18,.08,[[218,1],[612,.45],[1140,.18]],.006),noise(.06,.07,1850,'highpass',.01)];
   else if(key==='siege-launch')layers=[noise(.16,.28,160),ring(.26,.09,[[118,1],[264,.55]],.01),{...noise(.22,.12,920,'bandpass',.03,.9),endFrequency:2400}];
@@ -125,7 +127,7 @@ export function createBattleSound({AudioContext:Context=globalThis.AudioContext?
     try{if(recordedCue?.(kind,options))return true;}catch{ /* Optional recording failure retains native foley. */ }
     const plan=battleSoundPlan(kind,{...options,variant:sequence%5+1});
     if(!plan.layers.length)return false;
-    const priority=['shield','impact','bow','javelin'].includes(plan.kind)?2:plan.kind.startsWith('order-')||['clash','vote','speech','guard','inspire','agreement','cornu','fieldwork'].includes(plan.kind)?1:0;
+    const priority=['champion-horn','order-refused','line-wavers'].includes(plan.kind)?3:['shield','impact','bow','javelin'].includes(plan.kind)?2:plan.kind.startsWith('order-')||['clash','vote','speech','guard','inspire','agreement','cornu','fieldwork'].includes(plan.kind)?1:0;
     // Quiet walking/rustle tails yield to a committed contact. Equal-priority
     // impacts retain the strict budget rather than stacking louder and louder.
     if(voices.size+plan.layers.length>BATTLE_SOUND_LIMITS.voices){

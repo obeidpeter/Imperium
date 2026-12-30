@@ -1,5 +1,5 @@
 {
-  "method": "From New Game by legal commands: the real-time campaign bot (scripts/realtime-autoplay.mjs) with the engaged reference player (scripts/kit-policy.mjs). A battle is kept mid-fight as a resume point (Game.saveRealtime). Each save code is restored through the Restore dialog of the desktop build in headless Chromium (software WebGL), at High quality, and framed with the game's own controls. Drafts, to take again after 0.40.0.",
+  "method": "From New Game by legal commands: the real-time campaign bot (scripts/realtime-autoplay.mjs) with the engaged reference player (scripts/kit-policy.mjs). A battle is kept mid-fight as a resume point (Game.saveRealtime). Each save code is restored through the Restore dialog of the desktop build in headless Chromium (software WebGL), at High quality, and framed with the game's own controls. Drafts for review. The ford, Curia and accession share one career.",
   "campaign": {
     "seed": 275,
     "difficulty": "standard",
@@ -18,8 +18,8 @@
       "encounter": "ch8-crossing",
       "seed": 275,
       "weather": "clear",
-      "moment": "mid-fight, tick 340 (29 of the soldier's side fighting within 22 m)",
-      "saveSha256": "a59f65739106a3ccaafe361163992703ec61d919fc47e7904c095816646f6f80",
+      "moment": "mid-fight, tick 320 (26 of the soldier's side fighting within 22 m)",
+      "saveSha256": "713287bae5094ae2bbaab194261b0c3821a04c32f1cb4875cc8c0f410b7a4706",
       "frame": [
         {
           "pause": true
@@ -32,11 +32,11 @@
         "quality": "high",
         "view": "follow",
         "paused": true,
-        "tick": 352,
-        "build": "527c57b4cb0c"
+        "tick": 405,
+        "build": "e7bd1e874cf6"
       },
-      "imageSha256": "f4f770b85c47f732ecc7f3b1e5610562901f8a5ac513a185a6f32090498f2321",
-      "imageBytes": 414284
+      "imageSha256": "6be0d8d84efedf0ae2fadced2202080eab1f1b16a89d58e2ff3f0f6710282e37",
+      "imageBytes": 453880
     },
     {
       "id": "02-finale",
@@ -46,8 +46,8 @@
       "encounter": "ch12-confrontation",
       "seed": 276,
       "weather": "clear",
-      "moment": "mid-fight, tick 240 (33 of the soldier's side fighting within 22 m)",
-      "saveSha256": "62784c3960259eb9bf0dfa56c4a178e57b565ba03f19dd88e31357e3f05d624a",
+      "moment": "mid-fight, tick 200 (18 of the soldier's side fighting within 22 m)",
+      "saveSha256": "736c95f91dc5ba050f3ae81bdf443f583d6aa9c809ba41872ee2b058be4afe65",
       "frame": [
         {
           "pause": true
@@ -60,11 +60,11 @@
         "quality": "high",
         "view": "horizon",
         "paused": true,
-        "tick": 253,
-        "build": "527c57b4cb0c"
+        "tick": 285,
+        "build": "e7bd1e874cf6"
       },
-      "imageSha256": "ee48f639cb5b90fe8909e722e7becc167157b65835bf26fa01d7a3f34f68b85c",
-      "imageBytes": 411068
+      "imageSha256": "a0bcdd90f2a700676b43913edc7f586649ee426d3dbe44c7b8d8949043e80adb",
+      "imageBytes": 422949
     },
     {
       "id": "03-curia",
@@ -75,17 +75,17 @@
       "seed": 275,
       "weather": null,
       "moment": "the Contest as it opens",
-      "saveSha256": "1f67f0f3e398697b27fc2824feab58e007ebf61b1e68faa42b6a59af18f37c08",
+      "saveSha256": "6c4d93373f4cde4c1cad47d75ef6536b015d3fd131fcd335c913a7c2724239e1",
       "frame": [],
       "captured": {
         "quality": "high",
         "view": "overview",
         "paused": false,
-        "tick": 68,
-        "build": "527c57b4cb0c"
+        "tick": 115,
+        "build": "e7bd1e874cf6"
       },
-      "imageSha256": "4e74db9b2cb381b533a88fd422d05ac3b6296a526bea218d9ec6b226169e7762",
-      "imageBytes": 411060
+      "imageSha256": "4d3c1deada9471f6d4146d4df044e5fd5e7beca03cfef18c06023c9caffcd436",
+      "imageBytes": 408027
     },
     {
       "id": "04-cavalry",
@@ -95,8 +95,8 @@
       "encounter": "ch9-wing",
       "seed": 275,
       "weather": "clear",
-      "moment": "mid-fight, tick 500 (28 of the soldier's side fighting within 22 m)",
-      "saveSha256": "4aaf4beeefb08edeeb4dd4e35787127da86ed3a34eb523f62507e46f48aa955a",
+      "moment": "mid-fight, tick 360 (26 of the soldier's side fighting within 22 m)",
+      "saveSha256": "0f3f930acb6e341f462c12dc885a434ef9c17187ecf5dd477794b8b405fbed01",
       "frame": [
         {
           "pause": true
@@ -109,11 +109,11 @@
         "quality": "high",
         "view": "follow",
         "paused": true,
-        "tick": 512,
-        "build": "527c57b4cb0c"
+        "tick": 440,
+        "build": "e7bd1e874cf6"
       },
-      "imageSha256": "dab245fba396857341de2e5a6f21b4340b4fbb5d0f548ca56540fe73e2fe14bb",
-      "imageBytes": 465113
+      "imageSha256": "95c985e712d44f1b306625c1c535c212090151511e66466bdc88dedb23571bc0",
+      "imageBytes": 492689
     },
     {
       "id": "05-camp",
@@ -124,7 +124,7 @@
       "seed": 275,
       "weather": null,
       "moment": "the camp before the encounter",
-      "saveSha256": "6e7ae916ef4dea83dc065c3b20826491027abcfe362afbaec5ba977c3fe88cf9",
+      "saveSha256": "e157d29642886ad2fa7d424738f7384e2864b5216b61bea4420fa609eb2dac01",
       "frame": [
         {
           "glance": true
@@ -134,11 +134,11 @@
         "quality": "high",
         "view": "horizon",
         "paused": false,
-        "tick": 186,
-        "build": "527c57b4cb0c"
+        "tick": 176,
+        "build": "364f32a2ba75"
       },
-      "imageSha256": "2caabccaf52d8bd8e7a86217e4a9c7c033c280959ef946fe88fa9bafd2d575aa",
-      "imageBytes": 413591
+      "imageSha256": "61e38b895e200b8dc3041e59c363736d1d8c32548a8409159fd9e98394b3da9b",
+      "imageBytes": 387023
     },
     {
       "id": "06-kit",
@@ -149,7 +149,7 @@
       "seed": 275,
       "weather": null,
       "moment": "the camp before the encounter",
-      "saveSha256": "85897574ad339d55267a6dcc461aea90e1466cdf569b0dba3d7fb13bfe03a056",
+      "saveSha256": "e7b5a43e398c7f2bb7da8adfae7319e1e6364053b0eb81f648b17b69bb4e59d6",
       "frame": [
         {
           "panel": "kit",
@@ -163,32 +163,32 @@
         "quality": "high",
         "view": "follow",
         "paused": true,
-        "tick": 136,
-        "build": "527c57b4cb0c"
+        "tick": 180,
+        "build": "e7bd1e874cf6"
       },
-      "imageSha256": "276d3e6113fa543d7d0e60ec9f57d7a12122438fab3bfea7bab334fb755ea0c9",
-      "imageBytes": 132899
+      "imageSha256": "8466fb6bbd2eff40eab3ab0ea190be9022ce3d569278595f039a8d21ef27318a",
+      "imageBytes": 165109
     },
     {
       "id": "07-promotion",
       "file": "desktop/steam/screenshots/07-promotion.jpg",
-      "caption": "Chapter VI: the promotion to praefectus legionis, with its painting",
-      "chapter": 6,
-      "encounter": "promotion 6",
+      "caption": "Chapter XII · Aurelius Marcellus becomes Augustus",
+      "chapter": 12,
+      "encounter": "promotion 12",
       "seed": 275,
       "weather": null,
-      "moment": "the promotion ceremony at the chapter's end",
-      "saveSha256": "ab564cf6cfc3aa8d69d3d6819b3606b0e2bc269d08c12b1d140d84670362b6f3",
+      "moment": "accession after the first decree",
+      "saveSha256": "84f502992b9e29604f1fe6519311fdc519cca8a171cb5cfc0d4dce4c48d36a82",
       "frame": [],
       "captured": {
         "quality": "high",
         "view": null,
         "paused": null,
         "tick": null,
-        "build": "527c57b4cb0c"
+        "build": "e7bd1e874cf6"
       },
-      "imageSha256": "8a67ee31e1e512a8d7a14896e18ea8a50eb0de63c4253095fb5b2419475cae57",
-      "imageBytes": 188622
+      "imageSha256": "173e03ccd7927c9dbeaf15e17cdd99dbc2ee555180c13626aea817b60987878b",
+      "imageBytes": 260600
     }
   ]
 }

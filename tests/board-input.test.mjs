@@ -20,6 +20,25 @@ function harness({threeD=false}={}) {
 }
 const mouse = (x, y) => ({pointerType: 'mouse', clientX: x, clientY: y}), touch = (x, y) => ({pointerType: 'touch', clientX: x, clientY: y});
 
+test('a late 2D hold previews the original point and never spends a move', () => {
+  const {board,input,log,hold}=harness();
+  const send=(type,at,x=34)=>{
+    const e=Object.assign(new Event(type),touch(x,21),{pointerId:1});
+    Object.defineProperty(e,'timeStamp',{value:at});
+    board.dispatchEvent(e);
+  };
+  input.configure({holdDelay:900});
+  // A busy renderer delivered pointerup ahead of the pending timeout.
+  send('pointerdown',0);send('pointerup',900,39);send('click',900,39);
+  assert.deepEqual(log.hover,[{x:3,y:2}]);
+  assert.deepEqual(log.select,[]);assert.equal(hold(),0);
+  send('pointerdown',1000);send('pointerup',1899);send('click',1899);
+  assert.deepEqual(log.select,[{x:3,y:2}]);
+  send('pointerdown',2000);send('pointercancel',3000);
+  send('pointerdown',3100);send('pointermove',3200,54);send('pointerup',4200,54);
+  assert.equal(hold(),0);assert.equal(log.hover.length,1);
+});
+
 test('a click selects the tile under the pressed pointer, not the whole pixel the click reports', () => {
   const {fire, log} = harness();
   // The pointer that drew the preview sat at 29.6 px (tile 2); the click reports 30 px (tile 3).

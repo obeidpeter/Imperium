@@ -1,6 +1,8 @@
+import {missionContract} from './mission-contracts.js';
+import {battleTraining,earnedCommendations} from './leadership.js';
 import {ATTRIBUTES,ATTRIBUTE_NAMES,BASE_ATTRIBUTES,TRAINING_PATHS,ABILITIES,FIELD_ORDER} from '../data/realtime-rules.js';
 import {ITEMS,SLOTS,WORN_PLACES,PACK,STARTING_KIT} from '../data/items.js';
-import {TP,COURSES,TRAINERS,DECORATIONS,DECORATION_AWARDS,TITLES,COMPANION_RANKS,COMPANIONS,PAY,DONATIVES,PROMOTION_ISSUE,APPEARANCE,PATHS,quartermasterStock,smithStock}
+import {TP,COURSES,TRAINERS,DECORATIONS,DECORATION_AWARDS,TITLES,COMPANION_RANKS,COMPANIONS,PAY,PROMOTION_ISSUE,APPEARANCE,PATHS,quartermasterStock,smithStock}
   from '../data/soldier.js';
 import {STANDING} from '../data/realtime-rules.js';
 import {TRADER_STOCK} from '../data/camps.js';
@@ -274,8 +276,8 @@ export function awardDecorations(state,encounterId){
 export function awardTitle(state,id){
   const s=state.soldier;if(!TITLES[id]||s.titles.includes(id))return false;s.titles.push(id);return true;
 }
-export const donativeFor=encounterId=>DONATIVES[encounterId]??0;
-export const objectiveTP=encounterId=>TP.objective[encounterId]??2;
+export const donativeFor=encounterId=>missionContract(encounterId)?.reward.denarii??0;
+export const objectiveTP=encounterId=>missionContract(encounterId)?.reward.objective??2;
 
 // The soldier's record must be well formed (save validation).
 // Camp containers (release 11, containers.js). What has been taken from each is
@@ -332,6 +334,53 @@ export function takeFromCampContainer(state,id,indices,{at=null}={}){
   const names=taken.map(i=>ITEMS[view.container.contents[i]].name.toLowerCase());
   return result(true,`You take ${names.join(', ')}${taken.length<wanted.length?'; the rest stays, as your pack is full':''}.`);
 }
+// Store plans as item ids, never as more copies of the items. Work only
+// from worn kit and the pack. A missing piece or an overflow aborts the
+// entire change, including the next item number and the camp's ground.
+export const LOADOUTS=Object.freeze({march:'Marching kit',line:'Battle line',court:'Court dress'});
+const validWorn=w=>w&&typeof w==='object'&&!Array.isArray(w)&&Object.entries(w).every(([place,id])=>
+  WORN_PLACES.includes(place)&&typeof id==='string'&&Object.hasOwn(ITEMS,id)&&placeMatches(place,id));
+export function loadoutPreview(state,preset){
+  if(!state.soldier||state.phase!=='camp'||state.archiveReplay)return result(false,'Change saved kit in your campaign camp.');
+  if(typeof preset!=='string'||!Object.hasOwn(LOADOUTS,preset))return result(false,'Choose a kit plan.');
+  const source=state.soldier,plan=source.loadouts?.[preset];
+  if(!validWorn(plan))return result(false,'Save a kit plan first.');
+  const s=clone(source),trial={...state,soldier:s};
+  const changes=WORN_PLACES.filter(place=>plan[place]!==s.worn[place]);
+  const cannotFit=()=>result(false,'Make room in your pack. No piece will be left on the ground.');
+  // Swap first. A space freed by wearing a new piece can take an old one.
+  for(const place of changes.filter(p=>plan[p])){
+    const id=plan[place];
+    let entry=s.pack.find(p=>p.id===id);
+    if(!entry){
+      const other=changes.find(p=>s.worn[p]===id&&plan[p]!==id);
+      if(!other)return result(false,`Bring the ${ITEMS[id].name} back to your pack first.`);
+      const r=takeOff(trial,other);if(!r.ok)return r;
+      entry=s.pack.find(p=>p.id===id);if(!entry)return cannotFit();
+    }
+    const r=wear(trial,entry.uid,{place});if(!r.ok)return r;
+  }
+  for(const place of changes.filter(p=>!plan[p]&&s.worn[p])){
+    const r=takeOff(trial,place);if(!r.ok)return r;
+  }
+  if(JSON.stringify(s.ground)!==JSON.stringify(source.ground))return cannotFit();
+  if(s.nextUid>1e9)return result(false,'No more pack item numbers are available.');
+  return {ok:true,soldier:s,changes,message:changes.length?`${LOADOUTS[preset]} ready. ${changes.length} places changed.`:'Already wearing this kit.'};
+}
+function changeLoadout(state,{kind,preset,replace}){
+  const s=state.soldier;
+  if(state.phase!=='camp'||state.archiveReplay)return result(false,'Manage saved kit in your campaign camp.');
+  if(typeof preset!=='string'||!Object.hasOwn(LOADOUTS,preset))return result(false,'Choose a kit plan.');
+  if(kind==='saveLoadout'){
+    if(s.loadouts?.[preset]&&replace!==true)return result(false,'Confirm before replacing this kit plan.');
+    (s.loadouts??={})[preset]={...s.worn};
+    return result(true,`${LOADOUTS[preset]} saved with this chronicle.`);
+  }
+  const r=loadoutPreview(state,preset);if(!r.ok)return r;
+  s.worn=r.soldier.worn;s.pack=r.soldier.pack;s.nextUid=r.soldier.nextUid;
+  return result(true,r.message);
+}
+
 export function validateSoldier(state,fail){
   const s=state.soldier;if(s===undefined)return;
   const int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max,ids=(list,table,max)=>Array.isArray(list)&&list.length<=max&&new Set(list).size===list.length
@@ -341,7 +390,10 @@ export function validateSoldier(state,fail){
   if(!s.base||ATTRIBUTES.some(k=>!int(s.base[k],1,MAX_ATTRIBUTE)))fail('soldier attributes.');
   if(!int(s.tp,0,9999)||!int(s.tpEarned,0,9999)||s.tp>s.tpEarned||!int(s.denarii,0,999999)||!int(s.nextUid,1,1e9))fail('soldier points or purse.');
   if(!ids(s.courses,COURSES,40)||!ids(s.decorations,DECORATIONS,40)||!ids(s.titles,TITLES,40))fail('soldier courses or honours.');
-  if(!s.worn||typeof s.worn!=='object'||Object.entries(s.worn).some(([place,id])=>!WORN_PLACES.includes(place)||!ITEMS[id]||!placeMatches(place,id)))fail('worn kit.');
+  if(!validWorn(s.worn))fail('worn kit.');
+  if(s.lastWorn!==undefined&&!validWorn(s.lastWorn))fail('previous kit.');
+  if(s.loadouts!==undefined&&(!s.loadouts||typeof s.loadouts!=='object'||Array.isArray(s.loadouts)||
+    Object.entries(s.loadouts).some(([key,plan])=>!Object.hasOwn(LOADOUTS,key)||!validWorn(plan))))fail('saved kit.');
   if(!Array.isArray(s.pack)||s.pack.length>PACK_LIMIT||new Set(s.pack.map(e=>e?.uid)).size!==s.pack.length)fail('pack.');
   const used=new Set();
   for(const e of s.pack){if(!e||typeof e.uid!=='string'||!ITEMS[e.id]||!int(e.x,0,PACK.cols-1)||!int(e.y,0,PACK.rows-1))fail('pack item.');
@@ -379,6 +431,7 @@ export function soldierCommand(state,command={}){
   switch(k){
     case 'raise':return raiseAttribute(state,command.attribute);
     case 'course':return takeCourse(state,command.courseId);
+    case 'saveLoadout':case 'applyLoadout':return changeLoadout(state,command);
     case 'wear':return wear(state,command.uid,{place:command.place??null});
     case 'takeOff':return typeof command.place==='string'&&state.soldier.worn[command.place]?takeOff(state,command.place,{at,ground:command.ground===true})
       :result(false,'Nothing is worn there.');
@@ -437,8 +490,8 @@ export const cloneSoldier=s=>clone(s);
 
 // Rewards at a result's commit (and nowhere else, so a retry or reload can
 // never repeat them): the objective's TP once per encounter, one TP per
-// capability newly demonstrated, the staged kill and commendation TP of a
-// real-time encounter, decorations for marked deeds, and any donative.
+// capability newly demonstrated, field combat, leadership and commendation TP in
+// either mode, decorations for marked deeds, and any donative.
 export function rewardCapabilities(state){
   const s=state.soldier,granted=[];
   for(const [chapter,list]of Object.entries(state.chapterCapabilities??{}))for(const id of list){
@@ -447,12 +500,14 @@ export function rewardCapabilities(state){
   return grantTP(state,granted.length*TP.perCapability);
 }
 export function commitSoldierRewards(state,e){
-  const s=state.soldier;if(!s)return {tp:0,decorations:[],denarii:0};
-  let tp=0;
-  if(!s.rewarded.encounters.includes(e.id)){s.rewarded.encounters.push(e.id);tp+=grantTP(state,objectiveTP(e.id));}
+  const s=state.soldier;
+  if(!s||state.archiveReplay||s.rewarded.encounters.includes(e.id)||e.status&&e.status!=='won')return {tp:0,decorations:[],denarii:0,spoils:[]};
+  const award=battleTraining(e);let tp=0;
+  s.lastWorn={...s.worn};s.rewarded.encounters.push(e.id);tp+=grantTP(state,objectiveTP(e.id));
   tp+=rewardCapabilities(state);
-  tp+=grantTP(state,Math.min(TP.killCap,e.staged?.killTP??0));
-  for(const c of e.staged?.commendations??[])if(!s.rewarded.commendations.includes(`${e.id}:${c.id}`)){
+  tp+=grantTP(state,award.combat);
+  tp+=grantTP(state,award.leadership,award.reason);
+  for(const c of earnedCommendations(e))if(!s.rewarded.commendations.includes(`${e.id}:${c.id}`)){
     s.rewarded.commendations.push(`${e.id}:${c.id}`);tp+=grantTP(state,Math.max(TP.commendation.min,Math.min(TP.commendation.max,c.tp??1)));
   }
   const decorations=awardDecorations(state,e.id),denarii=donativeFor(e.id);s.denarii+=denarii;
@@ -465,5 +520,5 @@ export function commitSoldierRewards(state,e){
     Object.entries(c.lock.force??{}).every(([k,v])=>(soldierAttributes(s)[k]??0)>=v)))for(const id of c.contents)if(ITEMS[id]&&ITEMS[id].kind!=='key'){
     const strip=s.ground[`camp:${state.chapter}`]??=[];if(strip.length>=GROUND_LIMIT)strip.shift();strip.push({uid:`i${s.nextUid++}`,id});spoils.push(id);}
   for(const line of e.staged?.journal??[])if(typeof line==='string')state.log.push(line.slice(0,240));
-  return {tp,decorations,denarii,spoils};
+  return {tp,decorations,denarii,spoils,award};
 }

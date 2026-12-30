@@ -10,9 +10,9 @@ const roman=n=>['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][n
 const rows=[],detail=[];
 for(const ch of CHAPTERS){
   const by=Object.fromEntries(AUDIT_PATHS.map(p=>[p,tpAuditChapter(ch.id,p)])),a=by.legionary;
-  rows.push(`| ${roman(ch.id)} | ${a.rows.reduce((n,r)=>n+r.objective,0)} | ${a.capabilities} | ${a.rows.reduce((n,r)=>n+r.kills,0)} | ${a.rows.reduce((n,r)=>n+r.commendations,0)} | `+
+  rows.push(`| ${roman(ch.id)} | ${a.rows.reduce((n,r)=>n+r.objective,0)} | ${a.capabilities} | ${a.rows.reduce((n,r)=>n+r.field,0)} | ${a.rows.reduce((n,r)=>n+r.commendations,0)} | `+
     `${AUDIT_PATHS.map(p=>by[p].errands).join(' / ')} | ${AUDIT_PATHS.map(p=>by[p].total).join(' / ')} | ${AUDIT_PATHS.map(p=>tpAuditTotal(ch.id,p)).join(' / ')} |`);
-  for(const r of a.rows)detail.push(`| ${roman(ch.id)} | \`${r.id}\` | ${r.objective} | ${r.kills} | ${r.commendations} |`);
+  for(const r of a.rows)detail.push(`| ${roman(ch.id)} | \`${r.id}\` | ${r.objective} | ${r.kills} | ${r.leadership} | ${r.field} | ${r.commendations} |`);
 }
 const courses=Object.values(COURSES).reduce((n,c)=>n+c.tp,0);
 const text=`# Training-point audit
@@ -24,19 +24,20 @@ There is no grinding: enemies never return and every errand is offered once, so 
 - **Objective:** each encounter's own TP when its result is recorded (default ${2}).
 - **Capabilities:** ${TP.perCapability} TP for each capability the chapter requires, once.
 - **Kills:** ${TP.perKill} TP for each enemy the soldier or a companion strikes down, at most ${TP.killCap} an encounter and never more than the enemies who take the field (waves included). The drill counts none.
+- The modern campaign awards leadership for a rescue, an intact convoy, a steady line or accepted terms. Leadership and kills share the same ${TP.killCap}-point field limit in both modes. The table is an upper bound.
 - **Commendations:** a won fight can name keeping one's feet (1) and an ambush (1), and from Chapter III, when companions march, bringing every one home (2).
 - **Errands:** each once; a training path's own errand only for its path. Columns read Legionary / Explorator / Librarius.
 
 Raising an attribute costs ${TP.below20} TP below 20, ${TP.from20} from 20 and one more for every ten; every course together costs ${courses} TP.
 
-| Chapter | Objectives | Capabilities | Kills (max) | Commendations (max) | Errands | Chapter total | Cumulative |
+| Chapter | Objectives | Capabilities | Field (max) | Commendations (max) | Errands | Chapter total | Cumulative |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 ${rows.join('\n')}
 
 ## By encounter
 
-| Chapter | Encounter | Objective | Kills (max) | Commendations (max) |
-| --- | --- | --- | --- | --- |
+| Chapter | Encounter | Objective | Kills | Leadership | Field (max) | Commendations (max) |
+| --- | --- | --- | --- | --- | --- | --- |
 ${detail.join('\n')}
 `;
 const target=new URL('../docs/tp-audit.md',import.meta.url);

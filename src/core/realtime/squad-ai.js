@@ -1,3 +1,4 @@
+import {coveringFeint} from './scout-report.js';
 import {COHESION,ENEMY_FACTIONS,ENEMY_PLANS,ENEMY_TECHNIQUES,EXCHANGE,HORSE_ORDERS,MORALE,SQUAD_STANDING,SUPPRESSION} from '../../data/realtime-squads.js';
 import {COMMAND_CHAPTERS} from '../../data/command-campaign.js';
 import {TIME} from '../../data/realtime-rules.js';
@@ -30,19 +31,21 @@ const standingActor=o=>o.alive&&!o.down&&!o.carriedBy;
 const nearestOf=(list,p)=>{let best=null,bd=Infinity;for(const o of list){const d=span(o.x-p.x,o.z-p.z);if(d<bd){bd=d;best=o;}}return best;};
 const centreOf=(world,thing)=>thing?.members?squadCentre(world,thing):thing;
 
-function goTo(world,squad,point,{run=false,stopAt=0}={}){
+function goTo(world,squad,point,{run=false,stopAt=0,directed=false}={}){
   const grid=navGrid(world.map);let p=clampToMap(grid,point,1);
   if(!walkable(grid,p.x,p.z)){const i=nearestWalkable(grid,p.x,p.z);if(i<0)return;p=cellCentre(grid,i);}
   if(stopAt>0){const c=squadCentre(world,squad),d=span(p.x-c.x,p.z-c.z);if(d<=stopAt){squad.path=[];return;}
     const k=(d-stopAt)/d;p={x:c.x+(p.x-c.x)*k,z:c.z+(p.z-c.z)*k};if(!walkable(grid,p.x,p.z)){const i=nearestWalkable(grid,p.x,p.z);if(i>=0)p=cellCentre(grid,i);}}
+  // Only an explicit formation marker calls for precise arrival. Moving
+  // targets also have facing vectors but retain ordinary pursuit distances.
   if(squad.goal&&squad.path.length){
-    const moved=span(squad.goal.x-p.x,squad.goal.z-p.z);if(moved<1)return;
+    const moved=span(squad.goal.x-p.x,squad.goal.z-p.z);if(moved<(directed ? .05 : 1))return;
     // A goal that has moved a little (a target walking on): the last leg is re-aimed while it stays
     // clear, rather than the whole route searched again; a goal gone farther, or round a corner, is.
     const from=squad.path.length>1?squad.path[squad.path.length-2]:squad;
     if(moved<4&&span(squad.x-p.x,squad.z-p.z)>=.75&&clearLine(grid,from,p)){squad.path[squad.path.length-1]={x:p.x,z:p.z};squad.goal={x:p.x,z:p.z};return;}
   }
-  if(span(squad.x-p.x,squad.z-p.z)<.75){squad.path=[];return;}
+  if(span(squad.x-p.x,squad.z-p.z)<(directed ? .1 : .75)){squad.path=[];return;}
   routeSquad(world,squad,p,{run});
 }
 const halt=squad=>{squad.path=[];squad.gait=null;};
@@ -54,6 +57,7 @@ export function carryOut(world,squad,order){
   // Any new order of its own brings a squad lying in wait to its feet (Restore morale and a formation do not).
   if(lying(squad)&&!['restore','line','shield-wall','wedge','lie_in_wait'].includes(order.kind))rise(world,squad);
   switch(order.kind){
+    case 'decoy':squad.order={kind:'decoy',targetId:order.targetId,since:world.tick,x:squad.x,z:squad.z};return;
     case 'restore':squad.morale=clamp(squad.morale+MORALE.restore);squad.suppression=Math.max(0,squad.suppression-1);
       if(squad.broken&&squad.morale>MORALE.broken){squad.broken=false;emit(world,{kind:'squad-rallied',squadId:squad.id});}return;
     case 'line':case 'shield-wall':case 'wedge':squad.formation=order.kind;emit(world,{kind:'formation',squadId:squad.id,formation:order.kind});return;
@@ -80,10 +84,21 @@ function followOrder(world,squad){
       halt(squad);plan(squad,'Lie in wait: fall on the first enemy to come near.');return true;
     }
     case 'hold':halt(squad);plan(squad,'Hold here; a whole round braces the line.');return true;
+    case 'decoy':{
+      const bow=squadById(world,o.targetId);
+      if(!bow||!fielded(world,bow)||unseen(world,bow)||world.tick-o.since>=R){
+        squad.order={kind:'advance',x:o.x,z:o.z,since:world.tick};return followOrder(world,squad);
+      }
+      const d=span(bow.x-o.x,bow.z-o.z)||1,k=Math.min(.5,5/d);
+      const point={x:o.x+(bow.x-o.x)*k,z:o.z+(bow.z-o.z)*k};
+      goTo(world,squad,point,{run:true});plan(squad,'Draw the volley and return after one round.',point);return true;
+    }
     case 'advance':{
       const c=squadCentre(world,squad);
-      if(span(c.x-o.x,c.z-o.z)<=2.5&&!squad.path.length){squad.order={kind:'hold',since:world.tick,from:'advance'};plan(squad,'Hold the ground reached.');return true;}
-      goTo(world,squad,o,{run:span(o.x-c.x,o.z-c.z)>25&&squad.formation!=='shield-wall'});plan(squad,'Advance to the marked ground.',{x:o.x,z:o.z});return true;
+      const directed=o.fx!==undefined;
+      const arrived=directed?span(squad.x-o.x,squad.z-o.z)<.2:span(c.x-o.x,c.z-o.z)<=2.5;
+      if(arrived&&!squad.path.length){squad.order={kind:'hold',since:world.tick,from:'advance',...(directed?{fx:o.fx,fz:o.fz}:{})};plan(squad,'Hold the ground reached.');return true;}
+      goTo(world,squad,o,{directed,run:span(o.x-c.x,o.z-c.z)>25&&squad.formation!=='shield-wall'});plan(squad,'Advance to the marked ground.',{x:o.x,z:o.z});return true;
     }
     case 'attack':{
       const t=squadById(world,o.targetId)??actorById(world,o.targetId);
@@ -370,7 +385,8 @@ function enemyDecision(world,squad){
   // Raiders go for an exposed column first (0.38 objectiveFor).
   if(squad.role==='raider'){const col=nearestOf((world.mission?.escorts??[]).map(id=>actorById(world,id)).filter(e=>e&&standingActor(e)),c);
     if(col&&span(col.x-c.x,col.z-c.z)<=40){engageTarget(world,squad,col,'Seek the column.');return;}}
-  const target=role==='Suppress engineers'&&hero&&standingActor(hero)?hero:role==='Fix'?preferredTarget(world,squad,friends,hero,c)??focus:focus;
+  const decoy=coveringFeint(world,squad,friends);
+  const target=decoy??(role==='Suppress engineers'&&hero&&standingActor(hero)?hero:role==='Fix'?preferredTarget(world,squad,friends,hero,c)??focus:focus);
   if(role==='Suppress'||role==='Suppress engineers'||squad.role==='archer'){
     const t=centreOf(world,target),range=missileRangeOf(squad)||20,d=span(t.x-c.x,t.z-c.z);
     if(d<8){const away={x:c.x+(c.x-t.x)/(d||1)*6,z:c.z+(c.z-t.z)/(d||1)*6};goTo(world,squad,away,{run:true});plan(squad,'Step back and keep shooting.',{x:away.x,z:away.z,targetId:target.id});return;}

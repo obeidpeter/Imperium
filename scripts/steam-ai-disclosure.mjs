@@ -13,7 +13,7 @@ export const KINDS=Object.freeze({
     then:'The oak and willow leaf cards use cells of a generated foliage texture (one of the surface textures above)'},
   music:{ai:true,tool:'Lyria 3 (`lyria-3-clip`), through Runway'},
   sound:{ai:true,tool:'Runway’s sound-effects workflow'},
-  voice:{ai:true,tool:'ElevenLabs v3 (`eleven_v3`), through Runway'},
+  voice:{ai:true,tool:'ElevenLabs v3 through Runway and the OpenAI Sound VoiceCaster library'},
   depth:{ai:true,tool:'MiDaS v2.1 small (MIT), a depth-estimation model run offline'},
   blender:{ai:false,tool:'Blender, by the game’s own scripts; no external images or models'},
   trees:{ai:false,tool:'Blender, by the game’s own script, with CC0 bark and plant textures from Poly Haven'},
@@ -31,6 +31,7 @@ export function sourceKind(asset,byPath=new Map()){
     const from=byPath.get(s.derivedFrom);return from?sourceKind(from,byPath):null;
   }
   if(/^Tripo\b/.test(m)||s.generator==='Tripo'||/^Mechanical vertex clustering of the shipped generated model/.test(m))return 'model';
+  if(m==='Original speech with OpenAI Sound'&&s.model==='VoiceCaster')return 'voice';
   if(/Runway/.test(m))return {'lyria-3-clip':'music','workflow_audio_sfx':'sound','eleven_v3':'voice'}[s.model]??null;
   if(/MiDaS/.test(m))return 'depth';
   if(/^Original Blender-authored trunks/.test(m))return /generated foliage atlas/.test(m)?'partly':'trees';
@@ -68,7 +69,7 @@ const PLACES=[
   ['assets/audio/music-','Music','Used as generated; re-encoded smaller'],
   ['assets/audio/ambience-','Ambience','Used as generated, without edits'],
   ['assets/audio/foley-','Combat and footstep sounds','Used as generated, without edits'],
-  ['assets/audio/voice-','Voiced briefings','Used as generated, without edits; the words are the game’s own lines'],
+  ['assets/audio/voice-','Briefings and testimony','Original game dialogue. New speech was edited for pacing and loudness.'],
   ['assets/models/scenery/','Building, fortification and board kits',''],
   ['assets/textures/panoramas/','Horizon panoramas',''],
   ['assets/models/roman-','Body anatomy',''],
@@ -123,7 +124,7 @@ const STORE_LINES=[
   ['model','3D models: the characters’ bodies and the horses, the camp and town props, the landmarks and rocks, and the models behind the inventory’s item pictures, which the figures also wear as their weapons and helmets, were generated with Tripo from original text prompts, then fitted to the game’s own skeleton and motions, reduced and compressed.'],
   ['music','Music: the music tracks were generated with Google’s Lyria, through Runway.'],
   ['sound','Sound: the ambience and the combat and footstep sounds were generated with Runway; the interface’s short cues are made by the game’s code.'],
-  ['voice','Voices: the voiced briefings are AI voices from ElevenLabs’ catalogue (through Runway), reading lines written for the game; no voice was cloned from a recording.'],
+  ['voice','AI voices from ElevenLabs through Runway and from the OpenAI Sound VoiceCaster library read dialogue written for the game. We supplied no personal voice recordings.'],
 ];
 export function storeText(inventory){
   const kinds=new Set(inventory.made.map(r=>r.kind)),bullets=[];

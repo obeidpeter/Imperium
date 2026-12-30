@@ -29,7 +29,23 @@ function camp(id){
 const started=id=>{const s=camp(id);assert.equal(G.startEncounter(s,{controls:'realtime'}).ok,true);return s;};
 
 test('the bot plays the whole campaign in real time from New Game by legal commands, to the accession: every battle won and every chapter’s capability shown',()=>{
-  const {state,encounters}=runRealtimeCampaign({throughChapter:12});
+  let warnings=0,escalations=0;
+  const {state,encounters}=runRealtimeCampaign({throughChapter:12,seed:275,difficulty:'standard',
+    play(s,options){
+      if(s.encounter.id!=='ch12-confrontation')return playRealtime(s,options);
+      return playRealtime(s,{...options,onTick(w){
+        for(const event of w.events){
+          if(event.kind==='champion-telegraph')warnings++;
+          if(event.kind!=='finale-escalation')continue;
+          escalations++;
+          const hero=w.actors.find(a=>a.id===w.heroId),reserve=w.actors.filter(a=>a.squadId==='reinforce-praetorian');
+          assert.ok(reserve.length>0);
+          for(const man of reserve)assert.equal(findRoute(navGrid(w.map),hero,man).reasonCode,undefined,man.id);
+        }
+      }});
+    }});
+  assert.ok(warnings>0,'the champion uses heavy attacks in autoplay');
+  assert.equal(escalations,1,'one reachable Praetorian reserve');
   const battles=encounters.filter(e=>e.world===undefined&&e.rounds!==undefined);
   assert.deepEqual(battles.filter(e=>e.chapter>=4).map(e=>e.id),['ch4-gate','ch4-wall','ch5-mine','ch5-wall','ch6-wells','ch6-eagle','ch7-legion','ch8-ferry','ch8-crossing',
     'ch9-wing','ch9-city','ch10-road','ch12-confrontation']);
@@ -44,7 +60,15 @@ test('A1 in the largest battle (Chapter VII, nine squads): the same camp and com
   const a=started('ch7-legion'),b=started('ch7-legion'),wa=G.realtimeWorld(a);
   assert.ok(wa.actors.length>=60&&wa.squads.length>=9,`${wa.actors.length} actors, ${wa.squads.length} squads`);
   assert.equal(worldHash(wa),worldHash(G.realtimeWorld(b)),'identical starts');
-  const ra=playRealtime(a),rb=playRealtime(b);assert.equal(ra.status,'won');assert.equal(worldHash(ra.world),worldHash(rb.world),'identical fights');
+  let guarded=false;
+  const ra=playRealtime(a,{onTick(w){
+    if(w.actors.some(enemy=>enemy.telegraph?.targetId===w.heroId)&&
+      w.events.some(e=>e.kind==='brace'&&e.actorId===w.heroId))guarded=true;
+  }});
+  const rb=playRealtime(b);
+  assert.ok(guarded,'the soldier braces during a champion warning');
+  assert.equal(ra.status,'won');
+  assert.equal(worldHash(ra.world),worldHash(rb.world),'identical fights');
 });
 
 test('A2 in the largest battle: saved into the chronicle mid-fight, reloaded and played on, it ends exactly as the uninterrupted fight',()=>{

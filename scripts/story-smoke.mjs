@@ -44,18 +44,22 @@ const base=`http://127.0.0.1:${server.address().port}/`,file=`report${only.lengt
 const browser=await playwright.chromium.launch({headless:!process.argv.includes('--headed'),executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,
   args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const report={method:'Automated Chromium through the visible interface: New Game, and a camp earned under Node with legal commands and restored from its code',
-  build:JSON.parse(await readFile(join(dist,'build-report.json'),'utf8')).revision,softwareRendering:true,physicalDeviceTest:false,checks:[],errors:[]};
+  build:JSON.parse(await readFile(join(dist,'build-report.json'),'utf8')).revision,softwareRendering:true,physicalDeviceTest:false,checks:[],errors:[],scriptFailures:[]};
 const record=(name,detail={})=>{report.checks.push({name,...detail});console.log(`ok - ${name}`);};
 
 async function open(viewport,choose=async()=>{}){
   const context=await browser.newContext({viewport}),page=await context.newPage();await throttleCpu(page);page.setDefaultTimeout(60000);
   page.on('pageerror',error=>report.errors.push(error.message));page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
+  page.on('requestfailed',request=>{if(request.resourceType()==='script')report.scriptFailures.push({url:request.url(),error:request.failure()?.errorText});});
   await page.goto(base);await menuCommand(page,'settings');
   await (await revealControl(page,'#battle-view')).selectOption('2d');await (await revealControl(page,'#graphics-quality')).selectOption('performance');
   await choose(page);await closePanel(page);return page;
 }
 const begin=async page=>{await page.locator('[data-cmd="new"]:visible').first().click();await page.locator('#modal [data-cmd="begin"]').click();};
-const camp=page=>page.waitForSelector('.rt-field[data-kind="camp"] .rt-scene[data-ready="true"]');
+async function camp(page){
+  const el=await page.waitForSelector('.rt-field[data-kind="camp"] .rt-scene[data-ready="true"],.rt-recovery');
+  assert.ok(!await el.evaluate(e=>e.classList.contains('rt-recovery')),'The field could not load. See errors and scriptFailures.');
+}
 const told=page=>page.waitForFunction(()=>!document.querySelector('#modal').open&&!/Saving/.test(document.querySelector('.save-status')?.textContent??''));
 async function chronicle(page){
   await settingsCommand(page,'export');const code=await page.locator('#save-code').inputValue();await closePanel(page);return restoreCode(code);

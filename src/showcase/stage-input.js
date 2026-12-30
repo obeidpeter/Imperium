@@ -59,7 +59,7 @@ export const stageInput={
     on(this.canvas,'pointerleave',e=>{if(e.pointerType==='touch')return;this.pendingHover=null;this.hovered=null;this.onHover(null);});
     on(this.canvas,'pointerup',
       e=>{
-        const held=this.touchHold.consume();this.touchHold.up();
+        this.touchHold.up(e);const held=this.touchHold.consume();
         if(this.drag&&!this.drag.moved&&!held){
           if(this.animation)this.animation.scale=Math.min(this.animation.scale,.42);
           else if(this.discessio&&!this.discessio.done)this.discessio.start=-Infinity;

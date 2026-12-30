@@ -31,7 +31,7 @@ try{runCommandCampaign({featureEdition:35,onCheckpoint:s=>{const id=G.getChapter
 }}});}catch(error){if(error!==stop)throw error;}
 const spec=process.env.PLAYWRIGHT_MODULE??'playwright',pw=await import(spec.startsWith('C:')?pathToFileURL(spec).href:spec);
 const server=http.createServer((req,res)=>serveRequest(req,res,root));await new Promise(done=>server.listen(0,'127.0.0.1',done));
-const browser=await pw.chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const browser=await (pw.chromium??pw.default.chromium).launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const report={source,build,browser:browser.version(),method:'Legal earned campaign checkpoints; visible import/settings controls and the camera keys; read-only browser diagnostics.',physicalDeviceTest:false,
   captureSettings:{reducedMotion:true,method:'Normal-motion camera movement verified first; Reduce motion then enabled through visible Settings for static whole-body captures'},normalMotion:[],checks:[],errors:[]};
 let activePage,activeCondition;

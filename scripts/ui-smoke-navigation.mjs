@@ -13,7 +13,7 @@ export async function menuCommand(page,command){
   if(await page.locator('#modal[open]').count())target=page.locator(`#modal[open] [data-cmd="${command}"]:visible`).first();
   if(!await target.count()){
     // In a real-time camp How to play sits under More (release 12: Camp takes its place).
-    const group={character:'campaign',map:'campaign',journal:'campaign',ledger:'campaign',history:'about',credits:'about',privacy:'about',home:'about',help:'about'}[command];
+    const group={'skirmish-setup':'about',character:'campaign',map:'campaign',journal:'campaign',ledger:'campaign',history:'about',credits:'about',privacy:'about',home:'about',help:'about'}[command];
     if(group)await page.locator(`#modal [data-cmd="menu-section"][data-id="${group}"]`).click();
   }
   await target.click();
@@ -149,7 +149,7 @@ export async function verifyCampPanelTransitions(page){
   assert.equal(await missionControls.evaluate(({head,back,close})=>head===document.querySelector('#modal .modal-head')&&back===document.querySelector('#modal .modal-back')&&close===document.querySelector('#modal .modal-close')),true,'Live refreshes keep the same Back and Close controls');
   await missionControls.dispose();
   assert.equal(await page.locator('#modal .modal-close').evaluate(el=>el===document.activeElement),true,'A same-panel refresh preserves focus');
-  await page.locator('#modal .modal-back').click({timeout:30000});await page.waitForTimeout(1300);
+  await page.locator('#modal .modal-back').click();await page.waitForTimeout(1300);
   assert.equal(await page.locator('#panel-title').textContent(),'Menu','The next HUD refresh never reopens a panel after Back');
   await page.locator('#modal [data-cmd="settings"]').click();await (await revealControl(page,'#panel-pause')).setChecked(wasPanelPaused);
   await closePanel(page);
@@ -189,4 +189,30 @@ export async function watchAreaCards(page){
     window.__areaCardWatch.observe(document.body,{childList:true});});
   return (pattern,{timeout=300000}={})=>page.waitForFunction(([source,flags])=>window.__areaCards.some(text=>new RegExp(source,flags).test(text)),
     [pattern.source,pattern.flags],{timeout}).then(()=>true,async()=>{throw new Error(`No area card showed ${pattern}; the cards were ${JSON.stringify(await page.evaluate(()=>window.__areaCards))}`);});
+}
+
+// Phone and landscape layouts put the same squad buttons in a disclosure.
+export async function openRoster(page){
+  const trigger=page.locator('[data-role="rosterButton"]');
+  if(!await trigger.isVisible())return false;
+  if(await trigger.getAttribute('aria-expanded')!=='true')await trigger.click();
+  await page.locator('[data-role="roster"]').waitFor({state:'visible'});
+  return true;
+}
+
+// Composite translucent backgrounds under the text using the browser’s resolved colours.
+export async function textContrast(page,selector){
+  const measured=await page.locator(selector).first().evaluate(el=>{
+    const rgba=value=>{const n=value.match(/[\d.]+/g)?.map(Number)??[];if(n.length<3)throw new Error(`Unsupported computed color: ${value}`);return [...n.slice(0,3),n[3]??1];};
+    const over=(fg,bg)=>fg.slice(0,3).map((c,i)=>c*fg[3]+bg[i]*(1-fg[3]));
+    const ancestors=[];for(let n=el;n;n=n.parentElement)ancestors.unshift(n);
+    let background=[255,255,255];const images=[];
+    for(const n of ancestors){const s=getComputedStyle(n);background=over(rgba(s.backgroundColor),background);if(s.backgroundImage!=='none')images.push({element:n.id||n.className||n.tagName,image:s.backgroundImage});}
+    const foreground=over(rgba(getComputedStyle(el).color),background);
+    const luminance=rgb=>rgb.map(c=>{const v=c/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+    const f=luminance(foreground),b=luminance(background);
+    return {foreground,background,ratio:(Math.max(f,b)+.05)/(Math.min(f,b)+.05),backgroundImages:images};
+  });
+  assert.ok(measured.ratio>=4.5,`${selector}: text must reach 4.5:1 against its computed background ${JSON.stringify(measured)}`);
+  return {selector,...measured};
 }

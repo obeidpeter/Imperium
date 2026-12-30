@@ -1,3 +1,6 @@
+import {admissionNeedsSponsor} from '../core/hearings.js';
+import {pivotalDelegates,agendaLabels} from '../ui/hearing-views.js';
+import {revealFocus} from '../ui/field-controls.js';
 import * as Chamber from '../core/chamber.js';
 import {getActions,agreementOptions} from '../core/game.js';
 import {MAGISTRATE,discessio,placeChamberWorld,pointTile,syncChamberWorld,tilePoint,walkRoute} from '../core/realtime/chamber-world.js';
@@ -43,6 +46,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
   // and of the keyboard's target, which every update of the page refreshes, leave it alone until U is let go.
   const readout=(text,warning)=>{if(!rivalsHeld)message(text,warning);};
   let partyKey='',barKey='',hudKey='',coalitionKey='',reachKey='',logKey='',badgesKey='',lastNow=0;
+  let coalition=null,coalitionRevision=0;
   const state=()=>rules.state();
   const contest=()=>{const s=state();return s?.phase==='encounter'&&s.encounter?.kind==='contest'?s.encounter:null;};
   const unit=id=>contest()?.units.find(u=>u.id===id)??null;
@@ -52,9 +56,19 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
   const presenter=()=>getPresenter();
 
   // ——— The rules, through the page. ———
-  let inflight=0;
+  // Commit and Retry replace the encounter before the save finishes. The
+  // old canvas may still receive frames, a queued skip or a command result.
+  // Bind those callbacks to this sitting, even on a retry of the same vote.
+  let sitting=null,inflight=0;
+  const current=()=>!!sitting&&sitting.encounter===contest();
+  function clearShow(){
+    show=null;if(dom.rivalsBand)dom.rivalsBand.hidden=true;hudKey='';reachKey='';
+  }
   async function apply(op,{quiet=false}={}){
-    inflight++;const outcome=await rules.apply(op).finally(()=>{inflight--;});if(!outcome)return null;
+    if(!current())return null;
+    const owner=sitting;
+    inflight++;const outcome=await rules.apply(op).finally(()=>{inflight--;});
+    if(!outcome||owner!==sitting||!current())return null;
     if(!outcome.ok){say(outcome.message,{warning:true});return outcome;}
     after(op,outcome,{quiet});return outcome;
   }
@@ -64,6 +78,9 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     if(op.kind==='speak'){
       const c=op.command,speaker=c.unitId??'hero',toward=c.targetId??null;presenter()?.gesture?.(speaker,'speak',{toward});
       const changes=(outcome.forecast??lastForecast)?.stanceChanges??[];
+      for(const v of respondingDelegates(changes)){
+        presenter()?.gesture?.(v.id,v.to>v.from?'assent':'dissent',{toward:speaker,ms:1450});
+      }
       let netDelta=0;
       for(const change of changes){
         const delta=change.to-change.from;netDelta+=delta;
@@ -95,7 +112,11 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     // The rivals' hour and the division are watched: Votes & delegates, open over the chamber (release 12), closes for them.
     if(dom.coalitionDetails?.open)dom.coalitionDetails.open=false;
     dom.rivalsBand.innerHTML=`<p><strong>${esc(title)}</strong> <span data-line>${esc(text)}</span></p><button type="button" data-skip>Skip <kbd>Space</kbd></button>`;
-    dom.rivalsBand.querySelector('[data-skip]').onclick=()=>{skip();canvas.focus({preventScroll:true});};
+    const sequence=show;
+    dom.rivalsBand.querySelector('[data-skip]').onclick=()=>{
+      if(show!==sequence)return;
+      skip();if(current())canvas.focus({preventScroll:true});
+    };
   }
   function playShow(dt){
     if(!show)return;if(!paused())show.elapsed+=dt;
@@ -108,13 +129,14 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
   const walking=()=>world().actors.some(a=>a.path?.length);
   function skip(){
     if(!show)return;
+    if(!current())return clearShow();
     if(show.kind==='division'){for(const a of world().actors)if(a.goal){Object.assign(a,{x:a.goal.x,z:a.goal.z,px:a.goal.x,pz:a.goal.z,path:[],order:null,goal:null,moving:false});}}
     else placeChamberWorld(world(),state());
     if(show.kind==='rivals'&&show.lines.length)say(show.lines.at(-1));
     finish();
   }
   function finish(){
-    const was=show;show=null;if(dom.rivalsBand)dom.rivalsBand.hidden=true;hudKey='';reachKey='';
+    const was=show;clearShow();
     if(was?.kind==='rivals'){
       if(contest()?.status==='active'){const h=Chamber.hourView(state());say(`Hour ${h.hour} of ${h.of} begins. ${h.of-h.hour+1===1?'The vote follows this hour.':`${h.of-h.hour+1} hours to the vote.`}`,{announce:true});}
       else startDivision();
@@ -142,7 +164,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     for(const b of dom.party?.children??[]){
       const sp=list.find(s=>s.id===b.dataset.actor);if(!sp)continue;
       b.querySelector('.resolve i').style.inlineSize=`${clamp(sp.resolve/sp.maxResolve,0,1)*100}%`;
-      b.querySelector('.rt-speaker-state').textContent=!sp.standing?'Withdrawn':sp.spoken?'Has spoken':'One speech';
+      b.querySelector('.rt-speaker-state').textContent=!sp.standing?'Withdrawn':sp.spoken?'Spoken':'Ready';
       b.classList.toggle('withdrawn',!sp.standing);b.classList.toggle('spoken',sp.spoken);b.classList.toggle('controlled',sp.id===me());b.setAttribute('aria-pressed',String(sp.id===me()));
       b.title=`${sp.name}: ${sp.resolve} of ${sp.maxResolve} Resolve; ${!sp.standing?'withdrawn (his vote still counts)':sp.spoken?'has spoken this hour':'one speech this hour'}.`;
       b.querySelector('.rt-portrait-state').textContent=b.title;
@@ -153,6 +175,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
   const known=()=>Chamber.knownSpeeches(state(),me());
   function buildBar(){
     if(!dom.abilityBar)return;const list=known();barKey=`${me()}|${list.join(',')}`;if(!list.includes(speech))speech=list[0]??'persuade';
+    if(dom.speechCount)dom.speechCount.textContent=String(list.length);
     dom.abilityBar.replaceChildren(...list.map((id,i)=>{
       const b=document.createElement('button');b.type='button';b.className='ability rt-speech';b.dataset.speech=id;b.tabIndex=i===0?0:-1;
       const key=actionLabel(`ability_${i+1}`,keymap);b.setAttribute('aria-keyshortcuts',key);
@@ -169,7 +192,13 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
       const cooldown=e?.cooldowns?.[`${me()}:address`];
       b.title=ready?`${Chamber.SPEECH_NAMES[id]}: ${reachNote(id)}.`:!u||!live()?'The session is over.':u.acted?`${u.name} has spoken this hour.`:id==='address'&&cooldown>e.turn?`Address recovers on hour ${cooldown}.`:'Not now.';
     }
-    if(dom.currentAbility)dom.currentAbility.textContent=Chamber.SPEECH_NAMES[speech]??'Persuade';
+    const name=Chamber.SPEECH_NAMES[speech]??'Persuade';
+    if(dom.currentAbility)dom.currentAbility.textContent=name;
+    if(dom.speechToggle){
+      dom.speechToggle.setAttribute('aria-label',`Speeches, ${dom.abilityBar.childElementCount} choices. ${name} ${armed?'armed':'selected'}.`);
+      dom.speechToggle.classList.toggle('armed',!!armed);
+      dom.speechToggle.title=name;
+    }
   }
   // A number key or a bar button: choose that speech; again, give it to the chosen person (Address: to the chamber).
   function chooseSpeech(id,{touch=false}={}){
@@ -276,13 +305,39 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
 
   // ——— The conversation: opens where the speaker stands; nothing in it moves anyone. ———
   // Quiet: the conversation comes back as it was (the field built again for another view), without taking the focus or speaking.
-  function openTalk(personId,{quiet=false}={}){
+  let talkOrigin=null;
+  function openTalk(personId,{quiet=false,origin=null}={}){
+    if(!talking&&!quiet){
+      const active=canvas?.ownerDocument?.activeElement;
+      talkOrigin=origin??(active?.matches?.('[data-role="motionButton"],[data-role="listButton"],[data-person],#members-menu')?active:null);
+    }
     talking=personId;if(unit(personId))target=personId;renderTalk(!quiet);
     if(!quiet)announce(personId===MOTION?'The motion, the precedents and the evidence.':personId===MAGISTRATE?'The presiding magistrate.':`Talking to ${unit(personId)?.name}.`);
   }
-  function closeTalk(){const open=!!talking||!!dom.conversation&&!dom.conversation.hidden;talking=null;talkKey='';if(dom.conversation){dom.conversation.hidden=true;dom.conversation.classList?.remove('carrying');dom.conversation.replaceChildren();}return open;}
-  const controlKey=el=>el?['speak','walk','deal','ask','close','present','inspect','policy','precedent'].map(k=>el.dataset?.[k]!==undefined?`${k}:${el.dataset[k]}:${el.dataset.terms??''}`:null).find(Boolean)??null:null;
+  function closeTalk(restore=false){
+    const open=!!talking||!!dom.conversation&&!dom.conversation.hidden,from=talkOrigin;
+    talkOrigin=null;talking=null;talkKey='';
+    if(dom.conversation){dom.conversation.hidden=true;dom.conversation.classList?.remove('carrying');dom.conversation.replaceChildren();}
+    if(open&&restore){
+      // Speaking can change the vote and rebuild the seats. Find the member
+      // by id again instead of focusing an obsolete element or a different seat.
+      const id=from?.dataset?.person;
+      const seat=id&&[...dom.coalition.querySelectorAll('[data-person]')].find(el=>el.dataset.person===id);
+      const control=seat||from;
+      const focus=control?.isConnected&&control.getClientRects().length?control:canvas;
+      focus?.focus({preventScroll:true});
+      if(focus!==canvas)focus.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+    return open;
+  }
+  const controlKey=el=>el?['speak','walk','deal','ask','close','present','inspect','policy','precedent','hearingTalk'].map(k=>el.dataset?.[k]!==undefined?`${k}:${el.dataset[k]}:${el.dataset.terms??''}`:null).find(Boolean)??null:null;
   let talkKey='';
+  function focusControl(panel,opening,was){
+    if(!opening&&!was)return;
+    const target=(opening?panel.querySelector('button:not([data-close]):not(:disabled)'):
+      [...panel.querySelectorAll('button:not(:disabled)')].find(b=>controlKey(b)===was))??panel.querySelector('[data-close]');
+    revealFocus(target);
+  }
   function renderTalk(focus=false){
     if(talking===MOTION||talking===MAGISTRATE){renderOffice(focus);return;}
     const panel=dom.conversation;if(!panel)return;const s=state(),c=talking&&live()?Chamber.conversation(s,me(),talking,{known:rules.known(talking)}):null;if(!c){closeTalk();return;}
@@ -305,21 +360,20 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
       `<p class="rt-talk-where">${p.metres} m from ${esc(c.speaker.name)}${c.speaker.spoken?`, who has spoken this hour`:''}.</p>`+
       `<ul class="rt-talk-speeches" aria-label="Speeches">${c.speeches.map(row).join('')}</ul>${agreements}`;
     panel.hidden=false;
-    panel.querySelector('[data-close]').onclick=()=>{closeTalk();canvas.focus({preventScroll:true});};
+    panel.querySelector('[data-close]').onclick=()=>closeTalk(true);
     panel.querySelector('[data-ask]')?.addEventListener('click',()=>{rules.ask(p.id);const a=Chamber.askInterests(s,p.id);say(a.message,{announce:true});renderTalk();panel.querySelector('.rt-talk-interest')?.focus?.();});
     for(const b of panel.querySelectorAll('[data-speak]'))b.onclick=()=>{const x=c.speeches.find(v=>v.action===b.dataset.speak);if(x?.command){lastForecast=x.forecast;apply({kind:'speak',command:x.command});}};
     for(const b of panel.querySelectorAll('[data-walk]'))b.onclick=()=>{const [x,y]=b.dataset.walk.split(',').map(Number);apply({kind:'walk',unitId:me(),tile:{x,y}});};
     for(const b of panel.querySelectorAll('[data-deal]'))b.onclick=()=>apply({kind:'speak',command:{kind:'agreement',targetId:p.id,terms:b.dataset.deal}});
-    if(focus)panel.querySelector('button:not([data-close]):not(:disabled)')?.focus({preventScroll:true});
-    else if(was)([...panel.querySelectorAll('button')].find(b=>controlKey(b)===was)??panel.querySelector('button:not(:disabled)'))?.focus({preventScroll:true});
+    focusControl(panel,focus,was);
   }
 
   // ——— The presiding magistrate and the Motion panel: the documents, the policy debate and the precedents. ———
   function documentsHtml(docs,{present=true}={}){
     if(!docs.length)return '';
-    return `<section class="rt-talk-docs"><h4>Documents for this hearing</h4><p class="rt-talk-note">Inspecting is free. Presenting spends your soldier’s speech, once a hearing; `+
+    return `<section class="rt-talk-docs"><h4>Documents for this hearing</h4><p class="rt-talk-note">${esc(Chamber.hearingBrief(state()))}</p><p class="rt-talk-note">Inspecting is free. Presenting spends your soldier’s speech, once a hearing; `+
       `drag a document onto the tribunal to present it.</p><ul>${docs.map(d=>`<li draggable="${d.ok}" data-document="${esc(d.id)}" title="${esc(d.description)}">`+
-      `<strong>${esc(d.label)}</strong><small>${esc(Chamber.documentLine(d))}</small><span class="rt-talk-doc-actions">`+
+      `<strong>${esc(d.label)}</strong><small>${esc(d.description)}</small><small>${esc(Chamber.documentLine(d))}</small><span class="rt-talk-doc-actions">`+
       `<button type="button" data-inspect="${esc(d.id)}">Inspect</button>${present?`<button type="button" data-present="${esc(d.id)}" ${d.ok?'':'disabled'}>Present evidence</button>`:''}</span></li>`).join('')}</ul></section>`;
   }
   function renderOffice(focus=false){
@@ -330,6 +384,8 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     let body='';
     if(talking===MAGISTRATE)body=docs.length?documentsHtml(docs):'<p>No documented case in your keeping fits this hearing.</p>';
     else{
+      if(docs.length)body+=`<section><h4>Before the magistrate</h4><p class="rt-talk-note">${esc(Chamber.hearingBrief(s))}</p>
+        <button data-hearing-talk type="button">${admissionNeedsSponsor(s.encounter)?'Choose a sponsor':'Take evidence to the magistrate'}</button></section>`;
       const p=motion?.policy,t=p?.tabled,row=(attrs,label,detail,ok)=>`<li><button type="button" ${attrs} ${ok?'':'disabled'}><strong>${esc(label)}</strong><small>${esc(detail)}</small></button></li>`;
       if(p)body+=`<section><h4>The motion</h4>${t?`<p><strong>${esc(t.label)}</strong>, ${t.terms==='amended'?'amended terms':'original terms'}: ${esc(t.effect)}</p>`+
         (t.awaiting?`<p class="rt-talk-note">The rival offers an amendment: ${esc(t.amendment)}</p><ul class="rt-talk-speeches">`+
@@ -352,11 +408,11 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
       `<h3 id="rt-talk-title">${talking===MAGISTRATE?'The presiding magistrate':'The motion and the evidence'}</h3><p>${unit('hero')?.acted?'Your soldier has spoken this hour.':'Your soldier may still speak this hour.'}</p></div>`+
       `<button type="button" class="rt-talk-close" data-close aria-label="Close (Esc)">×</button></header>${body}`;
     panel.hidden=false;bindOffice(panel);
-    if(focus)panel.querySelector('button:not([data-close]):not(:disabled)')?.focus({preventScroll:true});
-    else if(was)([...panel.querySelectorAll('button')].find(b=>controlKey(b)===was)??panel.querySelector('button:not(:disabled)'))?.focus({preventScroll:true});
+    focusControl(panel,focus,was);
   }
   function bindOffice(panel){
-    panel.querySelector('[data-close]').onclick=()=>{closeTalk();canvas.focus({preventScroll:true});};
+    panel.querySelector('[data-close]').onclick=()=>closeTalk(true);
+    const hearing=panel.querySelector('[data-hearing-talk]');if(hearing)hearing.onclick=()=>openTalk(MAGISTRATE);
     for(const b of panel.querySelectorAll('[data-present]'))b.onclick=()=>present(b.dataset.present);
     for(const b of panel.querySelectorAll('[data-inspect]'))b.onclick=()=>rules.inspect?.(b.dataset.inspect);
     for(const b of panel.querySelectorAll('[data-policy]'))b.onclick=()=>apply({kind:'speak',command:{kind:'policy',id:b.dataset.policy,terms:b.dataset.terms}});
@@ -389,9 +445,11 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
 
   // ——— The coalition strip and the Chamber Whip Forecast. ———
   function renderCoalition(){
-    const el=dom.coalition,c=Chamber.coalitionView(state());if(!el||!c)return;
+    const el=dom.coalition,c=Chamber.coalitionView(state());if(!c)return;
+    coalition=c;coalitionRevision++;if(!el)return;
     const whip=c.whip,risk=new Set((whip?.atRisk??[]).filter(r=>r.losesVote||r.stanceAfter<r.stanceBefore).map(r=>r.id));
-    const key=JSON.stringify([c.votes,c.committed,c.wavering,c.against,c.promisesLeft,whip?.projectedVotesAfterRivals,whip?.atRisk,whip?.oneSpeechFlips,contest()?.status]);if(key===coalitionKey)return;coalitionKey=key;
+    const key=JSON.stringify([c.votes,c.committed,c.wavering,c.against,c.promisesLeft,whip?.projectedVotesAfterRivals,whip?.atRisk,whip?.oneSpeechFlips,whip?.pivots,whip?.early,contest()?.status]);if(key===coalitionKey)return;coalitionKey=key;
+    presenter()?.setPivots?.(whip?.pivots??[]);
     const v=c.votes,seat=(m,kind)=>`<button type="button" class="rt-seat ${kind}${risk.has(m.id)?' at-risk':''}" data-person="${esc(m.id)}" data-bloc="${esc(m.bloc)}" `+
       `title="${esc(`${m.name} (${m.bloc}), ${signed(m.stance)}: ${kind==='against'?'against':kind}${risk.has(m.id)?'; at risk from the rivals’ next lobbying':''}. Click to talk.`)}">`+
       `<span aria-hidden="true">${esc(m.letter??'')}</span><b>${kind==='against'?'−':'✓'}</b><span class="visually-hidden">${esc(`${m.name}, ${kind}${risk.has(m.id)?', at risk':''}`)}</span></button>`;
@@ -400,11 +458,11 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     const projection=live()&&Number.isFinite(whip?.projectedVotesAfterRivals)?`<span class="rt-vote-projection${whip.projectedVotesAfterRivals<v.majority?' is-warning':''}">After the rivals’ reply: <strong>${whip.projectedVotesAfterRivals} of ${v.total}</strong> for, if you change nothing.</span>`:'';
     el.innerHTML=`<p class="rt-vote"><strong>${v.for} of ${v.total}</strong> for · ${v.majority} needed · ${v.for>=v.majority?'majority held for now':`${v.majority-v.for} more`} · ${c.promisesLeft} ${c.promisesLeft===1?'promise':'promises'} left ${projection}</p>`+
       `${chamberHemicycleMarkup(c,{selectedId:target,atRiskIds:[...risk]})}`+
-      `<div class="rt-seats">${group('Committed',c.committed,'committed')}${group('Wavering',c.wavering,'wavering')}${group('Against',c.against,'against')}</div>`+
+      `${pivotalDelegates(whip)}<div class="rt-seats">${group('Committed',c.committed,'committed')}${group('Wavering',c.wavering,'wavering')}${group('Against',c.against,'against')}</div>`+
       `<p class="rt-whip"><span class="${atRisk.length?'is-warning':''}">${atRisk.length?`At risk next hour: ${atRisk.map(r=>`${esc(r.name)} ${signed(r.stanceBefore)} → ${signed(r.stanceAfter)}${r.losesVote?' (loses the vote)':''}`).join(', ')}`:'No supporter at risk next hour'}</span>`+
       `<span>${flips.length?`1-speech flips: ${flips.slice(0,3).map(f=>`${esc(f.name)} by ${esc(Chamber.SPEECH_NAMES[f.action]??f.action)}${f.requiresMove?' (walk)':''}`).join(' · ')}`:'No 1-speech flip in reach'}</span></p>`;
     for(const b of el.querySelectorAll('[data-person]')){
-      const open=()=>{if(show)skip();if(live())openTalk(b.dataset.person);};
+      const open=()=>{if(show)skip();if(live())openTalk(b.dataset.person,{origin:b});};
       b.onclick=open;
       b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
     }
@@ -422,15 +480,27 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     presenter()?.setReach?.(tiles.length?tiles.map(tilePoint):null);
   }
   function update(now=performance.now()){
+    if(!current()){if(show)clearShow();return;}
     const dt=lastNow?Math.min(250,now-lastNow):0;lastNow=now;playShow(dt);
     const e=contest();if(!e)return;
-    const h=Chamber.hourView(state()),key=JSON.stringify([e.turn,e.status,me(),speech,armed,!!show,talking,e.units.map(u=>[u.x,u.y,u.stance,u.resolve,u.acted,u.moved]),e.promises?.length]);
-    showReach();if(key===hudKey)return;hudKey=key;
+    const key=JSON.stringify([e.turn,e.status,me(),speech,armed,!!show,talking,e.units.map(u=>[u.x,u.y,u.stance,u.resolve,u.acted,u.moved,!!u.moveOrigin]),e.promises?.length]);
+    if(key===hudKey)return;hudKey=key;
+    const h=Chamber.hourView(state());showReach();
     updateParty();updateBar();renderCoalition();renderLog();
     if(dom.roundLabel)dom.roundLabel.textContent=`Hour ${h.hour} of ${h.of}`;
     if(dom.clockTime)dom.clockTime.textContent=e.status!=='active'?'The vote is taken':h.of-h.hour===0?'The vote follows this hour':`${h.of-h.hour+1} hours to the vote`;
     dom.clockRing?.setAttribute('stroke-dasharray',`${Math.round((e.status==='active'?h.hour-1:h.of)/h.of*100)} 100`);
-    if(dom.yieldButton)dom.yieldButton.disabled=e.status!=='active';if(dom.motionButton){dom.motionButton.disabled=e.status!=='active';dom.motionButton.setAttribute('aria-pressed',String(talking===MOTION));}
+    if(dom.yieldButton)dom.yieldButton.disabled=e.status!=='active';
+    if(dom.motionButton){
+      const button=dom.motionButton,labels=agendaLabels(e);
+      button.disabled=e.status!=='active';
+      button.setAttribute('aria-pressed',String(talking===MOTION));
+      for(const label of button.querySelectorAll('.rt-long,.rt-short')){
+        const text=label.classList.contains('rt-long')?labels.long:labels.short;
+        if(label.textContent!==text)label.textContent=text;
+      }
+      if(button.title!==labels.title)button.title=labels.title;
+    }
     if(talking)renderTalk();if(keyboardTarget)refreshTarget();else if(hover)hoverAt(hover,{refresh:true});
     // Held across an hour's end, U says the new hour's plans.
     if(rivalsHeld)rivalLine();
@@ -473,7 +543,7 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
         const id=action==='act_on_target'?target:Chamber.chamberTargets(state(),me())[0];if(!id){say(`Choose someone first (${firstKeyLabel('target_next_enemy',keymap)}).`);return true;}openTalk(id);return true;
       }
       case 'show_usable':return false;
-      case 'cancel_or_menu':if(closeTalk()){say('The conversation is closed.');canvas.focus({preventScroll:true});return true;}if(armed){armed=null;say('Cancelled.');return true;}
+      case 'cancel_or_menu':if(closeTalk(true)){say('The conversation is closed.');return true;}if(armed){armed=null;say('Cancelled.');return true;}
         if(target){target=null;keyboardTarget=false;targetKey='';setBadges(null);say('Choice cleared.');return true;}return false;
       case 'slow_time':case 'step_round':case 'combat_toggle':case 'walk_toggle':case 'force_attack_target':case 'war_cry':say('Nothing in a Contest needs speed: the chamber moves by the hour.');return true;
       case 'show_ranges':say('The pale circles show where he may walk this hour; each speech says how far it reaches.');return true;
@@ -506,24 +576,37 @@ export function createChamberControl({world:getWorld,dom,say:speak,message:line,
     return false;
   }
 
-  function reset(){closeTalk();rivalsHeld=false;partyKey='';barKey='';hudKey='';coalitionKey='';reachKey='';logKey='';badgesKey='';show=null;target=null;armed=null;hover=null;keyboardTarget=false;targetKey='';lastForecast=null;
-    if(dom.rivalsBand)dom.rivalsBand.hidden=true;setBadges(null);presenter()?.setRoute?.(null);message('');buildParty();buildBar();update();}
+  function reset(){
+    const encounter=contest();sitting=encounter?{encounter}:null;
+    closeTalk();clearShow();lastNow=0;rivalsHeld=false;partyKey='';barKey='';coalitionKey='';logKey='';badgesKey='';
+    target=null;armed=null;hover=null;keyboardTarget=false;targetKey='';lastForecast=null;
+    setBadges(null);presenter()?.setRoute?.(null);message('');buildParty();buildBar();update();
+  }
   // The page changed the Contest (a panel's speech, a retry, a load): the world, the HUD and an hour's end follow.
   function sync(outcome=null){
+    if(!current())return clearShow();
     syncChamberWorld(world(),state());hudKey='';coalitionKey='';reachKey='';logKey='';
     if(outcome?.hourEnded)startRivals(outcome);else if(contest()&&contest().status!=='active'&&!show&&outcome)startDivision();
   }
   if(dom.yieldButton)dom.yieldButton.onclick=()=>{yieldFloor();canvas.focus({preventScroll:true});};
   reset();
   return {
+    get coalition(){return coalition;},get coalitionRevision(){return coalitionRevision;},
     get busy(){return !!show;},get talking(){return talking;},get target(){return target;},get pending(){return inflight;},
     // Talk to a member from the page (the members list, the coalition panel's seats); quietly, the conversation a
     // field built again for another view had open.
-    talk(personId,{quiet=false}={}){if(show)skip();if(live()&&(unit(personId)||personId===MAGISTRATE&&magistrate()||personId===MOTION))openTalk(personId,{quiet});},toggleMotion,
+    talk(personId,{quiet=false,origin=null}={}){if(show)skip();if(live()&&(unit(personId)||personId===MAGISTRATE&&magistrate()||personId===MOTION))openTalk(personId,{quiet,origin});},toggleMotion,
     hover:hoverAt,press,act,update,sync,reset,options,use,rivalArrows,hideRivals,canControl,skip,
     // A new presenter (the stage rebuilt): the reach and the forecast marks are drawn again.
-    invalidate(){reachKey='';badgesKey='';hudKey='';barKey='';},
+    invalidate(){coalitionKey='';reachKey='';badgesKey='';hudKey='';barKey='';},
     speakers:()=>Chamber.speakers(state()).filter(s=>s.standing),
-    dispose(){closeTalk();presenter()?.setReach?.(null);presenter()?.setMarks({});canvas.removeEventListener('dragover',onDragOver);canvas.removeEventListener('drop',onDrop);}
+    dispose(){sitting=null;clearShow();closeTalk();presenter()?.setReach?.(null);presenter()?.setMarks({});canvas.removeEventListener('dragover',onDragOver);canvas.removeEventListener('drop',onDrop);}
   };
+}
+
+// A change of vote comes before a change of conviction. Leave the forecast
+// in its original order for the accessible transcript.
+export function respondingDelegates(changes){
+  const weight=v=>((v.from>=1)!==(v.to>=1)?100:0)+Math.abs(v.to-v.from);
+  return changes.filter(v=>v.from!==v.to).sort((a,b)=>weight(b)-weight(a)).slice(0,2);
 }

@@ -64,7 +64,7 @@ export function paintedJourneyMap(current,completed=[],selectedTheatre=null,{ids
 <path class="tabula-mountains" d="${chevrons([[196,112],[210,107,1.1],[224,104],[238,108,.9],[252,113],[372,140,.9],[386,137],[400,141,.9],[414,146,.8],[522,180],[536,177,1.1],[550,181],[564,186,.9]])}" filter="url(#${ids}-ink)"/>
 <path d="M181 61Q260 35 322 68T426 93" fill="none" stroke="#5f7f82" stroke-width="2.6" filter="url(#${ids}-ink)"/><path d="M598 158Q612 182 606 204T628 246" fill="none" stroke="#5f7f82" stroke-width="2.2" filter="url(#${ids}-ink)"/>
 <g class="career-route">${route}${numerals}</g>
-<text x="257" y="238" font-size="18" letter-spacing="3" fill="#4c696a" font-family="Georgia,serif" font-style="italic">MARE INTERNUM</text>
+<text x="257" y="238" font-size="18" letter-spacing="3" fill="#203e43" font-family="Georgia,serif" font-style="italic">MARE INTERNUM</text>
 <text x="168" y="196" class="tabula-region">ITALIA</text><text x="352" y="38" class="tabula-region">DACIA</text><text x="596" y="270" class="tabula-region">SYRIA</text><text x="586" y="128" class="tabula-region">MESOPOTAMIA</text>
 <g class="tabula-compass" transform="translate(674 290)"><circle r="16" fill="none" stroke="#6d5638" stroke-width=".9"/><path d="M0 -20L4 0L0 20L-4 0Z" fill="#6d5638" opacity=".75"/><text y="-23" text-anchor="middle" font-size="9" fill="#4a3c28" font-family="Georgia,serif">N</text></g>
 ${nodes}

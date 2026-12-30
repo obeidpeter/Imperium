@@ -26,7 +26,7 @@ export function createSessionGate({onBusyChange = () => {}} = {}) {
   };
 }
 
-/** Publish replacement UI state only after its load and durable save succeed.
+/** Publish the durable local replacement, including a pending desktop file warning.
  * Omit save only when load itself completes an atomic recovery or takeover.
  * Call inside the shared session gate so no old-state work can overlap it.
  */
@@ -35,8 +35,17 @@ export async function commitReplacement({load, save, publish}) {
       (save !== undefined && typeof save !== 'function')) {
     throw new TypeError('Replacement requires load and publish functions, and an optional save function.');
   }
-  const candidate = await load();
-  if (save) await save(candidate);
-  await publish(candidate);
+  let candidate, fileProblem = '';
+  try {
+    candidate = await load();
+    if (save) await save(candidate);
+  } catch (error) {
+    // Publishing the old campaign here would allow the next autosave to
+    // overwrite the chronicle the store has already committed.
+    if (error?.code !== 'SAVE_FILE_UNAVAILABLE' || !error.committedState) throw error;
+    candidate = error.committedState;
+    fileProblem = error.message;
+  }
+  await publish(candidate, fileProblem);
   return candidate;
 }

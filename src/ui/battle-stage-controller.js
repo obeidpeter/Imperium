@@ -52,9 +52,13 @@ export function createBattleStageController({load=()=>import('../showcase/stage.
           const own=await BattleStage.create(canvas,latest.encounter,{...latest,keyboardMode:'grid'},
             {current:()=>ticket===version&&canvas.isConnected&&Boolean(latest)});
           if(!own)return;
-          stage=own;stage.onError=error=>{release();onError(error);};stage.home();update();latest.onReady?.(own);
+          stage=own;stage.onError=error=>{
+            if(stage!==own)return;
+            release();onError(error?.message||String(error));
+          };
           // The "Preparing" veil stays until the battle is prepared and drawn once.
-          Promise.resolve(own.ready).then(()=>{if(stage!==own)return;own.revealed=true;if(own.canvas.parentElement)own.canvas.parentElement.dataset.ready='true';});
+          Promise.resolve(own.ready).then(()=>{if(stage!==own)return;own.revealed=true;if(own.canvas.parentElement)own.canvas.parentElement.dataset.ready='true';},own.onError);
+          stage.home();update();latest.onReady?.(own);
         }catch(error){if(ticket===version){release();onError(error.message||String(error));}}
       }).catch(error=>{if(ticket===version){release();onError(error.message||String(error));}});
       return null;

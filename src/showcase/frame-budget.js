@@ -4,6 +4,13 @@ export const QUIET_AFTER_MS=1200;
 export const isQuietStage=(stage,now)=>!!(!stage.live&&!stage.animation&&!stage.drag&&!stage.pendingHover&&
   !(stage.discessio&&!stage.discessio.done)&&stage.cameraSettled&&now-(stage.wokeAt??0)>QUIET_AFTER_MS);
 
+// Preserve the normal interpolation at 30/60 Hz. A stalled frame should let
+// the camera catch up, even when animation advances by at most 80 ms. Return
+// one after a long gap so the camera reaches its target without overshooting.
+export function cameraBlend(elapsedMs,rate){
+  return Math.min(1,rate*(elapsedMs>0?elapsedMs/1000:.016));
+}
+
 // Asynchronous GPU measurements. No gl.finish(), readPixels(), or waiting on a
 // query: unavailable/disjoint/context-lost results are simply discarded.
 export function createGpuTimer(gl,{warmup=24,every=4,maxPending=4}={}){

@@ -1,6 +1,41 @@
 # Changelog
 
-## Unreleased — 0.40: real time with pause, Phases 0–4
+## Unreleased — 0.40.0
+
+### From the pay chest to the purple
+
+- A recruit signs for the missing pay in Chapter III. The signed roll and a surviving comrade can change the hearing at Milan and the accounts inquiry in Rome. The three-chapter demo ends with the first decision and its receipt.
+- The tribunal, inquiry, admission and final vote have distinct conditions. See who can swing a vote after the rival speaks. At accession, answer an outstanding claim and see the result of the first decree.
+- Review the cost of deploying the company and scouts, hear about a threat to the engineers, or spend Army support on relief. A failed ferry escort now offers a costly withdrawal alongside practice and an exact retry.
+- New careers share mission goals, leadership rewards and receipts across both play styles. Existing careers retain their mission rules. The people who come home affect the camp, promotions and ending.
+
+New Chapter XI petitions require a sponsor alongside Denounce and a majority. Both displays identify the available sponsors and their prices. Older hearings retain the terms they started with on retry, including a patron-backed rerun.
+
+### From camp to the field
+
+- Open **Ready to march** to check obligations, wounded veterans and changed equipment. Save a loadout or return directly to a service after the first visit.
+- Pick a standard to plan facing and frontage, see blocked positions and cancel an order while paused. Heavy blows use the same warning and impact area in both views.
+- The compact command view, high-contrast nameplates, larger equipment inspection and controller navigation support smaller screens and larger text. The tactical map now shows terrain edges, a soldier’s role and who can still be rescued.
+- New details distinguish the road, crossing, eastern fort, Senate and approach to Rome. Watch for cavalry braking, shield recoil and delegates reacting to a speech. Speech, music, effects and ambience have separate volume controls.
+
+### Returning to a career
+
+- Quick save and the five manual slots have independent records. Recover or export readable slots and keep a damaged original for recovery. The desktop game can import a demo code from the clipboard on request.
+- Reopening a saved battle gives you time to review it before resuming. A second pause during a slow save now replaces the earlier checkpoint before the game reports success.
+- The Archive offers practice with the original company and equipment, a second try at a recent order and repeatable challenge codes for a ford and a vote. Challenge scores and practice saves stay on this device.
+- Choose a smaller 2D offline download with static inspection portraits. Updates verify downloaded files and retain previously installed chapter packs.
+- Live play reports measure active simulation, frame times, stalls and response to movement. The new [validation guide](docs/campaign-validation.md) covers performance comparisons, campaign checks, offline updates and desktop transfers.
+
+### Earlier work on real time with pause
+
+### Campaign, saves and field controls
+
+- Campaign autoplay and the live field use the same champion attacks and Chapter XII reserves. The reserve forms up on reachable ground. Soldiers can breach a gate or repair a bridge from its edge. Changing the controlled soldier keeps the champion's original target.
+- Desktop close saves the live fight. If the desktop file write fails after a local save, the game displays the saved chronicle and offers a retry.
+- Controller and right-drag orders now reach the selected squads. The tactical strip keeps the battlefield steady when paused.
+- Frontier skirmish works before New Game and returns to the screen you left. During a campaign, find it under **Menu → More**. Starting kits use the combat catalogue.
+- Archive retries preserve the selected doctrine. Campfire conversations use the battle record, including withdrawals, decorations and the Chapter II choice.
+- The 2D offline download defers regional 3D scenery until needed.
 
 ### Tactical combat depth, regional audio, living chambers & camps, Frontier Skirmish, Gamepad support & finale upgrades
 

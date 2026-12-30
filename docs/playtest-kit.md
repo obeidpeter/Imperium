@@ -2,6 +2,60 @@
 
 **Status: prepared, not completed.** This document is a script and recording matrix, not a report of people or devices tested. No participants have been contacted, no analytics added and no sessions scheduled by this delivery.
 
+Use the kit after a release build. It is a local file for an observer. It connects to no service, makes no changes to the game and sends no telemetry. The example saves belong to an automated soldier. Keep real player saves out of the kit and the repository.
+
+## Prepare the session
+
+From the repository root run the following commands with Node 22 or newer. The last check needs Playwright with Chromium.
+
+```sh
+npm run build
+npm run playtest:kit
+npm run smoke:playtest
+```
+
+Open `tests/visual-results/playtest/Imperium-playtest.html` on the observer’s screen. Check that the web revision matches the build under review. Keep the game in a separate, fresh test profile. **Confirming an import replaces that profile’s active chronicle.** Preserve anything worth keeping before a session. Use the full game for late chapters.
+
+Ask six to eight volunteers with different levels of tactics experience. Include people who use keyboard navigation, touch, a controller, large text or assistive technology. Explain the purpose and the notes you will take. Ask permission before starting and respect a request to stop or clear an entry. The page holds data in memory. Save an anonymous local file before closing. A file includes observations, task results and milliseconds for eight numbered slots. It excludes the campaign codes. Never put names, device identifiers, account details or personal medical information in notes.
+
+## First session
+
+1. Choose a free player slot and an input. Leave any unseen task open. Use **Opening** for the first twenty minutes. Ask the player to start a career. Let them choose controls and any settings they need. Give no coaching.
+2. Start the activity clock when they begin. Switch whenever the main activity changes. Record the first action that advances play, incorrect inputs, camera corrections and controls hidden by panels. Stop before changing sessions. Pausing the game to plan counts as combat. Filing a save or comparing kit counts as menus.
+3. Ask them to save and leave. Ask where they expect to be before returning. Compare chapter, position or checkpoint, intended order, equipment and pending obligation after resume. Check the recovery wording as well as the result. Investigate every unexpected rollback using a copy of the test record.
+4. Use the **Mine** and **Witness trail** sessions below after the opening. Record a task as passed only if the player can complete it without help. Finish by asking what felt slow, what they expected to happen and whose fate they remember.
+
+## Earned starts
+
+Restore from **Settings → Saves**. Select a scene in the notebook, copy its code, review the import and confirm. If clipboard access is unavailable, use the selected text. Every code is regenerated from a Standard Explorator relief campaign at seed 275. The code for each later scene contains that example career’s choices. To test a participant’s own consequences, continue their original chronicle instead.
+
+| Scene | Prompt to the player | What to observe |
+| --- | --- | --- |
+| III · Pay chest | Who is asking for what? | Can they state who gains, who objects and what goes on the record? |
+| V · Mine | Which group is in danger? Can you reposition them? | Time to choose a squad, check the frontage, cancel, change the order and resume. Check both standing and moving targets. |
+| VII · Milan | What do you give up by making this public? | Can they connect the signature to the testimony and the alternative allowance? |
+| VIII · Convoy | Keep the column moving. If it fails, what can you save? | Check rescue, delay, withdrawal cost, retry and the absence of a reward for practice. |
+| XI · Inquiry | Why does the clerk care about the roll? What happens after the opposition replies? | This example used two seals and Lucan spoke publicly at Milan. Check the named delegate, available argument and forecast against the actual reply. |
+| XII · Last approach | What can you still promise? | Identify a viable ending and the price or requirements of the alternatives. |
+| XII · First decree | Who has a claim on you? | Compare the closing ledger with the effect of the decree. |
+
+## Proposed decision for eight complete sessions
+
+| Unaided outcome | Minimum |
+| --- | ---: |
+| Finish the drill, pause, order and resume | 7 / 8 |
+| Explain the witness and predict the next vote | 6 / 8 |
+| Recognise the threatened squad and redirect it | 7 / 8 |
+| Save, leave and return as expected | 8 / 8 |
+
+The notebook shows **Open** for incomplete groups. One missed return warrants investigation immediately. These thresholds are proposed release decisions. A small group cannot estimate market demand.
+
+## Full careers and hardware
+
+Use separate **Story career** and **Standard career** sessions. Track reading, walking, menus, combat, retries and idle time across interruptions. Record clicks and elapsed time from a routine win to the next departure, both with the march review and after visiting a service. Report total and active time separately when comparing with the proposed 90–150 minute range. Identify the least enjoyable chapter and the last occasion the player changed a plan. Ask what the cues meant with sound muted, then check speech intelligibility on phone speakers.
+
+Repeat on a Windows integrated GPU, a discrete GPU and a mid-range phone. Include a sustained warm run, a cold launch, a complete update and honest offline play. Compare the same checkpoint, view, quality and resolution. Use a physical controller and an actual screen reader for the keyboard and controller paths. See [campaign validation](campaign-validation.md) for the measurements and the [desktop handover](desktop.md#demo-to-full-game) for the transfer. Keep the generated gameplay reports separate from any voluntary notes.
+
 ## First-time session
 
 Use the candidate production build with its exact version/revision recorded. Ask a first-time player to use a device they ordinarily play on. Agree before beginning whether handwritten notes or a local screen recording are acceptable; recording is optional and never uploads automatically. Avoid collecting a real name. A simple session code is enough.

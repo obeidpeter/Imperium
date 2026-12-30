@@ -71,7 +71,8 @@ const missing=sceneIds.filter(id=>!camps.has(id));if(missing.length)throw new Er
 const exchanges=new Map(sceneIds.map(id=>[id,exchange(id,camps.get(id))]));
 
 const page=(id,quality)=>{const x=exchanges.get(id);return `<!doctype html><meta charset="utf-8"><link rel="icon" type="image/svg+xml" href="/icon.svg">
-<style>body{margin:0;background:#000}.world-stage{position:relative;width:${VIEWPORT.width}px;height:${VIEWPORT.height}px;overflow:hidden}canvas{display:block;width:100%;height:100%}.world-labels{position:absolute;inset:0;pointer-events:none}.world-labels>*{position:absolute;left:0;top:0;font:12px sans-serif}</style>
+<link rel="stylesheet" href="/src/ui/battle-3d.css">
+<style>body{font:16px system-ui;color:#efe6d5;margin:0;background:#000}.world-stage{position:relative;width:${VIEWPORT.width}px;height:${VIEWPORT.height}px;overflow:hidden}canvas{display:block;width:100%;height:100%}.world-labels{position:absolute;inset:0;pointer-events:none}</style>
 <div class="world-stage"><canvas id="battle-board" tabindex="0"></canvas></div>
 <script>
 // Installed before any module, so the battle's own long tasks are all seen.
@@ -167,8 +168,9 @@ const base=`http://127.0.0.1:${server.address().port}/`;
 const {chromium}=await loadPlaywright(),executablePath=process.env.PLAYWRIGHT_EXECUTABLE_PATH||process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
 const browser=await chromium.launch({...(executablePath?{executablePath}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const pkg=JSON.parse(await readFile(resolve(repo,'package.json'),'utf8'));
-const report={tool:'scripts/benchmark-stage.mjs',version:pkg.version,source:dist?'production dist':'source tree',browser:`Chromium ${browser.version()}`,
-  conditions:{rendering:'SwiftShader software WebGL (not a device measurement)',viewport:VIEWPORT,deviceScaleFactor:1,adaptiveResolution:false,reducedMotion:false},
+const revision=dist?JSON.parse(await readFile(resolve(root,'build-report.json'),'utf8')).revision:null;
+const report={revision,tool:'scripts/benchmark-stage.mjs',version:pkg.version,source:dist?'production dist':'source tree',browser:`Chromium ${browser.version()}`,
+  conditions:{rendering:'WebGL, renderer unavailable',viewport:VIEWPORT,deviceScaleFactor:1,adaptiveResolution:false,reducedMotion:false},
   gpuMemoryMethod:SCENE_MEMORY_METHOD,
   method:'Legal command-campaign checkpoints (feature edition 35); the encounter started and its turns ended through the rules API until the enemy strikes; mounted with the game\'s battle-stage controller; that exchange played, then the follow, horizon and overview cameras.',
   started:new Date().toISOString(),runs:[]};
@@ -180,6 +182,12 @@ try{
   }
 }finally{await browser.close();server.close();}
 report.completed=new Date().toISOString();
+// Chromium launchers may select a different ANGLE backend. Record what the
+// scene actually used, including a software fallback or a change between runs.
+const renderers=new Set(report.runs.map(({device})=>device?.identity==='unmasked'
+  ? (device.software?'Software WebGL — ':'WebGL — ')+device.renderer
+  :'WebGL, renderer unavailable'));
+report.conditions.rendering=[...renderers].join(' / ')||report.conditions.rendering;
 if(reportPath){const out=resolve(repo,reportPath);await mkdir(dirname(out),{recursive:true});await writeFile(out,JSON.stringify(report,null,2)+'\n');console.log(`Report: ${relative(repo,out)}`);}
 // Regression ceilings on the deterministic counts, per scene and quality.
 const COUNTED=['calls','triangles','programs'];

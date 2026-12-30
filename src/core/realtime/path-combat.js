@@ -1,6 +1,7 @@
+import {observedVolley} from './scout-report.js';
 import {COMBAT,ITEMS,TIME,WEAPONS} from '../../data/realtime-rules.js';
 import {actorById,distanceBetween,hostile,staggered} from './abilities.js';
-import {clampToMap,navGrid,span,walkable} from './navigation.js';
+import {clampToMap,findRoute,navGrid,span,walkable} from './navigation.js';
 import {cancelAction} from './actions.js';
 import {observeBattleSituation} from './adaptive-doctrine.js';
 
@@ -176,11 +177,32 @@ export function pruneSmokeClouds(world){
   if(!world.smokeClouds.length)delete world.smokeClouds;
 }
 
+// Wind-up commits an origin, direction and target. Project the very same
+// sector into either view and test contact including the advertised edges.
+export function championSector(t){
+  const length=span(t.fx,t.fz),fx=length?t.fx/length:1,fz=length?t.fz/length:0;
+  const cosine=Math.max(-1,Math.min(1,t.arc)),half=Math.acos(cosine),base=Math.atan2(fz,fx);
+  return {
+    contains(point){
+      const x=point.x-t.x,z=point.z-t.z,d=span(x,z);
+      return d<=t.radius+1e-9&&x*fx+z*fz>=cosine*d-1e-9;
+    },
+    outline(scale=1,segments=24){
+      const vertices=[{x:t.x,z:t.z}];
+      for(let i=0;i<=segments;i++){
+        const angle=base-half+2*half*i/segments;
+        vertices.push({x:t.x+Math.cos(angle)*t.radius*scale,z:t.z+Math.sin(angle)*t.radius*scale});
+      }
+      vertices.push(vertices[0]);
+      return vertices;
+    }
+  };
+}
+
 // Champion signature telegraphs: runs once per tick for live champions fighting a player-controlled soldier.
 export function tickChampionTelegraphs(world){
   if(world.peaceful===true||world.status!=='active')return;
   const hero=actorById(world,world.controlled);
-  if(!hero?.alive||hero.down)return;
   for(const champ of world.actors){
     if(!champ.alive||champ.down||champ.side!=='enemy'||champ.role!=='champion')continue;
     const sig=CHAMPION_SIGNATURES[champ.id];if(!sig)continue;
@@ -188,25 +210,54 @@ export function tickChampionTelegraphs(world){
       if(staggered(world,champ)){champ.telegraph=null;continue;}
       if(world.tick<champ.telegraph.contact)continue;
       const t=champ.telegraph;champ.telegraph=null;
-      const dx=hero.x-champ.x,dz=hero.z-champ.z,d=span(dx,dz),cos=d>1e-4?(dx*t.fx+dz*t.fz)/d:1;
-      if(d<=t.radius&&cos>=t.arc){
-        world.blows.push({attackerId:champ.id,defenderId:hero.id,profile:sig.damage,telegraphed:true});
+      // Changing party control during the wind-up cannot redirect a committed blow.
+      const target=actorById(world,t.targetId);
+      if(!target?.alive||target.down)continue;
+      if(championSector(t).contains(target)){
+        world.blows.push({attackerId:champ.id,defenderId:target.id,profile:sig.damage,from:{x:t.x,z:t.z},telegraphed:true});
       }else{
         // Player dodged the telegraphed heavy strike: champion overextends and staggers briefly.
         champ.staggerStart=world.tick;champ.staggerUntil=world.tick+ticksOf(1.0);
-        emit(world,{kind:'telegraph-dodged',actorId:champ.id,byId:hero.id,name:sig.name});
+        emit(world,{kind:'telegraph-dodged',actorId:champ.id,byId:target.id,name:sig.name});
       }
       continue;
     }
-    if(world.telegraphsEnabled!==true)continue;
+    if(!hero?.alive||hero.down||world.telegraphsEnabled!==true)continue;
     if(staggered(world,champ)||champ.action||world.tick<(champ.cooldowns?.signature??0))continue;
     if(distanceBetween(champ,hero)<=sig.radius*.95&&champ.ai?.state==='engage'){
-      const dx=hero.x-champ.x,dz=hero.z-champ.z,d=Math.max(.001,span(dx,dz));
+      const dx=hero.x-champ.x,dz=hero.z-champ.z,d=span(dx,dz);
+      if(d<.001)continue;
+      champ.fx=dx/d;champ.fz=dz/d;champ.moving=false;
       champ.telegraph={name:sig.name,start:world.tick,contact:world.tick+ticksOf(sig.warn_s),x:champ.x,z:champ.z,fx:dx/d,fz:dz/d,radius:sig.radius,arc:sig.arc,targetId:hero.id};
+      champ.readyAt=Math.max(champ.readyAt??0,champ.telegraph.contact+ticksOf(.35));
       champ.cooldowns={...(champ.cooldowns??{}),signature:world.tick+ticksOf(sig.cooldown_s)};
       emit(world,{kind:'champion-telegraph',actorId:champ.id,targetId:hero.id,name:sig.name,radius:sig.radius,warn_s:sig.warn_s});
     }
   }
+}
+
+// Renderers don't need to run the doctrine and action forecasts every frame.
+export function tacticalGround(world,routesShown=false){
+  const routes=[];
+  if(routesShown)for(const a of world.actors){
+    if(!a.alive||a.down||a.side==='enemy'||!a.path?.length)continue;
+    routes.push({id:a.id,name:a.name,kind:a.id===world.controlled?'hero':'ally',from:{x:a.x,z:a.z},points:a.path.slice(0,16),facing:{x:a.fx,z:a.fz}});
+  }
+  if(routesShown)for(const s of world.squads??[]){
+    if(s.side==='enemy'||s.strength<=0)continue;
+    const queued=world.queue?.findLast(c=>c.kind==='order'&&c.payload.squads.includes(s.id))?.payload.order;
+    const order=queued??s.pending?.order,from={x:s.x,z:s.z};
+    const facing=order?.fx!==undefined?{x:order.fx,z:order.fz}:{x:s.fx,z:s.fz};
+    if(Number.isFinite(order?.x)&&Number.isFinite(order.z)){
+      const grid=navGrid(world.map),path=findRoute(grid,from,clampToMap(grid,order,1));
+      routes.push({id:s.id,name:s.name,kind:'squad-order',order:order.kind,from,points:path.points,facing});
+    }else if(!order&&s.path?.length){
+      routes.push({id:s.id,name:s.name,kind:'squad-order',order:s.order?.kind,from,points:s.path.slice(0,16),facing});
+    }
+  }
+  const telegraphs=world.actors.filter(a=>a.alive&&!a.down&&!a.hidden&&a.telegraph&&!staggered(world,a)).map(a=>({actorId:a.id,attacker:a.name,...a.telegraph,target:actorById(world,a.telegraph.targetId)?.name,remainingTicks:Math.max(0,a.telegraph.contact-world.tick)}));
+  const smokeClouds=(world.smokeClouds??[]).filter(c=>c.until>world.tick).map(c=>({...c,remainingTicks:c.until-world.tick}));
+  return {routes,telegraphs,smokeClouds,volley:observedVolley(world)};
 }
 
 // Live read-only summary for the Tactical Pause "Command Mode" HUD and 3D/2D ground overlays.
@@ -217,18 +268,6 @@ export function commandPauseIntel(world){
   const friends=(world.squads??[]).filter(s=>s.side!=='enemy'&&s.strength>0);
   const escorts=world.actors.filter(a=>a.escort&&a.alive);
   const situation=enemies.length?observeBattleSituation(world,enemies,friends,escorts,hero):null;
-  const routes=[];
-  for(const a of world.actors){
-    if(!a.alive||a.down||a.side==='enemy'||!a.path?.length)continue;
-    routes.push({id:a.id,name:a.name,kind:a.id===world.controlled?'hero':'ally',from:{x:a.x,z:a.z},points:a.path.slice(0,16),facing:{x:a.fx,z:a.fz}});
-  }
-  for(const s of friends){
-    if(s.pending?.order?.x!==undefined&&s.pending?.order?.z!==undefined){
-      routes.push({id:s.id,name:s.name,kind:'squad-order',order:s.pending.order.kind,from:{x:s.x,z:s.z},points:[{x:s.pending.order.x,z:s.pending.order.z}],facing:{x:s.fx,z:s.fz}});
-    }
-  }
-  const telegraphs=world.actors.filter(a=>a.alive&&a.telegraph).map(a=>({actorId:a.id,name:a.name,...a.telegraph,remainingTicks:Math.max(0,a.telegraph.contact-world.tick)}));
-  const smokeClouds=(world.smokeClouds??[]).filter(c=>c.until>world.tick).map(c=>({...c,remainingTicks:c.until-world.tick}));
   const riposteReady=Boolean(hero&&(hero.riposteUntil??0)>world.tick);
   const pathTech=hero?pathTechniqueFor(hero):null;
   const pathTechReason=hero?validatePathTechnique(world,hero.id):'NO_TARGET';
@@ -237,9 +276,7 @@ export function commandPauseIntel(world){
     doctrineId:world.doctrine?.plan?.id??null,
     doctrineIdentity:world.doctrine?.identity?.label??null,
     situation,
-    routes,
-    telegraphs,
-    smokeClouds,
+    ...tacticalGround(world,true),
     riposteReady,
     pathTech,
     pathTechReady:!pathTechReason,

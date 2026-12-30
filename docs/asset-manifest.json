@@ -22235,6 +22235,90 @@
         }
       },
       "license": "Generated with the owner's paid Tripo account (API credits). Tripo's terms for paid users, as confirmed by the owner on 2026-10-20: the owner has full rights to use, modify, distribute and commercially exploit the generated model; Tripo receives a royalty-free, non-exclusive licence to use and display it as necessary to provide its service. Provenance does not guarantee exclusive copyright or non-infringement."
+    },
+    {
+      "id": "voice-oath",
+      "path": "assets/audio/voice-oath.mp3",
+      "subject": "Original fictional character line for The recruit",
+      "source": {
+        "method": "Original speech with OpenAI Sound",
+        "model": "VoiceCaster",
+        "prompt": "I swear to obey the emperor’s lawful commands, never to desert the standards, and never to refuse death when the safety of the Roman state requires it.",
+        "voice": "Library voice for The recruit",
+        "referenceAudio": "Stock library voice. No personal recordings.",
+        "instructions": "docs/voices-and-sound.md"
+      },
+      "usage": "Optional local speech with visible text. Played only on request.",
+      "loading": "Deferred. Included in the chapter pack and full download.",
+      "export": {
+        "format": "MP3",
+        "bytes": 78380,
+        "sha256": "1de13a4a741bc9a3b5dec327b5d4dda150107c196a57066fd65fcac301703fef",
+        "instructions": "Edited for breath and pauses. High-pass 72 Hz, loudness normalisation, 32 kHz mono at 64 kbps."
+      }
+    },
+    {
+      "id": "voice-lucan",
+      "path": "assets/audio/voice-lucan.mp3",
+      "subject": "Original fictional character line for Lucan",
+      "source": {
+        "method": "Original speech with OpenAI Sound",
+        "model": "VoiceCaster",
+        "prompt": "I kept the last watch. Look at the roll. Where is my name?",
+        "voice": "Library voice for Lucan",
+        "referenceAudio": "Stock library voice. No personal recordings.",
+        "instructions": "docs/voices-and-sound.md"
+      },
+      "usage": "Optional local speech with visible text. Played only on request.",
+      "loading": "Deferred. Included in the chapter pack and full download.",
+      "export": {
+        "format": "MP3",
+        "bytes": 34316,
+        "sha256": "a6f01927f6613a7c5575a28b678780898e6e0cd68138cf217d403aa93a72d1b9",
+        "instructions": "Edited for breath and pauses. High-pass 72 Hz, loudness normalisation, 32 kHz mono at 64 kbps."
+      }
+    },
+    {
+      "id": "voice-sabinus",
+      "path": "assets/audio/voice-sabinus.mp3",
+      "subject": "Original fictional character line for Sabinus",
+      "source": {
+        "method": "Original speech with OpenAI Sound",
+        "model": "VoiceCaster",
+        "prompt": "Count the watches, sir. The last was mine. The clerk has left it out.",
+        "voice": "Library voice for Sabinus",
+        "referenceAudio": "Stock library voice. No personal recordings.",
+        "instructions": "docs/voices-and-sound.md"
+      },
+      "usage": "Optional local speech with visible text. Played only on request.",
+      "loading": "Deferred. Included in the chapter pack and full download.",
+      "export": {
+        "format": "MP3",
+        "bytes": 42380,
+        "sha256": "551b74e81a564946d0e99c41d3b7b2bc9b3b2150e0767a9e41d9b91f8af7e996",
+        "instructions": "Edited for breath and pauses. High-pass 72 Hz, loudness normalisation, 32 kHz mono at 64 kbps."
+      }
+    },
+    {
+      "id": "voice-instructor",
+      "path": "assets/audio/voice-instructor.mp3",
+      "subject": "Original fictional character line for Veteran instructor",
+      "source": {
+        "method": "Original speech with OpenAI Sound",
+        "model": "VoiceCaster",
+        "prompt": "I brought Varro’s vine stick. See the notch below the grip? He cut it the night you came to camp. He said I should put it in your hand when you reached Rome.",
+        "voice": "Library voice for Veteran instructor",
+        "referenceAudio": "Stock library voice. No personal recordings.",
+        "instructions": "docs/voices-and-sound.md"
+      },
+      "usage": "Optional local speech with visible text. Played only on request.",
+      "loading": "Deferred. Included in the chapter pack and full download.",
+      "export": {
+        "format": "MP3",
+        "bytes": 66860,
+        "sha256": "f5e03e24ff637fb5e72cee83e7c45abe4579b21243cf44128e79609d3bd7cccb",
+        "instructions": "Edited for breath and pauses. High-pass 72 Hz, loudness normalisation, 32 kHz mono at 64 kbps."
+      }
     }
   ],
   "developmentAssets": [
@@ -22302,7 +22386,7 @@
       "license": "Original project work over CC0-1.0 anatomy and skin. No purchased, commissioned or third-party character art. Provenance does not guarantee exclusive copyright."
     }
   ],
-  "updatedAt": "2026-11-10T00:00:00.000Z",
+  "updatedAt": "2026-12-29T00:00:00.000Z",
   "totalArtworkBytes": 7543220,
   "budgets": {
     "portraitsBytes": 400000,
@@ -22323,14 +22407,14 @@
     "world": 3,
     "animation": 5,
     "showcase": 9,
-    "audio": 14,
+    "audio": 18,
     "models": 245,
     "textures": 15,
     "src": 1,
     "items": 1
   },
-  "totalAudioBytes": 2234206,
-  "totalBundledAssetBytes": 93156793,
+  "totalAudioBytes": 2456142,
+  "totalBundledAssetBytes": 93378729,
   "totalModelBytes": 77853315,
   "derivedGeometryBytes": 47428
 }

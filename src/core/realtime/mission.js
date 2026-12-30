@@ -1,3 +1,4 @@
+import {objectiveReached} from '../mission-contracts.js';
 import {ESCORT_RULES,TIME,capabilityTasks} from '../../data/realtime-rules.js';
 import {actorById,distanceBetween,hostile} from './abilities.js';
 import {helpless,setRoute} from './motion.js';
@@ -5,7 +6,7 @@ import {spawnActor} from './actors.js';
 import {fielded,membersOf,spawnSquad} from './squads.js';
 import {defaultStanding} from './squad-ai.js';
 import {bandReinforced} from './bands.js';
-import {span} from './navigation.js';
+import {TILE,findRoute,navGrid,span} from './navigation.js';
 import {climbersBeaten,fallBack,farBankVolley,installWorks,lureMet,moveConvoy,worksRound,worksSecured} from './field-missions.js';
 
 // A campaign encounter's objective in real time (§3.2 "Converting 0.38
@@ -172,24 +173,33 @@ function pledge(world,band){
 const nearGoal=(world,o,tiles=1)=>!!o&&span(o.x-world.mission.goal.x,o.z-world.mission.goal.z)<=world.mission.radius*tiles;
 
 export function objectiveMet(world){
-  const m=world.mission;
-  if(m.lure)return lureMet(world);
-  if(m.gather)return gathered(world);
-  switch(m.mode){
-    case 'training':return ['move','strike','brace','throw'].every(a=>world.used.includes(a));
-    case 'clear':return !world.actors.some(o=>o.side==='enemy'&&o.alive)&&m.waves.every(w=>w.arrived);
-    case 'recover':return world.used.includes('scout')&&!!world.objects.find(o=>o.id===m.objectId)?.done;
+  const m=world.mission,mode=m.mode;
+  if(m.lure||m.gather)return objectiveReached(mode,{special:m.lure?lureMet(world):gathered(world)});
+  // Do not scan every actor or objective on every tick. Ask only for the
+  // facts the active phase uses. Continuous time is measured in ticks.
+  const facts={used:world.used};
+  switch(mode){
+    case 'recover':facts.recovered=!!world.objects.find(o=>o.id===m.objectId)?.done;break;
     case 'extract':{
       const hero=actorById(world,world.heroId);
-      return escortsOf(world).every(e=>e.alive&&(e.escort.escorted||e.carriedBy)&&atGoal(world,e))&&!!hero&&atGoal(world,hero)&&m.heldTicks>=m.holdRequired*R;
+      facts.escortsSafe=escortsOf(world).every(e=>e.alive&&(e.escort.escorted||e.carriedBy)&&atGoal(world,e));
+      facts.commanderHere=!!hero&&atGoal(world,hero);facts.held=m.heldTicks>=m.holdRequired*R;break;
     }
-    case 'hold':{const c=control(world,m.goal,m.radius);return m.heldTicks>=m.holdRequired*R&&c.foes===0;}
-    case 'capture':case 'supply':return m.points.every(p=>p.secured)&&m.defence>0;
-    case 'defection':return (m.defections??0)>=Math.min(3,m.rivals??3)||!world.actors.some(o=>o.side==='enemy'&&o.alive);
-    case 'settlement':return (m.meeting??0)>=2;
-    case 'surrender':return m.points.every(p=>p.secured)&&nearGoal(world,actorById(world,world.heroId));
-    default:return !world.actors.some(o=>o.side==='enemy'&&o.alive);
+    case 'hold':
+      facts.held=m.heldTicks>=m.holdRequired*R;
+      facts.uncontested=facts.held&&control(world,m.goal,m.radius).foes===0;break;
+    case 'capture':case 'supply':case 'surrender':
+      facts.pointsSecured=m.points.every(p=>p.secured);facts.defence=m.defence;
+      if(mode==='surrender'&&facts.pointsSecured)facts.commanderHere=nearGoal(world,actorById(world,world.heroId));
+      break;
+    case 'settlement':facts.meeting=m.meeting;break;
+    case 'training':break;
+    default:
+      facts.noEnemies=!world.actors.some(o=>o.side==='enemy'&&o.alive);
+      if(mode==='clear')facts.allWaves=m.waves.every(w=>w.arrived);
+      if(mode==='defection'){facts.defections=m.defections;facts.rivals=m.rivals;}
   }
+  return objectiveReached(mode,facts);
 }
 
 export function missionTick(world){
@@ -207,16 +217,19 @@ export function missionTick(world){
     m.waves.forEach((w,i)=>{if(!w.arrived&&round>=w.round)arrive(world,w,i);});
     // Interactive Chapter XII finale escalation: when rival cohorts fall below 55% total strength on Standard/Veteran,
     // the claimant commits a Praetorian counterattack vanguard from the eastern gate.
-    if(world.chapter===12&&world.telegraphsEnabled===true&&m.mode==='clear'&&!m.escalated&&world.difficulty!=='story'&&world.squads?.length){
+    if(world.encounterId==='ch12-confrontation'&&m.mode==='clear'&&!m.escalated&&world.difficulty!=='story'&&world.squads?.length&&m.squadTemplates?.guard){
       const foes=world.squads.filter(q=>q.side==='enemy');
       const cur=foes.reduce((n,q)=>n+Math.max(0,q.strength),0),max=foes.reduce((n,q)=>n+q.maxStrength,0);
       if(max>0&&cur>0&&cur/max<=.55){
         m.escalated=true;
         for(const q of foes)if(fielded(world,q)&&!q.broken)q.morale=Math.min(100,q.morale+15);
-        if(m.squadTemplates?.guard){
-          const gateX=Math.max(4,world.map.width*2.5-6),gateZ=world.map.height*1.25;
-          spawnSquad(world,{...m.squadTemplates.guard,id:'reinforce-praetorian',unitId:'reinforce-praetorian',name:'Claimant’s Praetorian Reserve',at:[gateX,gateZ],anchor:[gateX,gateZ]});
-        }
+        // A shut gate and a broken bridge can isolate the eastern edge. Form up
+        // on the accessible approach instead, leaving a tile for the rear rank.
+        const grid=navGrid(world.map),hero=actorById(world,world.heroId);
+        const gate={x:Math.max(4,grid.width-6),z:grid.depth/2},route=findRoute(grid,hero,gate);
+        const entry=route.reasonCode?findRoute(grid,hero,{x:route.stopPoint.x-TILE,z:route.stopPoint.z}).stopPoint:gate;
+        spawnSquad(world,{...m.squadTemplates.guard,id:'reinforce-praetorian',unitId:'reinforce-praetorian',
+          name:'Claimant’s Praetorian Reserve',at:[entry.x,entry.z]},{reachableRanks:true});
         emit(world,{kind:'finale-escalation',message:'The claimant commits his Praetorian reserve from the Aurelian Gate!'});
       }
     }

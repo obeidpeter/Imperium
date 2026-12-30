@@ -40,6 +40,13 @@ const ticksOf=seconds=>Math.round(seconds*TIME.ticksPerSecond),LOG_LIMIT=80;
 // Orders share one queue place per actor; each other command kind has its own.
 const ORDER_KINDS=new Set(['move','attack','ability','stop','interact','talk','loot']);
 
+// Early v7 saves left this to the field view. Use the same combat rules on a
+// fresh field, a retry and a resumed fight, preserving explicit choices.
+function fieldDefaults(world){
+  if(world.kind==='field'&&world.mission&&!world.practice)world.telegraphsEnabled??=true;
+  return world;
+}
+
 // map: the encounter's {id, width, height, terrain}. seed: the campaign
 // generator's state. actors: specs with metres positions.
 // squads (from Chapter IV): specs for squads.js spawnSquad; command: the
@@ -62,7 +69,7 @@ export function createWorld({map,seed,actors,controlled='hero',options={},weathe
     if(world.squads.some(s=>s.side!=='enemy'))world.command=createCommand(command??0);
     planDoctrine(world);world.events=[];
   }
-  return world;
+  return fieldDefaults(world);
 }
 
 export const roundOf=world=>Math.floor(world.tick/TIME.roundTicks)+1;
@@ -73,7 +80,8 @@ export const clockText=tick=>{const s=Math.floor(tick/TIME.ticksPerSecond);retur
 export const snapshotWorld=world=>JSON.stringify(world);
 export function restoreWorld(text){
   const world=typeof text==='string'?JSON.parse(text):JSON.parse(JSON.stringify(text));
-  if(world?.version!==WORLD_VERSION)throw new Error('This fight was saved by an incompatible version.');return world;
+  if(world?.version!==WORLD_VERSION)throw new Error('This fight was saved by an incompatible version.');
+  return fieldDefaults(world);
 }
 // Two FNV-1a lanes over the snapshot: a 64-bit fingerprint as hex.
 export function worldHash(world){

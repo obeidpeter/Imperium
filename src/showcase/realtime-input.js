@@ -10,13 +10,17 @@
 // context menu, long-press callout, pull-to-refresh or swipe navigation. There
 // is no dblclick handler anywhere.
 
+import {createTouchHold,HOLD_MS} from '../ui/touch-hold.js';
 export const HOLD_REPEAT_MS=200,TAP_SLOP=10;
 const isMac=nav=>/Mac|iPhone|iPad/.test(nav?.platform??nav?.userAgentData?.platform??'');
 
-export function bindRealtimeInput(canvas,handlers,{holdDelay=()=>450,swapButtons=()=>false,timers=globalThis,nav=globalThis.navigator}={}){
+export function bindRealtimeInput(canvas,handlers,{holdDelay=()=>HOLD_MS,swapButtons=()=>false,timers=globalThis,nav=globalThis.navigator}={}){
   const listeners=[],on=(target,type,fn,options)=>{target.addEventListener(type,fn,options);listeners.push(()=>target.removeEventListener(type,fn,options));};
-  const touches=new Map();let mouse=null,held=null,repeat=null,pinch=null,longPress=null,gesture=false,rightDrag=null;
+  const touches=new Map();let mouse=null,held=null,repeat=null,pinch=null,gesture=false,rightDrag=null;
   const point=e=>({clientX:e.clientX,clientY:e.clientY,shift:!!e.shiftKey,pointerType:e.pointerType,time:e.timeStamp});
+  const touchHold=createTouchHold(()=>{
+    if(!gesture&&touches.size===1)handlers.inspect?.(touches.values().next().value.start);
+  },{slop:TAP_SLOP,timers});
   const stopRepeat=()=>{if(repeat){timers.clearInterval(repeat);repeat=null;}held=null;};
   const button=e=>{
     let b=e.button===2?'right':e.button===1?'middle':'left';
@@ -34,14 +38,13 @@ export function bindRealtimeInput(canvas,handlers,{holdDelay=()=>450,swapButtons
   on(canvas,'pointerdown',e=>{
     canvas.focus?.({preventScroll:true});
     if(e.pointerType==='touch'){
-      e.preventDefault();touches.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false});
+      e.preventDefault();touches.set(e.pointerId,{x:e.clientX,y:e.clientY,start:point(e)});
       if(touches.size===2){
         // Once two fingers are down the touch is a gesture: no finger lifted from it taps.
-        gesture=true;timers.clearTimeout(longPress);longPress=null;const [a,b]=[...touches.values()];
+        gesture=true;touchHold.dispose();const [a,b]=[...touches.values()];
         pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2};
       }else if(touches.size===1){
-        const start=point(e);timers.clearTimeout(longPress);
-        longPress=timers.setTimeout(()=>{const t=touches.get(e.pointerId);if(t&&!t.moved&&touches.size===1){t.inspected=true;handlers.inspect?.(start);}},holdDelay());
+        touchHold.configure({delay:holdDelay()});touchHold.down(e);
       }
       return;
     }
@@ -59,7 +62,7 @@ export function bindRealtimeInput(canvas,handlers,{holdDelay=()=>450,swapButtons
   on(canvas,'pointermove',e=>{
     if(e.pointerType==='touch'){
       const t=touches.get(e.pointerId);if(!t)return;t.x=e.clientX;t.y=e.clientY;
-      if(Math.hypot(t.x-t.startX,t.y-t.startY)>TAP_SLOP){t.moved=true;timers.clearTimeout(longPress);longPress=null;}
+      touchHold.move(e);
       if(touches.size===2&&pinch){
         // The fingers' spread zooms; their midpoint drags the ground with it.
         const [a,b]=[...touches.values()],distance=Math.hypot(a.x-b.x,a.y-b.y),x=(a.x+b.x)/2,y=(a.y+b.y)/2;
@@ -80,9 +83,10 @@ export function bindRealtimeInput(canvas,handlers,{holdDelay=()=>450,swapButtons
   });
   const end=e=>{
     if(e.pointerType==='touch'){
-      const t=touches.get(e.pointerId);touches.delete(e.pointerId);if(touches.size<2)pinch=null;
-      timers.clearTimeout(longPress);longPress=null;
-      if(t&&!t.moved&&!t.inspected&&!gesture&&e.type==='pointerup'&&touches.size===0)handlers.press?.({...point(e),button:'left',touch:true});
+      if(!touches.has(e.pointerId))return;
+      if(!gesture)touchHold.up(e);
+      touches.delete(e.pointerId);if(touches.size<2)pinch=null;
+      if(!gesture&&!touchHold.consume()&&e.type==='pointerup'&&touches.size===0)handlers.press?.({...point(e),button:'left',touch:true});
       if(!touches.size)gesture=false;return;
     }
     if(mouse?.middle){mouse=null;return;}
@@ -96,5 +100,5 @@ export function bindRealtimeInput(canvas,handlers,{holdDelay=()=>450,swapButtons
   };
   on(canvas,'pointerup',end);on(canvas,'pointercancel',end);
   on(canvas,'pointerleave',e=>{if(e.pointerType!=='touch'&&!held)handlers.hover?.(null);});
-  return {dispose(){stopRepeat();timers.clearTimeout(longPress);listeners.forEach(off=>off());},get holding(){return !!held;}};
+  return {dispose(){stopRepeat();touchHold.dispose();touches.clear();listeners.forEach(off=>off());},get holding(){return !!held;}};
 }

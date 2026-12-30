@@ -56,7 +56,8 @@ export function navGrid(map){
     }
     walk[r*cols+c]=open;
   }
-  const grid={cell,cols,rows,width:cols*cell,depth:rows*cell,solid,walk,speed,height,elevated:elevations.size>0};
+  const grid={cell,cols,rows,width:cols*cell,depth:rows*cell,solid,walk,speed,height,elevated:elevations.size>0,
+    hasCover:solid.includes(1)};
   grids.set(key,grid);byMap.set(map,grid);return grid;
 }
 
@@ -115,6 +116,9 @@ export function clearLine(g,a,b,{fromBlocked=false}={}){
 }
 // Whether a missile's line crosses solid ground (rocks, walls): cover.
 export function crossesCover(g,a,b){
+  // Part of the grid, so opening a gate or rebuilding a bridge invalidates
+  // this proof too. Deck heights and smoke are checked separately in sight.js.
+  if(g.hasCover===false)return false;
   const dx=b.x-a.x,dz=b.z-a.z,length=span(dx,dz),steps=Math.max(1,Math.ceil(length/(g.cell*.5)));
   for(let s=1;s<steps;s++){const t=s/steps,i=cellIndex(g,a.x+dx*t,a.z+dz*t);if(i>=0&&g.solid[i])return true;}
   return false;

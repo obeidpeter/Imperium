@@ -13,7 +13,7 @@ import {derivedValues} from '../src/core/realtime/combat.js';
 import {span} from '../src/core/realtime/navigation.js';
 import {clone} from '../src/core/shared.js';
 import {playEncounter} from './autoplay.mjs';
-import {protectCoalition} from './command-autoplay.mjs';
+import {protectCoalition,introducePetition} from './command-autoplay.mjs';
 import {controlsFor} from '../src/core/controls-model.js';
 import {deploy,deploying,soundTheAdvance} from '../src/core/realtime/deployment.js';
 import {fielded,membersOf,squadCentre} from '../src/core/realtime/squads.js';
@@ -51,6 +51,11 @@ export function heroDecision(world,memo={}){
     return;
   }
   if(hero.hp<hero.maxHp*(careful?.6:.45)&&(hero.bandages??0)>0&&!attacker.length&&!hero.carrying){issue(world,'ability',{abilityId:'bind_wounds'});return;}
+  // The warning above a champion is visible to a player. Face the blow
+  // behind the shield and let the guard stand until the attack lands.
+  if(!hero.carrying&&enemies.some(o=>o.telegraph?.targetId===hero.id)){
+    if(hero.braceUntil>world.tick||issue(world,'ability',{abilityId:'brace'}))return;
+  }
   // Careful: pressed by two or more, brace behind the shield first.
   if(careful&&attacker.length>=2&&!hero.carrying&&hero.braceUntil<=world.tick&&issue(world,'ability',{abilityId:'brace'}))return;
   // The finale's defection: within three tiles of a rival band, the oath (Rally) comes before any fight.
@@ -202,7 +207,7 @@ export function companionWatch(){
 // When none wins (Veteran's Chapter VII council on a few seeds, by a vote), it takes the game's
 // own recovery after the lost vote: the patron-backed re-run, at its cost in supplies and debt.
 const protect=s=>{if(s.encounter.kind==='contest')protectCoalition(s,(target,name,...args)=>{const r=G[name](target,...args);if(!r.ok)throw Error(r.message);return r;});};
-const CONTEST_POLICIES=[{beforeTurn:protect},{}];
+const CONTEST_POLICIES=[{beforeTurn:s=>{introducePetition(s);protect(s);}},{beforeTurn:introducePetition}];
 const contestPolicy=state=>CONTEST_POLICIES.find(policy=>playEncounter(clone(state),policy).status==='won')??CONTEST_POLICIES[0];
 function playTurnEncounter(state){
   if(state.encounter.kind!=='contest')return playEncounter(state);
@@ -215,7 +220,7 @@ function playTurnEncounter(state){
 // `lastChapter` plays the web demo (the Steam plan, S2): its promotion is refused, as in the demo's page, and the
 // campaign stops there.
 export function runRealtimeCampaign({seed=275,difficulty='standard',throughChapter=3,choices={},settings={controlsModel:'realtime'},
-  ready=undefined,onEncounter=null,play=playRealtime,retries=0,missions=true,operations={},kit='bare',lastChapter=null}={}){
+  ready=undefined,onStart=null,onEncounter=null,onResolved=null,onCommitted=null,onPromotion=null,onAdvanced=null,play=playRealtime,retries=0,missions=true,operations={},kit='bare',lastChapter=null}={}){
   const state=G.newGame('Aurelius Marcellus',seed,{featureEdition:35,progression:true,difficulty,missions}),encounters=[];let guard=0;
   while(state.phase!=='epilogue'&&state.chapter<=throughChapter&&guard++<200){
     const chapter=G.getChapter(state);
@@ -234,6 +239,7 @@ export function runRealtimeCampaign({seed=275,difficulty='standard',throughChapt
       const data=chapter.encounters[state.encounterIndex],controls=data.kind==='battle'?controlsFor(settings,state.chapter,ready):'turns';
       const r=G.startEncounter(state,controls==='realtime'?{controls}:{});if(!r.ok)throw new Error(`Chapter ${state.chapter}: ${r.message}`);
     }else if(state.phase==='encounter'){
+      onStart?.(state);
       let summary=null;
       for(let tries=1;;tries++){
         summary={...(G.isRealtime(state)?play(state,{attempt:tries}):playTurnEncounter(state)),tries};encounters.push({...summary,world:undefined});onEncounter?.(state,summary);
@@ -241,12 +247,12 @@ export function runRealtimeCampaign({seed=275,difficulty='standard',throughChapt
         const r=G.retry(state);if(!r.ok)throw new Error(r.message);
       }
       if(state.encounter.status!=='won')throw new Error(`Real-time autoplay lost ${state.encounter.id}: ${summary.reason??''}\n${state.encounter.log.slice(-8).join('\n')}`);
-      searchWonField(state,kit);
-      const r=G.commitEncounter(state);if(!r.ok)throw new Error(r.message);
+      searchWonField(state,kit);onResolved?.(state);
+      const r=G.commitEncounter(state);if(!r.ok)throw new Error(r.message);onCommitted?.(state);
     }else if(state.phase==='promotion'){
-      const r=G.advanceChapter(state,{lastChapter});
+      onPromotion?.(state);const r=G.advanceChapter(state,{lastChapter});
       if(!r.ok&&lastChapter!=null&&state.chapter>=lastChapter)break;
-      if(!r.ok)throw new Error(`Chapter ${state.chapter}: ${r.message}`);
+      if(!r.ok)throw new Error(`Chapter ${state.chapter}: ${r.message}`);onAdvanced?.(state);
     }
   }
   return {state,encounters};
@@ -255,5 +261,5 @@ export function runRealtimeCampaign({seed=275,difficulty='standard',throughChapt
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const through=Number(process.argv.find(a=>a.startsWith('--through='))?.split('=')[1]??3);
   const {state,encounters}=runRealtimeCampaign({throughChapter:through,ready:Array.from({length:through},(_,i)=>i+1)});
-  console.log(JSON.stringify({chapter:state.chapter,phase:state.phase,tp:state.soldier.tp,denarii:state.soldier.denarii,encounters},null,2));
+  console.log(JSON.stringify({chapter:state.chapter,phase:state.phase,rank:state.rank,tp:state.soldier.tp,denarii:state.soldier.denarii,encounters},null,2));
 }

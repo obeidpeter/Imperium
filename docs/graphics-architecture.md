@@ -50,11 +50,13 @@ The service worker initially caches the application shell plus the title, recrui
 
 | Request to the active worker | Meaning |
 | --- | --- |
-| `{type: 'cache-chapter', chapter, flat}` | Cache shell plus that chapter's declared assets; with `flat`, its 2D art too (the 2D view and painted figures). |
-| `{type: 'offline-status', chapter, flat}` | Report complete-campaign and current-chapter readiness. |
+| `{type: 'cache-chapter', chapter, view, flat}` | Cache the shell, shared files and chapter artwork for the chosen view. |
+| `{type: 'offline-status', chapter, view, flat}` | Report complete-campaign and current-chapter readiness for that view. |
 | `'cache-campaign'` | Download every declared production asset after the player's request. |
 
-`chapter-offline` responses contain `{chapter, flat, ready, completed, total, percent, revision}`. Full progress uses `offline-progress`; `offline-ready` is sent only when all production files are present. Errors identify the failed chapter or complete request and allow retry. The header distinguishes current-chapter readiness from all-chapter readiness. Optional prefetch completion alone is never treated as proof that a chapter is available offline.
+The worker adds tactical atlases for `view: '2d'`, 3D scenery models for `view: '3d'` and both sets for `view: 'painted'`. Older pages without `view` get both sets with `flat: true` and the 3D pack otherwise. New pages keep sending `flat` for workers awaiting an update.
+
+`chapter-offline` responses contain `{chapter, view, flat, ready, completed, total, percent, revision}`. The UI ignores responses for a previous chapter or view. Full progress uses `offline-progress`, and `offline-ready` requires all production files. Errors identify the failed chapter or complete request and allow retry. Optional prefetch completion alone cannot establish offline readiness.
 
 Each build uses a content revision and an edition-scoped cache. Reads and readiness checks use that cache alone. Installation fetches with HTTP cache revalidation bypass (`cache: 'reload'`) so an old image at the same URL cannot satisfy the new edition. A waiting worker does not call `skipWaiting`; old tabs finish before activation and old-cache cleanup. Production navigation can restore the cached shell. A source preview does not include generated `sw.js` and therefore does not prove PWA behavior.
 

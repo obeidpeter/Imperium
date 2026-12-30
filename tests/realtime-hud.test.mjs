@@ -4,13 +4,25 @@ import {readFileSync} from 'node:fs';
 import {abilityGroups,bindHudDisclosures,chamberReadoutKey,compactChamberReadout,compactMissionReadout,earlierMessages,EVENT_READING,messageTime,rememberMessage,revealAbility} from '../src/ui/realtime-hud.js';
 import {feedbackCanReplace} from '../src/ui/realtime-assistance.js';
 import {FIELD_ORDER,TIME} from '../src/data/realtime-rules.js';
-import {fieldMarkup} from '../src/ui/realtime-view.js';
+import {fieldMarkup,fieldRecovery} from '../src/ui/realtime-view.js';
 import {DEFAULT_KEYMAP} from '../src/ui/action-map.js';
 import * as G from '../src/core/game.js';
 import {yieldFloor} from '../src/core/chamber.js';
 import {missionReadout} from '../src/ui/realtime-mission-readout.js';
 import {runCommandCampaign} from '../scripts/command-autoplay.mjs';
 
+test('a missing field offers local recovery without saving practice or Frontier over a career',()=>{
+  for(const kind of ['camp','field','chamber']){
+    const markup=fieldRecovery({kind});
+    assert.match(markup,/role="alert"/);assert.match(markup,/retry-field/);assert.match(markup,/reload-field/);
+    assert.match(markup,/export-field/);assert.doesNotMatch(markup,/exit-/);
+    for(const skirmish of [false,true]){
+      const temporary=fieldRecovery({kind,skirmish,practice:true});
+      assert.match(temporary,skirmish?/exit-skirmish/:/exit-archive/);
+      assert.doesNotMatch(temporary,/reload-field|export-field/);assert.match(temporary,/retry-field/);
+    }
+  }
+});
 test('the common action group is bounded while every learned action remains available in its original order',()=>{
   const ids=[...FIELD_ORDER],before=JSON.stringify(ids),groups=abilityGroups(ids);
   assert.deepEqual(groups.primary,['strike','brace','throw_pilum']);
@@ -96,6 +108,7 @@ test('every campaign mission family keeps its required conditions in compact sta
   }
   assert.ok(council);const before=G.serialize(council),votes=compactChamberReadout(council);
   assert.match(votes.votes,/\d+\/13 support · 7 needed/);assert.match(votes.projection,/projected if you change nothing/);assert.match(votes.deadline,/hours to vote/);
+  assert.equal(votes.estimate,`After rivals ≈ ${votes.projection.match(/\d+\/13/)[0]}`);
   assert.equal(G.serialize(council),before);
   // The compact clock must refresh even if the delegate DOM happens to be
   // identical across two hours; changed forecasts must still refresh it too.
@@ -108,6 +121,7 @@ test('every campaign mission family keeps its required conditions in compact sta
   for(let count=0;council.encounter.status==='active'&&count<30;count++)assert.ok(yieldFloor(council).ok);
   assert.notEqual(chamberReadoutKey(council,markup),activeKey);
   assert.equal(compactChamberReadout(council).deadline,'Vote complete');
+  assert.equal(compactChamberReadout(council).estimate,'');
 });
 
 test('help, mission details and logs start collapsed; required warnings and primary pause remain outside them',()=>{

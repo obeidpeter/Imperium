@@ -61,6 +61,9 @@ test('camp, battle and chamber have one fixed camera: no View choice in the stri
   const state=Game.deserialize(JSON.stringify(fixtures.scenes.find(s=>s.id==='board-ch5-mine').state));
   for(const kind of ['camp','field','chamber']){
     const doc=documentFor(fieldMarkup({state,kind}));
+    const roster=doc.getElementById('rt-roster');
+    assert.equal(roster.getAttribute('role'),'group');
+    assert.equal(roster.getAttribute('aria-label'),'Choose your unit');
     assert.equal(doc.querySelector('[data-role="cameraSelect"]'),null,`${kind}: the camera keeps one bearing; F, Z, H and the wheel move it`);
     assert.equal(doc.querySelector('select'),null,`${kind}: nothing to choose in the strip`);
     assert.ok(doc.querySelector('.rt-top [data-role="pauseButton"]'));assert.ok(doc.querySelector('.rt-top [data-role="menuButton"]'));
@@ -68,6 +71,25 @@ test('camp, battle and chamber have one fixed camera: no View choice in the stri
   assert.ok(documentFor(realtimeEncounterView({state})).querySelector('main.world-first'));
   const chamber=Game.deserialize(JSON.stringify(fixtures.scenes.find(s=>s.id==='board-ch7-council').state));
   assert.ok(documentFor(chamberEncounterView({state:chamber})).querySelector('main.world-first'));
+});
+
+test('narrow controls share the full speech toolbar and announce the order preview once',()=>{
+  const board=id=>Game.deserialize(JSON.stringify(fixtures.scenes.find(s=>s.id==='board-'+id).state));
+  const field=documentFor(fieldMarkup({state:board('ch5-mine'),kind:'field'}));
+  const plan=field.getElementById('rt-order-plan');
+  assert.equal(plan.querySelectorAll('button').length,6);
+  assert.equal(plan.querySelector('[data-role="planReadout"]').getAttribute('aria-live'),'polite');
+  assert.equal(field.querySelector('[data-role="speechToggle"]'),null);
+  const doc=documentFor(fieldMarkup({state:board('ch11-accounts'),kind:'chamber'}));
+  assert.equal(doc.querySelector('[data-role="coalition"]').getAttribute('role'),'group');
+  const toggle=doc.querySelector('[data-role="speechToggle"]');
+  assert.equal(toggle.getAttribute('aria-expanded'),'false');
+  const toolbar=doc.getElementById(toggle.getAttribute('aria-controls'));
+  assert.equal(toolbar.getAttribute('role'),'toolbar');
+  assert.equal(toolbar.getAttribute('aria-label'),'Speeches');
+  assert.equal(doc.querySelector('[data-role="voteEstimate"]').getAttribute('aria-hidden'),'true');
+  assert.ok(doc.querySelector('[data-role="voteProjection"]'));
+  assert.equal(doc.getElementById('rt-order-plan'),null);
 });
 
 test('camp keeps one objective in its strip and the briefing over the world, and never hides what stops the departure (release 12)',()=>{
@@ -101,9 +123,37 @@ test('a missing preparation is named on the camp strip itself, not only in its t
     assert.equal(next.getAttribute('title'),`${problem} · Review departure preparations`,'its tooltip holds the whole of it');
   }
 });
+test('the small camp strip names the destination and keeps its field when a warning arrives',()=>{
+  for(const [chapter,compact] of [[1,'Table'],[8,'Terms'],[9,'Stratagem'],[10,'Convoys']]){
+    const state=camp(chapter);
+    if(chapter!==1)assert.ok(Game.choose(state,Game.getChapter(state).decision.options[0].id).ok);
+    for(const saveProblem of ['','Storage is full.']){
+      const doc=documentFor(createCampaignViews(()=>({state,settings:{},screen:'game',saveProblem})).realtimeCamp());
+      assert.equal(doc.querySelector('.rt-camp-grid').getAttribute('data-key'),'walkable-camp');
+      const task=doc.querySelector('.world-camp-problem');
+      assert.equal(task.getAttribute('data-compact'),compact);
+      assert.match(task.getAttribute('aria-label'),new RegExp(compact,'i'));
+      assert.ok(doc.querySelector('[data-cmd="camp-status"]'));
+    }
+  }
+});
 test('the compact camp shell retains save recovery and conflict takeover outside optional content',()=>{
   const state=camp(5),html=createCampaignViews(()=>({state,screen:'game',settings:{},saveProblem:'Storage is full.',saveConflict:true})).realtimeCamp(),doc=documentFor(html);
   const warning=doc.querySelector('[role="alert"]');assert.match(warning.textContent,/Storage is full/);
   assert.ok(warning.querySelector('[data-cmd="export"]'));assert.ok(warning.querySelector('[data-cmd="takeover"]'));
   assert.equal(warning.closest('details'),null);assert.ok(html.indexOf('role="alert"')<html.indexOf('id="rt-host"'));
+});
+
+test('the camp strip offers one review once preparations are ready. Starting still uses the saved departure command',()=>{
+  const state=camp(1),doc=()=>documentFor(createCampaignViews(()=>({state,screen:'game',settings:{}})).realtimeCamp());
+  assert.ok(Game.departureCheck(state));assert.equal(doc().getElementById('march-menu'),null);
+  assert.ok(Game.choose(state,Game.getChapter(state).decision.options[0].id).ok);
+  assert.ok(!Game.departureCheck(state));
+  const page=doc(),shortcut=page.getElementById('march-menu');
+  assert.equal(shortcut.getAttribute('data-cmd'),'page-overlay');
+  assert.equal(shortcut.getAttribute('aria-controls'),'camp-services');
+  assert.equal(shortcut.getAttribute('data-id'),'services');
+  assert.equal(page.querySelectorAll('[data-cmd="start"]').length,1);
+  assert.equal(page.querySelectorAll('#march-review').length,1);
+  assert.equal(page.querySelectorAll('[data-cmd="known-service"]').length,0);
 });

@@ -32,9 +32,9 @@ export function bindBoardInput(board,{threeD=false,pick,inside,current,hover,sel
     else if(event.key==='Enter'||event.key===' '){event.preventDefault();activate();}
   });
   if(!threeD){
-    for(const type of ['pointerup','pointercancel'])on(type,()=>hold.up());
+    for(const type of ['pointerup','pointercancel'])on(type,event=>hold.up(event));
     on('click',event=>{
-      if(hold.consume())return;
+      if(hold.consume()){pressed=null;return;}
       const near=pressed&&Math.abs(pressed.x-event.clientX)<1&&Math.abs(pressed.y-event.clientY)<1,at=near?pressed:{x:event.clientX,y:event.clientY};
       pressed=null;select(pick(at.x,at.y));
     });

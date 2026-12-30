@@ -127,6 +127,12 @@ test('Courtyard shelters clear walking height, service props fill only authored 
   addChapterFivePilot({root,e,p,m:library.materials,profile,height:()=>0,tileSize:2.5,geometries});root.updateMatrixWorld(true);
   const services=root.userData.chapterFivePilot.services;assert.equal(services.shelters.length,3);assert.equal(services.pads.length,3);
   const roofs=services.shelters.map(s=>root.getObjectByName(s.name));
+  for(const [i,roof] of roofs.entries()){
+    const id=['command','supply','aid'][i],hem=roof.getObjectByName('courtyard '+id+' awning');
+    const bounds=new T.Box3().setFromObject(hem,true),size=bounds.getSize(new T.Vector3());
+    assert.ok(bounds.min.y>3&&size.y>.5,'the hanging edge stays over the heads of the company');
+    assert.ok(Math.max(size.x,size.z)>=services.shelters[i].width-.01,'visible from the low camera across the court');
+  }
   for(let z=-19.7;z<19.8;z+=.65)for(let x=-24.7;x<24.8;x+=.65){
     const gx=Math.floor((x+25)/2.5),gy=Math.floor((z+20)/2.5),tile=e.terrain[gy]?.[gx];if(tile==='wall'||tile==='rock')continue;
     const ray=new T.Raycaster(new T.Vector3(x,2.15,z),new T.Vector3(0,-1,0),0,2.15);

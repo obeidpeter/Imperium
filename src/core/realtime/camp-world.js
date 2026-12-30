@@ -1,6 +1,6 @@
 import {campFor,CAMP_PLACES,campPlaceName,campPersonPresent,campPersonSpot} from '../../data/camps.js';
 import {CAMP_CONTEXT,CAMP_FIELD_DETAILS,tentCells} from '../../data/camp-regions.js';
-import {CHAPTERS} from '../../data/campaign.js';
+import {CHAPTERS,present} from '../../data/campaign.js';
 import {createWorld} from './simulation.js';
 import {FINE,layoutFor,upsampleTerrain,soldierSpec} from './campaign-encounter.js';
 import {actorById,distanceBetween} from './abilities.js';
@@ -86,7 +86,10 @@ function campPresentationBase(state){
   const stores=decision==='civilians'?'transport':decision==='countermine'?'secured':'unassigned';
   const summary=decision==='civilians'?'Households are gathering for the river route; transport has been committed.':
     decision==='countermine'?'Stores are secured for the countermine; households wait under shelter.':'Households and the engineer await your decision.';
-  return {decision,civilianOutcome,stores,waterDetail,engineeringRecovered,stage:state.encounterIndex>0?'river-gate':'tower',summary,
+  const ward={recovering:Math.min(2,(state.company??[]).filter(v=>v.recovery>0).length),
+    stretcher:state.decisions?.ch2==='carry'&&!!state.history?.some(h=>h.id==='ch2-marsh'&&h.result==='won'),
+    scarce:Number.isFinite(state.supplies)&&state.supplies<=2};
+  return {decision,civilianOutcome,stores,waterDetail,engineeringRecovered,ward,stage:state.encounterIndex>0?'river-gate':'tower',summary,
     places:CAMP_PLACES.map(id=>({id,name:campPlaceName(5,id),...point(id)})),
     interactions:interactionsOf(state,camp,point),smithy:smithyOf(camp,point),
     sceneryPads:(camp.sceneryPads??[]).map(p=>{
@@ -124,8 +127,8 @@ function regionalCampPresentation(state){
     if(state.allocation)for(const [id,count]of Object.entries(state.allocation))decisionDetails.push({id:`relief:${id}`,kind:'stores',place:'quartermaster',state:`${id}:${count}`,count,text:`${count} relief convoys are assigned to the ${id}.`});
     if(state.judgment)decisionDetails.push({id:'land-judgment',kind:'justice',place:'principia',state:state.judgment,text:`The entered judgment orders ${state.judgment==='shared'?'shared tenure':'settler priority'}.`});
   }
-  if(state.chapter>=7)decisionDetails.push({id:'mentor-memory',kind:'ceremony',place:'barracks',state:state.decisions?.ch6==='obey'?'vine-stick':'mentor-letter',
-    text:state.decisions?.ch6==='obey'?'Varro’s vine stick rests beside the company roll; his place is not filled by another Varro.':'A letter from Varro rests beside the company roll.'});
+  if(state.chapter>=7)decisionDetails.push({id:'mentor-memory',kind:'ceremony',place:'barracks',state:!present(state,'mentor')?'vine-stick':'mentor-letter',
+    text:!present(state,'mentor')?'Varro’s vine stick rests beside the company roll; his place is not filled by another Varro.':'A letter from Varro rests beside the company roll.'});
   const ids=new Set(chapter.encounters.map(e=>e.id));
   const won=new Map((state.history??[]).filter(h=>ids.has(h.id)&&h.result==='won').map(h=>[h.id,h]));
   const committedRecords=(state.commandCampaign?.records??[]).filter(r=>ids.has(r.id)&&won.has(r.id)).map(r=>({id:r.id,kind:won.get(r.id).kind,opportunity:r.opportunity??null,case:r.case??null}));

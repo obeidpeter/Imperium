@@ -11,7 +11,7 @@ import http from 'node:http';
 import {access,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {serveRequest} from './serve.mjs';
-import {menuCommand,storyScenesOff,revealControl,throttleCpu,watchEventLine} from './ui-smoke-navigation.mjs';
+import {menuCommand,storyScenesOff,revealControl,throttleCpu,watchEventLine,openRoster} from './ui-smoke-navigation.mjs';
 import * as Game from '../src/core/game.js';
 import {runCommandCampaign} from './command-autoplay.mjs';
 import {step} from '../src/core/realtime/simulation.js';
@@ -90,10 +90,12 @@ async function layout(page,label){
     const visible=el=>!el.hidden&&getComputedStyle(el).display!=='none'&&el.getClientRects().length;
     // Release 12: the strip, the bar and the chamber's bands never cover the action region; lessons, a conversation,
     // All actions, the log and an opened Votes & delegates drop over the world by design, inside its own area.
+    // Compact groups use display:contents. Measure their actual buttons.
+    const rail=(selector,child)=>{const el=document.querySelector(selector);return visible(el)?el:[...document.querySelectorAll(child)].find(visible);};
     const panels=[...document.querySelectorAll('.rt-top,.rt-hud,.rt-deploy,.rt-rivals,.rt-field>.rt-status-strip,.rt-chronicle-bar,.rt-chamber-strip')].filter(visible);
     const overlap=panels.filter(el=>{const b=el.getBoundingClientRect();return Math.min(b.right,r.right)-Math.max(b.left,r.left)>1&&Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)>1;}).map(el=>el.className);
     return {viewport:{w:innerWidth,h:innerHeight},canvas:rect(board),overlap,documentWidth:document.documentElement.scrollWidth,documentHeight:document.documentElement.scrollHeight,
-      feedback:rect(document.querySelector('.rt-message-area')),units:rect(document.querySelector('.rt-unit-dock')),actions:rect(document.querySelector('.rt-ability-area')),
+      feedback:rect(document.querySelector('.rt-message-area')),units:rect(rail('.rt-unit-dock','.rt-roster-button')),actions:rect(rail('.rt-ability-area','.rt-primary-actions')),
       panels:panels.map(el=>({name:el.className,...rect(el)})),targetLive:document.querySelector('[data-role="targetLine"]')?.getAttribute('aria-live')};
   });
   assert.deepEqual(result.overlap,[],`${label}: controls, lessons and conversations never cover the action region`);
@@ -102,6 +104,7 @@ async function layout(page,label){
   assert.ok(result.documentHeight<=result.viewport.h+1,`${label}: nothing on the page scrolls`);
   // In the bar the message lines sit above the actions, and never over the units (beside them on a desktop, above on a phone).
   const apart=(a,b)=>a.x+a.w<=b.x+1||b.x+b.w<=a.x+1||a.y+a.h<=b.y+1||b.y+b.h<=a.y+1;
+  assert.ok(result.actions.h>0&&result.units.h>0,`${label}: actions and unit selectors have visible hit areas`);
   assert.ok(result.feedback.y+result.feedback.h<=result.actions.y+1,`${label}: live target/feedback is above the ability row`);
   assert.ok(apart(result.feedback,result.units),`${label}: live target/feedback never covers the unit row`);
   assert.notEqual(result.targetLive,'assertive','Continuous target updates must not repeatedly interrupt speech');
@@ -176,6 +179,8 @@ try{
   await pause(road,false);await road.click('[data-role="listButton"]');
   await road.locator('[data-role="listOptions"] button:not(:disabled)').first().focus();
   assert.equal(await road.evaluate(()=>document.activeElement?.textContent),'Use');
+  const boardBox=()=>road.locator('#rt-board').boundingBox();
+  const runningBox=await boardBox();
   // "Paused." shows for 2.6 s, which a slow frame can outlast: each change of the bar's event line is recorded as it
   // happens, with its tooltip and the world's height at that moment (read-only).
   await road.evaluate(()=>{const line=document.querySelector('[data-role="eventLine"]'),board=document.querySelector('#rt-board');window.__lineSnaps=[];
@@ -183,6 +188,8 @@ try{
       .observe(line,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['title']});});
   await road.keyboard.press('KeyP');await road.waitForFunction(()=>window.__realtime.paused());
   const stopped=await tick(road);await road.waitForTimeout(400);assert.equal(await tick(road),stopped,'P from a Use button stops every simulation tick');
+  await road.waitForSelector('.rt-cmd-badge');
+  assert.deepEqual(await boardBox(),runningBox,'Opening Command Pause keeps the same picking rectangle');
   // The owner's request after Gate 4: the bar's event line keeps its room, so a message coming or going never changes
   // the world's size. "Paused." is said, then clears while the world stays paused (nothing else is said meanwhile).
   await road.waitForFunction(()=>{const a=window.__lineSnaps,i=a.findIndex(x=>x.text==='Paused.');return i>=0&&a.slice(i+1).some(x=>x.text==='');},null,{timeout:15000})
@@ -198,6 +205,8 @@ try{
   await road.evaluate(()=>{const status=document.querySelector('.save-status');window.__saveSnaps=[];
     new MutationObserver(()=>window.__saveSnaps.push(status.textContent)).observe(status,{childList:true,characterData:true,subtree:true});});
   await road.keyboard.press('KeyP');await road.waitForFunction(t=>window.__realtime.world().tick>t,stopped);
+  await road.waitForSelector('.rt-cmd-badge',{state:'hidden'});
+  assert.deepEqual(await boardBox(),runningBox,'Leaving Command Pause keeps the same picking rectangle');
   await road.waitForFunction(()=>window.__saveSnaps.includes('Saving…')&&document.querySelector('.save-status')?.textContent==='Saved',null,{timeout:15000})
     .catch(async()=>assert.fail(`Resuming saves, then the bar says Saved: ${JSON.stringify(await road.evaluate(()=>({seen:window.__saveSnaps,now:document.querySelector('.save-status')?.textContent})))}`));
   evidence.checks.push({name:'Resuming saves the chronicle, and the bar says Saved once it is written',pass:true});
@@ -218,6 +227,10 @@ try{
   for(const viewport of [{width:390,height:844},{width:580,height:700},{width:1280,height:900}]){
     const suffix=viewport.width<480?'phone':viewport.width<900?'narrow':'desktop',field=await restore(viewport,'ch5-mine');
     await stableGuidance(field,`chapter-v-${suffix}`);
+    const height=await field.locator('#rt-board').evaluate(el=>el.getBoundingClientRect().height);
+    assert.ok(height>=viewport.height*.5,'At least half of this viewport is available to the field');
+    const compact=await openRoster(field);
+    if(viewport.width<760)assert.ok(compact,'The compact roster can be expanded');
     const roster=await field.locator('[data-role="squadBar"]').evaluate(el=>({scroll:el.scrollWidth,width:el.clientWidth,cards:[...el.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return {left:r.left,right:r.right,label:b.getAttribute('aria-label'),status:b.querySelector('.rt-standard-status')?.textContent};})}));
     assert.ok(roster.scroll<=roster.width+1,'All squad cards are visible without horizontal scrolling');
     assert.ok(roster.cards.every(r=>r.left>=0&&r.right<=viewport.width),'Every formation stays within the viewport');
@@ -232,9 +245,15 @@ try{
     await field.waitForSelector('[data-role="commandCard"]:not([hidden])');
     await layout(field,`chapter-v-command-${suffix}`);
     await field.locator('#rt-board').focus();await field.keyboard.press('Shift+Digit3');
+    if(compact){
+      await field.waitForFunction(()=>document.querySelector('[data-role="rosterNumber"]').textContent==='#3');
+      assert.ok(await field.locator('[data-role="rosterButton"]').isVisible());
+      await openRoster(field);
+    }
     const selection=await field.locator('[data-role="squadBar"] button.selected').last().evaluate(b=>{
       const r=b.getBoundingClientRect(),p=b.parentElement.getBoundingClientRect();return {left:r.left,right:r.right,parentLeft:p.left,parentRight:p.right};});
     assert.ok(selection.left>=selection.parentLeft-1&&selection.right<=selection.parentRight+1,'A hotkey reveals the selected squad card');
+    if(compact){await field.locator('[data-close-roster]').click();await field.locator('#rt-board').focus();}
     await field.keyboard.press('Home');await field.waitForSelector('[data-role="commandCard"]',{state:'hidden'});
     assert.equal(await field.locator('[data-role="squadBar"] button.selected').count(),0,'Home clears squad command mode');
     assert.equal(await field.locator('[data-role="abilityBar"]').isVisible(),true);

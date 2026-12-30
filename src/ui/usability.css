@@ -76,7 +76,7 @@
 }
 @media(prefers-reduced-motion:reduce){#modal{scroll-behavior:auto}}
 .command-camera-options{border-top:1px solid #b99b6035;border-bottom:1px solid #b99b6035;padding:0 14px}
-.command-camera-options>summary,.command-more-actions>summary{cursor:pointer;min-height:44px;align-content:center;font-size:calc(.86rem * var(--text-scale,1));color:var(--bronze-text)}
+.command-camera-options>summary,.command-more-actions>summary{cursor:pointer;min-height:44px;align-content:center;font-size:calc(.86rem * var(--text-scale,1));color:var(--command-bronze,var(--bronze-text))}
 .command-camera-options .battle-camera{border:0;padding:8px 0}
 .command-more-actions{margin-top:8px;border-top:1px solid #b99b6035}
 .field-guide details{font-size:calc(.88rem * var(--text-scale,1));line-height:1.5}

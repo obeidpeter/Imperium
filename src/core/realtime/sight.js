@@ -8,6 +8,7 @@ export const SMOKE_RADIUS=2.5;
 // A tower's deck (walls are their own cells) hides what lies behind it below its height.
 const STANDING=STRUCTURES.tower.deck;
 export function smokeBetween(world,a,b){
+  if(!world.objects?.length&&!world.smokeClouds?.length)return false;
   const dx=b.x-a.x,dz=b.z-a.z,l2=dx*dx+dz*dz;
   const crosses=(ox,oz,radius)=>{
     const t=l2?Math.max(0,Math.min(1,((ox-a.x)*dx+(oz-a.z)*dz)/l2)):0;

@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {newGame,choose,startEncounter,endTurn,serialize,deserialize,soldierCommand} from '../src/core/game.js';
 import {CONFIG} from '../src/config.js';
 import {createSaveStore,saveCode,restoreCode} from '../src/ui/storage.js';
+import {commitReplacement} from '../src/ui/session-gate.js';
 
 let activeOptions;
 const importStorage=async()=>({...createSaveStore(activeOptions),saveCode,restoreCode});
@@ -114,6 +115,41 @@ test('SAV-05 invalid newer local checksum falls back to valid IDB without deleti
   const badText=JSON.stringify(broken);env.local.set(CONFIG.saveKey,badText);
   const loaded=await (await importStorage()).loadLocal();assert.deepEqual(loaded.state,state);
   assert.equal(env.local.get(CONFIG.saveKey),badText);
+}));
+
+test('matching payloads still require a valid envelope and checksum in both stores',async()=>withPlatform(async env=>{
+  const store=await importStorage(),state=newGame('The same soldier');
+  await store.saveLocal(state);
+  const first=structuredClone(env.idb);
+  const invalid={...first,sequence:999,checksum:'invalid'};
+  // Identical data with invalid metadata must never win or seed a recovery.
+  env.idb=invalid;
+  await store.saveLocal(state);
+  assert.equal(env.idb.sequence,2);
+  assert.deepEqual(env.idb.recovery,[]);
+  const archived=await store.listUnreadableSaves();
+  assert.equal(archived.length,1);
+  assert.deepEqual(JSON.parse(await store.readUnreadableSave(archived[0].index)),invalid);
+  const wrapped=JSON.stringify(JSON.stringify({...first,sequence:1234}));
+  env.local.set(CONFIG.saveKey,wrapped);
+  await store.saveLocal(state);
+  assert.equal(env.idb.sequence,3);
+  const other=(await store.listUnreadableSaves()).find(e=>e.source==='localStorage');
+  assert.equal(await store.readUnreadableSave(other.index),wrapped);
+}));
+
+test('a delayed save keeps its private snapshot and later loads cannot mutate the previous revision',async()=>withPlatform(async env=>{
+  const store=await importStorage(),state=newGame('First soldier');
+  await store.saveLocal(state);
+  const saving=store.saveLocal(state);
+  state.name='Renamed after capture';await saving;
+  const loaded=await store.loadLocal();
+  assert.equal(loaded.state.name,'First soldier');
+  loaded.state.name='An unrelated change';
+  assert.equal((await store.loadLocal()).state.name,'First soldier');
+  await store.saveLocal(state);
+  assert.equal((await store.loadLocal()).state.name,'Renamed after capture');
+  assert.equal(env.idb.sequence,3);
 }));
 
 test('SAV-06 compressed save code round-trips complete active encounter and start snapshot',async()=>withPlatform(async()=>{
@@ -408,6 +444,44 @@ test('DESK-05 a save file that cannot be written is reported, while the store ke
   await assert.rejects(desk.saveLocal(newGame('Written')),error=>error.code==='SAVE_FILE_UNAVAILABLE'&&/save file could not be written/.test(error.message));
   assert.equal((await createSaveStore(env.options).loadLocal()).state.name,'Written','The profile kept the save');
   file.fail=false;await desk.saveLocal(newGame('Written'));assert.equal(JSON.parse(file.text).payload,env.idb.payload,'The next save writes the file');
+}));
+
+for(const kind of ['import','recovery'])test(`desktop ${kind} publishes the committed chronicle with a warning when file sync fails`,async()=>withPlatform(async env=>{
+  const file=fakeFile(),options={...env.options,mirror:file.mirror},store=createSaveStore(options);
+  const replacement=newGame('Replacement'),original=newGame('Original');
+  if(kind==='recovery')await store.saveLocal(replacement,{replace:true});
+  await store.saveLocal(original,{replace:true});
+  const [checkpoint]=await store.listRecoverySaves();
+  const oldFile=file.text;
+  file.fail=true;
+  let screen=original,warning;
+  await commitReplacement({
+    ...(kind==='recovery'
+      ?{load:()=>store.restoreRecovery(checkpoint.id,{confirmed:true,expectedSequence:checkpoint.currentSequence})}
+      :{load:async()=>replacement,save:value=>store.saveLocal(value,{replace:true})}),
+    publish:(state,problem)=>{screen=state;warning=problem;}
+  });
+  assert.deepEqual(screen,replacement);
+  assert.equal(serialize(screen),env.idb.payload);
+  assert.match(warning,/save file could not be written/);
+  assert.equal(file.text,oldFile);
+  assert.ok((await store.listRecoverySaves()).some(entry=>entry.name===original.name));
+  file.fail=false;
+  if(kind==='import')await store.saveLocal(screen); // in-session retry
+  const relaunched=await createSaveStore(options).loadLocal(); // recovery retries at startup
+  assert.deepEqual(relaunched.state,screen);
+  assert.equal(JSON.parse(file.text).payload,serialize(screen));
+}));
+
+test('a replacement with no durable local commit never publishes a new campaign',async()=>withPlatform(async env=>{
+  const file=fakeFile(),store=createSaveStore({...env.options,mirror:file.mirror});
+  await store.saveLocal(newGame('Kept'));const before=file.text;
+  env.localFails=true;env.idbWriteFails=true;
+  await assert.rejects(commitReplacement({
+    load:async()=>newGame('Uncommitted'),save:value=>store.saveLocal(value,{replace:true}),
+    publish:()=>assert.fail('A failed local write cannot replace the active chronicle')
+  }),{code:'SAVE_UNAVAILABLE'});
+  assert.equal(file.text,before);assert.equal(JSON.parse(env.idb.payload).name,'Kept');
 }));
 
 for(const backend of ['both','idb','local'])test(`DESK-06 failed file writes survive relaunch within one checkpoint (${backend})`,async()=>withPlatform(async env=>{

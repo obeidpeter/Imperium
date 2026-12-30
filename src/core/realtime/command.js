@@ -1,3 +1,4 @@
+import {observedVolley} from './scout-report.js';
 import {COMMAND,FORMATION_ORDER,HORSE_ORDERS,ORDERS} from '../../data/realtime-squads.js';
 import {TIME} from '../../data/realtime-rules.js';
 import {actorById,hostile} from './abilities.js';
@@ -56,7 +57,7 @@ export function reservedCommand(world){
 // What replacing the orders of these squads would give back: a point returns
 // only when its whole order is replaced, and only from this round's pool. A
 // formation's single point passes to the squads of its group still waiting.
-function replaced(world,ids){
+export function replaced(world,ids){
   const round=roundNow(world),gone=new Set(ids);let back=0;
   for(const q of world.queue){
     if(q.kind!=='order'||!q.payload.squads.some(id=>gone.has(id)))continue;
@@ -74,13 +75,22 @@ function replaced(world,ids){
 
 // Whether an order may be given now: null, or its reason code. payload:
 // { squads:[ids], order:{ kind, x?, z?, targetId? } }. Pure.
+export function validFacing(o){
+  if(o?.fx===undefined&&o?.fz===undefined)return true;
+  return Number.isFinite(o.fx)&&Number.isFinite(o.fz)&&Math.abs(o.fx*o.fx+o.fz*o.fz-1)<1e-6;
+}
 export function orderProblem(world,payload){
   if(!world.command)return 'NO_SQUAD_SELECTED';
+  if(!validFacing(payload?.order))return 'NO_TARGET';
   const ids=Array.isArray(payload?.squads)?[...new Set(payload.squads)]:[];
   if(!ids.length)return 'NO_SQUAD_SELECTED';
   if(ids.some(id=>!commandable(world,squadById(world,id))))return 'NO_TARGET';
   const order=payload.order,kind=order?.kind,def=ORDERS[kind];if(!def)return 'NO_TARGET';
   if(def.formation){if(ids.length>FORMATION_ORDER.maxSquads)return 'SQUADS_TOO_FAR_APART';if(formationGroup(world,ids).left.length)return 'SQUADS_TOO_FAR_APART';}
+  if(kind==='decoy'){
+    const counter=observedVolley(world)?.feint?.payload;
+    if(!counter||ids.length!==1||ids[0]!==counter.squads[0]||order.targetId!==counter.order.targetId)return 'NO_TARGET';
+  }
   if(kind==='advance'&&!(Number.isFinite(order.x)&&Number.isFinite(order.z)))return 'NO_TARGET';
   // The horse's orders (release 7): cavalry only; a feigned retreat may name where it rides.
   if(def.horse&&ids.some(id=>!HORSE_ORDERS.roles.includes(squadById(world,id).role)))return 'NOT_HORSE';

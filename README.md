@@ -1,6 +1,14 @@
 # IMPERIUM: From Recruit to Emperor
 
-## In development: 0.40, real time with pause (Phases 0–4)
+## 0.40.0 · Campaign and command update
+
+Play the [full campaign](docs/player-guide-0.40.md) in either control mode. A recruit’s choice at the pay chest can be read back at Milan and challenged in the Senate. Protect a convoy, petition for relief and decide which outstanding promise to honour first at accession. New careers use the same mission goals and debrief accounting in both modes. Older chronicles retain their original mission requirements.
+
+- **Keep your record.** Export individual save slots, recover earlier records and review which checkpoint a code restores. Use Archive to revisit an earned departure or practise a turning point without changing the active chronicle.
+- **Plan the order.** Pause, pick a standard, check the direction, width and blocked ground, then confirm. Try the lightweight 2D offline option on devices with limited storage. Adjust speech, ambience, effects and music separately.
+- **Check a build.** The [verification guide](docs/campaign-validation.md) covers simulation, local performance reports, browser checks and packaged transfers. The [playtest notebook](docs/playtest-kit.md) includes seven earned saves for observer-led sessions.
+
+## Real time with pause and turn-based play
 
 New Game explicitly offers **Real-time with pause** and **Turn-based** controls. With no stored preference, it recommends real-time; retained preferences and existing chronicles keep their chosen controls. Ordinary **Settings → Controls** lets you change modes safely in camp, while an active encounter retains its controls and Retry checkpoint. No developer mode or `?dev` URL is required. See the current [player experience polish notes](docs/player-experience-polish.md) for implementation, verification and remaining limitations.
 
@@ -331,13 +339,14 @@ To publish the free demo instead, use the build command `node scripts/build.mjs 
 
 ## Saving, offline play, and sharing
 
-- Actions autosave through an IndexedDB transaction, with a localStorage mirror where available. Concurrent tabs use a checked sequence; a stale tab must explicitly load the latest chronicle to continue. If IndexedDB is unavailable, localStorage saving requires Web Locks. Unsafe writes fail closed while in-memory play and export remain available.
+- Actions autosave through an IndexedDB transaction, with a localStorage mirror where available. A stale tab must load the latest chronicle to continue. When IndexedDB is unavailable, browser saves use Web Locks and a local revision check through Cache Storage and Web Crypto. If the browser cannot verify a write, play in memory and export a save code. See [save safety and recovery](docs/save-recovery.md).
 - **Menu → Settings → Saves & offline → Recover older progress** previews and restores one of the last three distinct checkpoints or replaced chronicles. The displaced current save joins that recovery history.
 - **Export save code**, on the same page, exports a checked portable save, including the active encounter checkpoint. **Import save code** validates the code before asking to replace the current campaign.
 - In the desktop app, every save is also written to a file, `saves/campaign.json` in the app's folder (`%APPDATA%\Imperium` on Windows), which Steam Cloud can sync. Progress that did not reach the file is written to it at the next launch. A file changed outside the game, for example by Steam Cloud from another computer, is loaded, and this computer's progress is kept under **Recover older progress** ([docs/desktop.md](docs/desktop.md)).
 - Retry restores the entire encounter-start snapshot, including the random seed and staged promises. Rewards are committed when the result is recorded, once per encounter.
 - The first save requests persistent browser storage. A browser may decline that request, so keep a save code independently.
-- The production service worker first caches the shell and opening artwork. Every chapter requests its own artwork plus the shared 3D renderer and materials; shared cached files are reused. Suitable connections may prefetch the next chapter. **This chapter is ready offline** covers the current chapter only. To keep the whole campaign and standalone study, choose **Download all chapters** (Menu → Settings → Saves & offline) and wait for **All chapters available offline**. The same page offers **Retry chapter download** for missing chapter resources. A new version of the site activates after old tabs close, preserving the current encounter. HTTPS or a local secure-context exception is required for browser service workers. The desktop app has no service worker: every chapter is installed with it.
+- On the web, **This chapter is ready offline** covers the current chapter in your selected view. The 2D tactical view skips 3D scenery models. The 3D view includes those models and adds tactical artwork when you choose painted figures. Changing views downloads only missing files. If you're offline, you can return to a view you've already downloaded. Suitable connections may prefetch artwork for the next chapter.
+- To keep the whole campaign, every view and the standalone study, choose **Download all chapters** in **Menu → Settings → Saves & offline** and wait for **All chapters available offline**. The same page offers **Retry chapter download** for missing files. The service worker requires HTTPS or a local secure context. It caches the shell and opening artwork first and activates new versions after old tabs close. The desktop app installs every chapter with the game.
 - On iPhone, Safari’s **Share → Add to Home Screen** provides the installation path. Real-device installation, long-term storage retention, and platform share menus require device testing.
 - The ending can create a PNG reign card with the ruler’s name, broad choices, accession route, and configured game link. It omits character fates. Download and device sharing happen only on the player’s action.
 
@@ -421,7 +430,7 @@ The [contributor guide](CLAUDE.md) lists every command and browser check, includ
 
 `npm test` automatically runs `scripts/prepare-tests.mjs` first. It sequentially generates the legal campaign checkpoints, graphics scenes, graphics action cases and all-chapter 3D review checkpoints, then starts the tests. Generated `tests/fixtures/` files are excluded from the source archive and repository; their generators and the fixed `tests/compatibility/` inputs are included. For a direct `node --test` invocation on a fresh source copy, run `node scripts/prepare-tests.mjs` first.
 
-`npm run verify` runs that preparation and test sequence, autoplay, build and asset/offline checks. `node scripts/autoplay.mjs --fixtures` separately regenerates the legal-route chapter checkpoints and trace used for browser checks. The full-route runner starts at New Game and uses the same legality-enforced commands as the browser; chapter injection belongs only to separately identified development scenarios.
+`npm run verify` runs that preparation and test sequence, checks the six challenge starts against three fresh careers, then runs autoplay, the build and asset/offline checks. `node scripts/autoplay.mjs --fixtures` separately regenerates the legal-route chapter checkpoints and trace used for browser checks. The full-route runner starts at New Game and uses the same legality-enforced commands as the browser; chapter injection belongs only to separately identified development scenarios.
 
 The earlier 0.3 release changed gameplay, campaign scenes, the phone action loop and local save recovery. Its [campaign improvements](docs/campaign-improvements.md), [save recovery](docs/save-recovery.md), and [playability verification report](docs/archive/playability-verification.md) remain historical evidence. The [graphics report](docs/archive/graphics-verification.md) documents 0.4; the [aesthetic report](docs/archive/aesthetic-verification.md) documents 0.2. Those are not measurements of version 0.7. The [physical-device and human playtest kit](docs/playtest-kit.md) remains available for further evaluation.
 

@@ -1,3 +1,5 @@
+import {validFacing} from './command.js';
+import {CHAMPION_SIGNATURES} from './path-combat.js';
 import {WORLD_VERSION} from './simulation.js';
 import {STREAMS} from './rng-streams.js';
 import {ITEMS} from '../../data/realtime-rules.js';
@@ -10,6 +12,7 @@ import {STRUCTURE_HEIGHTS} from '../../data/structures.js';
 // a save code can come from anywhere. These checks bound every list and type
 // the systems read; they never repair a world, only refuse it.
 
+const validDecoy=(o,active=false)=>o?.kind!=='decoy'||str(o.targetId)&&(!active||int(o.since,0,1e7)&&num(o.x)&&num(o.z));
 const SIDES=new Set(['player','ally','enemy','neutral']),STATUS=new Set(['active','won','lost']);
 const num=n=>typeof n==='number'&&Number.isFinite(n),int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max,str=(s,max=120)=>typeof s==='string'&&s.length<=max;
 const TERRAIN=new Set(['grass','marsh','sand','road','rock','ford','high','wall','chamber','river','stone','camp','floor','bench','rubble','ditch']);
@@ -24,6 +27,9 @@ export function validateWorld(world,fail){
   if(world.layout!==undefined&&(!world.layout||!['kx','ky'].every(k=>Array.isArray(world.layout[k])&&world.layout[k].length<=20&&world.layout[k].every(n=>int(n,1,8)))))
     fail('real-time map layout.');
   if(!Array.isArray(world.actors)||world.actors.length>240||new Set(world.actors.map(a=>a?.id)).size!==world.actors.length)fail('real-time actors.');
+  const onMap=p=>p&&num(p.x)&&num(p.z)&&p.x>=0&&p.z>=0&&p.x<=m.width*2.5&&p.z<=m.height*2.5;
+  if(world.smokeClouds!==undefined&&(!Array.isArray(world.smokeClouds)||world.smokeClouds.length>64||
+    world.smokeClouds.some(c=>!onMap(c)||!num(c.radius)||c.radius<=0||c.radius>50||!int(c.until,0,1e7+1000))))fail('signal smoke.');
   for(const a of world.actors){
     if(!a||!str(a.id,40)||!str(a.name)||!SIDES.has(a.side)||![a.x,a.z,a.px,a.pz,a.fx,a.fz,a.hp,a.maxHp,a.stamina,a.maxStamina].every(num)
       ||a.x<0||a.z<0||a.x>m.width*2.5||a.z>m.height*2.5||a.hp<0||a.hp>a.maxHp||a.maxHp<1||a.maxHp>400||typeof a.alive!=='boolean'
@@ -31,6 +37,12 @@ export function validateWorld(world,fail){
       ||(a.talk!==undefined&&a.talk!==null&&!(typeof a.talk==='object'&&str(a.talk.tree,60)))
       // A convoy's progress along its road (field-missions.js).
       ||(a.convoyLeg!==undefined&&!int(a.convoyLeg,0,8)))fail('real-time actor.');
+    if(a.telegraph!=null){
+      const t=a.telegraph,sig=Object.hasOwn(CHAMPION_SIGNATURES,a.id)&&CHAMPION_SIGNATURES[a.id];
+      if(!sig||a.role!=='champion'||!onMap(t)||!num(t.fx)||!num(t.fz)||Math.abs(Math.hypot(t.fx,t.fz)-1)>.001||
+        !int(t.start,0,world.tick)||!int(t.contact,t.start+1,t.start+100)||!str(t.name)||t.radius!==sig.radius||t.arc!==sig.arc||
+        !world.actors.some(o=>o?.id===t.targetId))fail('champion warning.');
+    }
   }
   if(!Array.isArray(world.party)||world.party.length>3||world.party.some(id=>!world.actors.some(a=>a.id===id)))fail('real-time party.');
   if(!world.actors.some(a=>a.id===world.heroId)||!world.actors.some(a=>a.id===world.controlled))fail('real-time soldier.');
@@ -122,6 +134,7 @@ function validateSquads(world,fail){
       ||!int(q.maxMen,1,12)||!Array.isArray(q.members)||q.members.length>12||q.members.some(id=>ids.get(id)?.squadId!==q.id)
       ||!Array.isArray(q.path)||q.path.length>400||(q.formation!==null&&!['line','shield-wall','wedge'].includes(q.formation))
       ||(q.standing!==null&&(!Array.isArray(q.standing)||q.standing.length>4||q.standing.some(slot=>squadSlotProblem(slot))))
+      ||!validFacing(q.order)||!validDecoy(q.order,true)||!validFacing(q.pending?.order)||!validDecoy(q.pending?.order)
       ||(q.pending!==null&&(typeof q.pending!=='object'||!int(q.pending.at,0,1e7)||!int(q.pending.cost,0,8)||!ORDERS[q.pending.order?.kind]||!str(q.pending.group??'',24)))
       ||(q.order!==null&&(typeof q.order!=='object'||!str(q.order.kind,20)))
       // What it has seen (squad-sight.js), the band's preference and a feint's ground (squad-ai.js).
@@ -134,6 +147,6 @@ function validateSquads(world,fail){
   if(world.actors.some(a=>a.squadId!==undefined&&!world.squads.some(q=>q.id===a.squadId)))fail('real-time squad member.');
   const c=world.command;
   if(c!==undefined&&c!==null&&(typeof c!=='object'||!int(c.capacity,0,8)||!int(c.left,0,8)||c.left>c.capacity||!int(c.round,1,1e5)))fail('real-time command.');
-  if(world.queue.some(q=>q.kind==='order'&&(!Array.isArray(q.payload?.squads)||q.payload.squads.length>6||!ORDERS[q.payload.order?.kind]||typeof q.payload.costs!=='object')))
+  if(world.queue.some(q=>q.kind==='order'&&(!validFacing(q.payload?.order)||!validDecoy(q.payload?.order)||!Array.isArray(q.payload?.squads)||q.payload.squads.length>6||!ORDERS[q.payload.order?.kind]||typeof q.payload.costs!=='object')))
     fail('real-time orders.');
 }

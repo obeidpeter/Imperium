@@ -1,3 +1,4 @@
+import {returnBriefMarkup} from './career-readout.js';
 import {CHAPTERS} from '../data/campaign.js';
 import {esc,roman} from './view-helpers.js';
 import {heroPortrait} from './art.js';
@@ -30,7 +31,7 @@ export function chronicleCard(state){
     `<div class="chronicle-copy"><p class="eyebrow">${finished?'YOUR CHRONICLE IS COMPLETE':'YOUR CHRONICLE'}</p><h2 id="chronicle-title">${esc(state.name)}</h2>`+
     `<p class="chronicle-chapter">Chapter ${roman(chapter.id)} of ${roman(CHAPTERS.length)} · ${esc(chapter.title)}</p>`+
     `<p class="chronicle-meta">${esc(state.rank)} · ${esc(chapter.location)} · ${esc(chapter.year)}</p>`+
-    `<ol class="chronicle-progress" aria-hidden="true">${steps}</ol><p class="chronicle-count">${count} of ${CHAPTERS.length} chapters complete</p></div>`+
+    `<ol class="chronicle-progress" aria-hidden="true">${steps}</ol><p class="chronicle-count">${count} of ${CHAPTERS.length} chapters complete</p>${returnBriefMarkup(state)}</div>`+
     `<div class="chronicle-actions"><button class="primary" data-cmd="continue">Continue your chronicle <span aria-hidden="true">→</span></button>`+
     `<button class="ghost hero-restore" data-cmd="new">Begin a new chronicle</button></div></section>`;
 }

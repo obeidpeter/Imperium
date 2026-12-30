@@ -1,6 +1,14 @@
 import * as T from '../../vendor/three/three.module.js';
 import {sampleWorldWind} from './world-weather.js';
 
+// The authored release anchor and impact point describe the missile tip, not
+// its mesh origin. Preserve those endpoints through either projectile scale.
+export function positionProjectileTip(projectile,from,to,progress){
+  const t=Math.max(0,Math.min(1,progress)),tip=from.clone().lerp(to,t),direction=to.clone().sub(from);tip.y+=Math.sin(t*Math.PI)*1.8;
+  direction.y+=Math.cos(t*Math.PI)*Math.PI*1.8;direction.normalize();
+  projectile.position.copy(tip);projectile.lookAt(tip.clone().add(direction));projectile.position.addScaledVector(direction,-1.01*projectile.scale.z);
+}
+
 export function createParticleMask(){
   const size=32,data=new Uint8Array(size*size*4);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){

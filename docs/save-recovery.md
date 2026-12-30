@@ -8,11 +8,27 @@ A checkpoint boundary changes when chapter, phase, encounter index/status, a rec
 
 Current and history envelopes are written together as one record in IndexedDB and one mirrored localStorage value. Historical entries do not recursively contain older history. Each payload retains its own checksum and must pass the same game-state validation as a normal load. A corrupt current payload can leave usable history, but recovery is never silently applied. If the whole browser record or site data is deleted, the history may be lost too; keep an exported save independently.
 
+## Quick save and five named slots
+
+Manual saves stay on this device. They use their own versioned records in IndexedDB with a local storage fallback. The browser reads the older shared collection, copies only missing records, reads them back and retains the original. A malformed collection blocks replacement. Individual damaged entries can be downloaded unchanged. Intact slots can still be exported if migration runs out of room. A confirmed deletion leaves a marker when necessary to prevent a retained original from restoring the deleted slot.
+
+Open Saves to export a slot, inspect the proposed load, or explicitly remove an unwanted copy. Save payloads take precedence over thumbnails when storage is short. Download the old collection before discarding it. Review a migrated slot in the game first. Neither a portable code nor the desktop chronicle backup includes the manual library. Use the individual exports to retain it when moving devices.
+
+The separate local Archive can retain three successful departures per encounter. A library failure leaves the main chronicle intact. Turning points are held only while that encounter is in memory. Starting practice or a Frontier session leaves Continue and Export pointing at the real chronicle.
+
+## Returning to a live encounter
+
+Pause and wait for **Saved** before leaving. **Continue your chronicle** restores that point with the clock stopped. Playing a single round saves again at the end of the round. When you resume ordinary play, the first active tick consumes the previous resume point. Until the next pause, reloading starts the encounter again. Exact retry always uses the original encounter start.
+
+If an earlier write is still pending, the save indicator stays busy until the latest pause for that campaign has been stored. A conflict with another tab interrupts this process. Export the progress you want to keep before deciding which copy to load.
+
 ## Concurrency and durability
 
 IndexedDB reads the latest record, checks the expected sequence, increments that sequence, and writes current state plus history in **one readwrite transaction**. IndexedDB serializes transactions on that store across tabs. This compare-and-write is still enforced when Web Locks is absent and when localStorage is disabled.
 
-When Web Locks is available it also serializes the save operation and allows a safe localStorage-only fallback if IndexedDB fails. If neither transactional IndexedDB nor Web Locks is usable, the service refuses unsafe writes rather than claiming success. The in-memory campaign and portable export remain available. A rejected save does not roll back in-memory gameplay by itself; the UI must show the persistent save problem and preserve Export.
+When IndexedDB is unavailable, manual and automatic saves require Web Locks, Cache Storage and Web Crypto. A Web Lock orders the writers. Another tab can still see the previous localStorage value for a short time after it acquires that lock. The game checks a separate SHA-256 revision for each fallback record before allowing a change. The local cache `imperium-save-revisions-v1` stores revision digests and which store to use. Automatic saves also record the revision of an IndexedDB commit, so a tab using only localStorage can detect a stale mirror. The first manual library selection takes the same lock as an update. No network request or additional copy of a save is involved. The game's offline update process leaves this cache alone.
+
+If a revision differs, the game can wait up to half a second for the browser's storage event. It will only write on an exact match. A failed local write restores the previous revision so the save can retry without a picture. If the browser closes during the write and the two stores still disagree, the game blocks further changes to that record. Export your current progress and the affected slots before closing other tabs and reopening the game. If the conflict persists, keep those backups and import the code into a fresh browser profile. Clearing site data also removes saves.
 
 The service resolves a save only after its IndexedDB transaction commits, or a protected localStorage write succeeds. It reads both stores and chooses the newest valid current record. A failed mirror cannot erase a newer valid record in the other store. Checkpoint validation and bounded history also apply to fallback writes.
 
@@ -37,7 +53,11 @@ The default production database remains `sacramentum`, store `saves`, record `ca
 
 ## Verification and isolated browser harness
 
-`node --test tests/storage.test.mjs` currently passes **25 targeted tests**. These import the actual storage module and use transactional platform doubles. They verify transaction completion, mirrored/fallback stores, concurrent stale-write rejection without Web Locks, a denied Web Locks request, unsafe fallback refusal, bounded history, non-mutating preview, explicit restore and sequence checks, current/history corruption, takeover notifications, and legacy portable formats. They are not evidence of physical devices or browser eviction.
+Run `node --test tests/manual-saves.test.mjs tests/storage.test.mjs tests/session-boundaries.test.mjs` to check storage and save coordination. The tests use the production modules with simulated platform services. They cover transaction completion, stale renderer views, quota and cache failure, unavailable Web Locks, a delayed checkpoint, bounded history, preview and restore, corruption, takeover notifications and older save codes.
+
+After a build, run `npm run smoke:tabs` to race two pages on a disposable local origin. The test exercises both backends, imports all six older slots, verifies the winning saves, rejects stale writes and checks a transition back to IndexedDB and then to the fallback. It also opens new libraries with the tabs disagreeing about database availability and races autosaves between those backends. Set `TAB_RACES=100` for a longer run. Set `PLAY_BROWSER=firefox` or `PLAY_BROWSER=webkit` to select another installed Playwright browser.
+
+After building the game, run `ACCESS_CASE=checkpoint npm run smoke:access` in a POSIX shell for a browser test with a real Web Lock. It records two pauses before releasing the lock, reloads, plays one round and checks the next reload. See [campaign validation](campaign-validation.md) for the complete input checks. Browser eviction and device shutdown still need separate checks.
 
 Serve the source project and open:
 

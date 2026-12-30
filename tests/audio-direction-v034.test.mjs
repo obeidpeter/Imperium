@@ -10,7 +10,7 @@ test('V034 twelve chapter directions stay bounded, deterministic and separate fr
     assert.deepEqual(audioDirection(state),result);assert.equal(JSON.stringify(state),before);assert.ok(Object.isFrozen(result));titles.add(result.title);profiles.add([result.musicHz,result.ambienceHz,result.ambiencePan].join('|'));
     assert.ok(result.musicHz>=3000&&result.musicHz<=12000);assert.ok(result.ambienceHz>=2200&&result.ambienceHz<=12000);assert.ok(Math.abs(result.ambiencePan)<=.08);
     assert.equal(result.mood,'calm');assert.equal(result.musicGain,1);assert.ok(SOUND_FILES[soundscapeFor(state).music]);
-  }assert.equal(titles.size,12);assert.equal(profiles.size,12);assert.equal(Object.keys(SOUND_FILES).length,14);
+  }assert.equal(titles.size,12);assert.equal(profiles.size,12);assert.equal(Object.keys(SOUND_FILES).length,18);
 });
 
 test('V034 concealed units and future campaign outcomes cannot leak into the soundtrack',()=>{

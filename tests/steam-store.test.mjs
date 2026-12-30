@@ -42,6 +42,9 @@ test('the kinds the disclosure names follow each record, derived files included'
   assert.equal(kind('assets/models/roman-human-v017.glb'),'makehuman');
   const audio=manifest.assets.filter(a=>a.path.startsWith('assets/audio/')).map(a=>kind(a.path));
   assert.deepEqual([...new Set(audio)].sort(),['music','sound','voice']);
+  const recordings=audio.filter(kind=>kind==='voice').length;
+  assert.equal(Number(storePage.match(/(\d+) English voice recordings/)?.[1]),recordings,'store language notes count the shipped voice recordings');
+  assert.match(storePage,/\| English \| yes \| no \| yes \|/,'partial narration is listed with subtitles');
   assert.equal(sourceKind({path:'x',source:{method:'Something new'}}),null,'an unknown source is never guessed');
   assert.equal(sourceKind({path:'x',source:{method:'Original AI generation through the connected Runway tool',model:'a-new-model'}}),null);
 });

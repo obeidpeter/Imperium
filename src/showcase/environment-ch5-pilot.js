@@ -176,22 +176,45 @@ function addCourtyardServices({root,e,p,m,height,tileSize,geometries},parent){
     const x=edge==='north'?place.x:hx-tileSize*.5,z=edge==='north'?-hz+tileSize*.5:place.z;
     const g=p.group(parent,x,height(x,z),z,edge==='north'?0:-Math.PI/2);g.name=`courtyard ${id} shelter`;
     const ceiling=3.8;
+    // The camera is nearly level with the roof in the horizon view. Give
+    // each court a low-hanging hem, and carry its braces down to the wall
+    // posts. Everything below head height remains inside the wall cell.
+    const binding=id==='command'?m.red:id==='aid'?m.ivory:m.rope;
     for(const side of [-1,1]){
       const u=side*width*.46;
-      p.plank(g,u,ceiling/2,0,.19,ceiling,.19,m.darkWood);
-      // The low end stays inside the blocked perimeter. Braces enter the
-      // open floor only above an upright figure's head.
-      p.beam(g,[u,2.3,.9],[u,ceiling,depth*.55],.075,m.wood);
-      p.beam(g,[u,ceiling,-.18],[u,ceiling,depth],.10,m.wood);
+      p.plank(g,u,ceiling/2,0,.24,ceiling,.24,m.darkWood);
+      p.beam(g,[u,2.3,0],[u,ceiling,depth*.57],.092,m.wood);
+      p.beam(g,[u,ceiling,-.18],[u,ceiling,depth+.12],.10,m.wood);
+      p.plank(g,u,ceiling-.28,depth+.03,.29,.58,.085,binding);
     }
+    p.beam(g,[-width*.5,ceiling,0],[width*.5,ceiling,0],.10,m.darkWood);
     p.beam(g,[-width*.5,ceiling,depth],[width*.5,ceiling,depth],.09,m.darkWood);
     const geo=p.geo(new T.PlaneGeometry(width,depth,8,8));geo.rotateX(-Math.PI/2);const a=geo.attributes.position;
     for(let i=0;i<a.count;i++){
       const zz=a.getZ(i)+depth/2,xx=a.getX(i);a.setXYZ(i,xx,ceiling+.10-.18*Math.sin(zz/depth*Math.PI)*Math.cos(xx/width*Math.PI),zz);
     }
     geo.computeVertexNormals();p.mesh(g,geo,m.cloth);
-    // A restrained dyed edge distinguishes command and aid without text.
-    for(const side of [-1,1])p.plank(g,side*width*.4,ceiling-.15,depth,.36,.35,.035,id==='aid'?m.cloth:m.red);
+    // Three widths of cloth, with separate seams and the weight of the
+    // fabric visible between ties. A matching side panel faces the gate.
+    const hem=(length,drop,material)=>{
+      const part=p.geo(new T.PlaneGeometry(length,1,18,2)),a=part.attributes.position;
+      for(let i=0;i<a.count;i++){
+        const u=a.getX(i)/length+.5,t=.5-a.getY(i);
+        const hang=drop+.145*Math.sin(u*3*Math.PI)**2;
+        a.setXYZ(i,a.getX(i),ceiling+.10-t*hang,.04+.044*Math.sin(u*12*Math.PI)*t);
+      }
+      part.computeVertexNormals();return p.mesh(g,part,material);
+    };
+    const front=hem(width,.42,id==='aid'?m.cloth:binding);
+    front.name='courtyard '+id+' awning';front.position.z=depth+.04;
+    for(const side of [-1,1]){
+      const valance=hem(depth,.34,m.cloth);
+      valance.position.set(side*width/2,0,depth/2);valance.rotation.y=side*Math.PI/2;
+    }
+    for(const u of [-1,1])p.plank(g,u*width/6,ceiling-.14,depth+.14,.055,.48,.04,id==='aid'?m.red:m.cloth);
+    if(id==='command'){
+      for(const u of [-1,1])p.plank(g,u*width*.46,2.29,.17,.65,2.8,.08,m.red);
+    }
     shelters.push({name:g.name,x,z,width,depth,edge,minimumOverhead:2.3});
   }
   shelter('command',service('principia'),'north',8,6.8);

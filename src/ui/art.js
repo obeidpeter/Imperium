@@ -69,6 +69,9 @@ export function chapterAudioAssets(chapter=1){
   else keys.push('ambience-frontier'); // Chapter XI camp precedes its civic encounters.
   if(council)keys.push('music-council','ambience-council','voice-council');
   if(n===1)keys.push('voice-arrival','voice-varro');
+  if(n===1||n===12)keys.push('voice-oath');
+  if(n===3)keys.push('voice-lucan','voice-sabinus');
+  if(n===12)keys.push('voice-instructor');
   if(n>=4)keys.push('voice-rally');
   return [...new Set(keys)].map(key=>`./assets/audio/${key}.mp3`);
 }
@@ -101,6 +104,17 @@ export function chapterOfflineAssets(chapter,availableFiles=[],{desktop}={}) {
   return [...new Set([...chapterAssets(chapter).filter(path=>!isFlatArt(path)),...shared3D,...chapterAudioAssets(chapter)])];
 }
 export const chapterFlatAssets=chapter=>chapterAssets(chapter).filter(isFlatArt);
+// Regular tactical play retains 3D kit inspection. The optional light
+// download keeps gameplay, portraits, 2D art and audio. The build supplies
+// the complete import graph for that view, including any dynamic modules.
+export function splitChapterPack(paths,lightModules){
+  const models=new Set(worldFiles().filter(file=>file.endsWith('.glb')).map(file=>'./'+file));
+  const shared=[],scenery=[];
+  for(const path of paths)(models.has(path)?scenery:shared).push(path);
+  const light=shared.filter(path=>!/^\.\/(?:assets\/(?:models|textures|showcase)|vendor)\//.test(path)
+    &&(!lightModules||!path.endsWith('.js')||lightModules.has(path)));
+  return {shared,scenery,light};
+}
 let chapterRequest=0;
 // Atlases only the 2D tactical view draws, never painted 3D figures.
 export const TACTICAL_2D_ONLY=Object.freeze(['./assets/tactical/environment-props.webp','./assets/world/ground-materials.webp','./assets/world/natural-props.webp','./assets/world/camp-props.webp']);

@@ -7,52 +7,53 @@ There is no grinding: enemies never return and every errand is offered once, so 
 - **Objective:** each encounter's own TP when its result is recorded (default 2).
 - **Capabilities:** 1 TP for each capability the chapter requires, once.
 - **Kills:** 1 TP for each enemy the soldier or a companion strikes down, at most 10 an encounter and never more than the enemies who take the field (waves included). The drill counts none.
+- The modern campaign awards leadership for a rescue, an intact convoy, a steady line or accepted terms. Leadership and kills share the same 10-point field limit in both modes. The table is an upper bound.
 - **Commendations:** a won fight can name keeping one's feet (1) and an ambush (1), and from Chapter III, when companions march, bringing every one home (2).
 - **Errands:** each once; a training path's own errand only for its path. Columns read Legionary / Explorator / Librarius.
 
 Raising an attribute costs 4 TP below 20, 5 from 20 and one more for every ten; every course together costs 58 TP.
 
-| Chapter | Objectives | Capabilities | Kills (max) | Commendations (max) | Errands | Chapter total | Cumulative |
+| Chapter | Objectives | Capabilities | Field (max) | Commendations (max) | Errands | Chapter total | Cumulative |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | I | 5 | 5 | 3 | 2 | 2 / 2 / 2 | 17 / 17 / 17 | 17 / 17 / 17 |
-| II | 6 | 1 | 5 | 4 | 6 / 4 / 4 | 22 / 20 / 20 | 39 / 37 / 37 |
-| III | 6 | 1 | 4 | 8 | 3 / 5 / 5 | 22 / 24 / 24 | 61 / 61 / 61 |
-| IV | 6 | 1 | 7 | 8 | 4 / 4 / 4 | 26 / 26 / 26 | 87 / 87 / 87 |
-| V | 6 | 1 | 7 | 8 | 4 / 4 / 4 | 26 / 26 / 26 | 113 / 113 / 113 |
-| VI | 6 | 1 | 6 | 8 | 4 / 4 / 4 | 25 / 25 / 25 | 138 / 138 / 138 |
-| VII | 7 | 3 | 4 | 4 | 4 / 4 / 4 | 22 / 22 / 22 | 160 / 160 / 160 |
-| VIII | 9 | 1 | 7 | 8 | 4 / 4 / 4 | 29 / 29 / 29 | 189 / 189 / 189 |
-| IX | 8 | 1 | 7 | 8 | 4 / 4 / 4 | 28 / 28 / 28 | 217 / 217 / 217 |
-| X | 7 | 4 | 4 | 4 | 4 / 4 / 4 | 23 / 23 / 23 | 240 / 240 / 240 |
-| XI | 6 | 2 | 0 | 0 | 4 / 4 / 4 | 12 / 12 / 12 | 252 / 252 / 252 |
-| XII | 7 | 0 | 6 | 4 | 4 / 4 / 4 | 21 / 21 / 21 | 273 / 273 / 273 |
+| II | 6 | 1 | 12 | 4 | 6 / 4 / 4 | 29 / 27 / 27 | 46 / 44 / 44 |
+| III | 6 | 1 | 8 | 8 | 3 / 5 / 5 | 26 / 28 / 28 | 72 / 72 / 72 |
+| IV | 6 | 1 | 14 | 8 | 4 / 4 / 4 | 33 / 33 / 33 | 105 / 105 / 105 |
+| V | 6 | 1 | 10 | 8 | 4 / 4 / 4 | 29 / 29 / 29 | 134 / 134 / 134 |
+| VI | 6 | 1 | 14 | 8 | 4 / 4 / 4 | 33 / 33 / 33 | 167 / 167 / 167 |
+| VII | 7 | 3 | 4 | 4 | 4 / 4 / 4 | 22 / 22 / 22 | 189 / 189 / 189 |
+| VIII | 9 | 1 | 14 | 8 | 4 / 4 / 4 | 36 / 36 / 36 | 225 / 225 / 225 |
+| IX | 8 | 1 | 10 | 8 | 4 / 4 / 4 | 31 / 31 / 31 | 256 / 256 / 256 |
+| X | 7 | 4 | 4 | 4 | 4 / 4 / 4 | 23 / 23 / 23 | 279 / 279 / 279 |
+| XI | 6 | 2 | 0 | 0 | 4 / 4 / 4 | 12 / 12 / 12 | 291 / 291 / 291 |
+| XII | 7 | 0 | 10 | 4 | 4 / 4 / 4 | 25 / 25 / 25 | 316 / 316 / 316 |
 
 ## By encounter
 
-| Chapter | Encounter | Objective | Kills (max) | Commendations (max) |
-| --- | --- | --- | --- | --- |
-| I | `ch1-training` | 2 | 0 | 0 |
-| I | `ch1-road` | 3 | 3 | 2 |
-| II | `ch2-marsh` | 3 | 2 | 2 |
-| II | `ch2-rearguard` | 3 | 3 | 2 |
-| III | `ch3-station` | 3 | 2 | 4 |
-| III | `ch3-rolls` | 3 | 2 | 4 |
-| IV | `ch4-gate` | 3 | 4 | 4 |
-| IV | `ch4-wall` | 3 | 3 | 4 |
-| V | `ch5-mine` | 3 | 3 | 4 |
-| V | `ch5-wall` | 3 | 4 | 4 |
-| VI | `ch6-wells` | 3 | 3 | 4 |
-| VI | `ch6-eagle` | 3 | 3 | 4 |
-| VII | `ch7-council` | 3 | 0 | 0 |
-| VII | `ch7-legion` | 4 | 4 | 4 |
-| VIII | `ch8-parley` | 3 | 0 | 0 |
-| VIII | `ch8-ferry` | 3 | 3 | 4 |
-| VIII | `ch8-crossing` | 3 | 4 | 4 |
-| IX | `ch9-wing` | 4 | 4 | 4 |
-| IX | `ch9-city` | 4 | 3 | 4 |
-| X | `ch10-road` | 4 | 4 | 4 |
-| X | `ch10-tribunal` | 3 | 0 | 0 |
-| XI | `ch11-accounts` | 3 | 0 | 0 |
-| XI | `ch11-adlection` | 3 | 0 | 0 |
-| XII | `ch12-legitimacy` | 3 | 0 | 0 |
-| XII | `ch12-confrontation` | 4 | 6 | 4 |
+| Chapter | Encounter | Objective | Kills | Leadership | Field (max) | Commendations (max) |
+| --- | --- | --- | --- | --- | --- | --- |
+| I | `ch1-training` | 2 | 0 | 0 | 0 | 0 |
+| I | `ch1-road` | 3 | 3 | 0 | 3 | 2 |
+| II | `ch2-marsh` | 3 | 2 | 4 | 6 | 2 |
+| II | `ch2-rearguard` | 3 | 3 | 3 | 6 | 2 |
+| III | `ch3-station` | 3 | 2 | 0 | 2 | 4 |
+| III | `ch3-rolls` | 3 | 2 | 4 | 6 | 4 |
+| IV | `ch4-gate` | 3 | 4 | 3 | 7 | 4 |
+| IV | `ch4-wall` | 3 | 3 | 4 | 7 | 4 |
+| V | `ch5-mine` | 3 | 3 | 0 | 3 | 4 |
+| V | `ch5-wall` | 3 | 4 | 3 | 7 | 4 |
+| VI | `ch6-wells` | 3 | 3 | 4 | 7 | 4 |
+| VI | `ch6-eagle` | 3 | 3 | 4 | 7 | 4 |
+| VII | `ch7-council` | 3 | 0 | 0 | 0 | 0 |
+| VII | `ch7-legion` | 4 | 4 | 0 | 4 | 4 |
+| VIII | `ch8-parley` | 3 | 0 | 0 | 0 | 0 |
+| VIII | `ch8-ferry` | 3 | 3 | 4 | 7 | 4 |
+| VIII | `ch8-crossing` | 3 | 4 | 3 | 7 | 4 |
+| IX | `ch9-wing` | 4 | 4 | 3 | 7 | 4 |
+| IX | `ch9-city` | 4 | 3 | 0 | 3 | 4 |
+| X | `ch10-road` | 4 | 4 | 0 | 4 | 4 |
+| X | `ch10-tribunal` | 3 | 0 | 0 | 0 | 0 |
+| XI | `ch11-accounts` | 3 | 0 | 0 | 0 | 0 |
+| XI | `ch11-adlection` | 3 | 0 | 0 | 0 | 0 |
+| XII | `ch12-legitimacy` | 3 | 0 | 0 | 0 | 0 |
+| XII | `ch12-confrontation` | 4 | 6 | 6 | 10 | 4 |

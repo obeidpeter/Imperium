@@ -68,7 +68,7 @@ export function actorPose({time=0,motion='idle',phase,direction=0,turnSign=1,hea
     const blocked=braced||defended||motion==='block',hit=sampleActorClip(blocked?'block':'hurt',p).weight,angle=finite(impactDirection),front=Math.cos(angle),side=Math.sin(angle);
     // A quick compression lands with the committed impact, followed by a
     // slower recovery. The defender keeps facing instead of snapping to a hit.
-    pose.bodyX+=(blocked?.065:.20)*front*hit;pose.bodyZ-=(blocked?.035:.13)*side*hit;pose.headX=.07*front*hit;pose.headY=-.07*side*hit;
+    pose.bodyX+=(blocked?.065:.20)*front*hit;pose.bodyZ-=(blocked?.035:.13)*side*hit;pose.headX=.07*front*hit;pose.headY=hit?-.07*side*hit:0;
     if(!blocked)applyPerformance(pose,'recoil',p);
     pose.hipY-=(blocked?.028:.065)*hit;pose.hipZ-=.055*front*hit;pose.hipX-=.035*side*hit;
     pose.leftArm[0]-=(blocked?.18:.28)*hit;pose.leftElbow-=(blocked?.20:.36)*hit;pose.shieldTilt+=(blocked?.17:.08)*hit;
@@ -76,7 +76,16 @@ export function actorPose({time=0,motion='idle',phase,direction=0,turnSign=1,hea
     // The shield receives the impact first, then elbow, torso and the rear
     // support step settle in sequence. Its initial apex and hit clock stay
     // exactly on the existing block clip; reduced motion omits this flourish.
-    if(blocked&&!reducedMotion)applyPerformance(pose,'shieldreceive',p);
+    if(blocked&&!reducedMotion){
+      applyPerformance(pose,'shieldreceive',p);
+      // The wrist gives before the shoulder recovers. Move the gripping hand,
+      // keeping the boss and shield rigid. No offsets at either endpoint.
+      const give=smooth((p-.09)/.09)*(1-smooth((p-.18)/.43));
+      const rebound=smooth((p-.36)/.18)*(1-smooth((p-.55)/.42));
+      pose.leftArm[0]+=.21*give-.07*rebound;
+      pose.leftElbow-=.11*give;pose.bodyY+=.055*give;
+      pose.shieldTilt+=.065*give-.05*rebound;
+    }
   }else if(['speak','conversation'].includes(motion)){
     if(motion==='speak')applyPerformance(pose,'speech',p);else applyActorClip(pose,'conversation',p);
   }else if(['rally','order'].includes(motion)){
@@ -104,6 +113,15 @@ export function actorPose({time=0,motion='idle',phase,direction=0,turnSign=1,hea
   }else if(motion==='camp-rest'){
     pose.bodyX=.09;pose.headX=.12;pose.hipY-=.035;pose.leftArm=[-.25,0,-.08];pose.rightArm=[-.3,0,.08];
     pose.leftElbow=-.8;pose.rightElbow=-.8;pose.headY=(p-.5)*.06;
+  }else if(motion==='supported'||motion==='carried'){
+    // A living casualty can have zero HP. Sit on one hip, one knee drawn up,
+    // then fold over a bearer's shoulder when lifted.
+    const carried=motion==='carried',rise=reducedMotion?0:Math.sin(time*2.8)*.024;
+    pose.hipY=carried?.36:.265;pose.hipX=-.04;pose.hipZ=0;
+    pose.bodyX=(carried?-1.12:-.32)+rise;pose.bodyZ=.18;pose.headX=.29-rise;
+    pose.leftArm=[.33,0,-.21];pose.leftElbow=-.22;pose.rightArm=[-.55,0,-.4];pose.rightElbow=-1.32;
+    pose.feet[0].z=carried?.71:.78;pose.feet[0].roll=-.28;pose.feet[1].z=carried?.68:.35;
+    pose.feet[1].x=.21;pose.skirt=-.55;
   }else if(['dead','withdrawn'].includes(motion)||health<=0){
     const fall=health<=0?1:smooth(p);pose.hipY-=.6*fall;pose.hipX=-.025*fall;pose.bodyX=.8*fall;pose.bodyZ=.09*fall;pose.headX=.35*fall;pose.rightArm[0]=-.7*fall;pose.opacity=1;
   }
@@ -172,7 +190,7 @@ export function horseGaitForSpeed(speed,{current=null}={}){
 /** frame: the horse's legs at rest and its own gaits (horse-frame.js), the code-built horse's
  * when absent. gait: the gait to draw, else one by speed (horseGaitForSpeed) or by the blend
  * of a run. cycle: the stride's phase when the caller carries it across a change of gait. */
-export function horsePose({time=0,motion='idle',phase,locomotionWeight=1,locomotionDistance,gait,speed,cycle:carried,frame=null,reducedMotion=false}={}){
+export function horsePose({time=0,motion='idle',phase,locomotionWeight=1,locomotionDistance,gait,speed,cycle:carried,frame=null,reducedMotion=false,braking=0,turnRate=0}={}){
   time=reducedMotion?0:finite(time);const physical=Number.isFinite(locomotionDistance),moving=['walk','run','retreat','cavalry-move'].includes(motion),weight=moving?clamp(finite(locomotionWeight,1),0,1):0;
   const p=clamp(finite(phase),0,1),fall=['withdrawn','dead'].includes(motion)?smooth(p):0,attack=['attack','strike','cavalry-attack'].includes(motion)?sampleActorClip('horseStrike',p):{},idle=sampleActorClip('horseIdle',((time/6.4)%1+1)%1);
   const fast=['run','cavalry-move'].includes(motion),selected=gait??(fast?horseGaitForSpeed(speed)??(weight<.72?'trot':'canter'):'walk');
@@ -180,6 +198,20 @@ export function horsePose({time=0,motion='idle',phase,locomotionWeight=1,locomot
   const cycle=Number.isFinite(carried)?carried:physical?Math.max(0,finite(locomotionDistance))/stride:phase===undefined?time*1.2:finite(phase)*.72/1.35;
   const pose=sampleHorseGait({cycle,stride,gait:selected,weight,retreat:motion==='retreat',frame});
   pose.bodyPitch+=attack.bodyPitch??0;pose.neckPitch+=(idle.neckPitch??0)+(attack.neckPitch??0);
+  if(!reducedMotion&&!fall){
+    const stop=clamp(finite(braking),0,1),bank=clamp(finite(turnRate)/3,-1,1)*weight;
+    pose.bodyPitch+=stop*.072;pose.neckPitch-=stop*.11;pose.bodyY-=stop*.044;
+    pose.bodyRoll-=bank*.062;pose.riderPitch-=stop*.13;
+    if(bank)for(const [i,f]of pose.feet.entries()){
+      const rest=frame?.legs[i].rest??CODE_HORSE_FRAME.legs[i].rest;
+      if(rest[0]*bank>0){
+        // Shorten the inside stride. Delay toe-off a fraction at the pivot,
+        // keeping the planted hoof in world space through the existing IK.
+        f.z=mix(f.z,rest[2],.22*Math.abs(bank));
+        f.y=Math.max(HORSE_ANKLE,f.y-.015*Math.abs(bank));
+      }
+    }
+  }
   pose.tail=(idle.tail??0)+(attack.tail??0)+.08*Math.sin(cycle*Math.PI*2)*weight;
   pose.fall=fall;pose.gait=selected;pose.riderBob=pose.bodyY-1.04;
   return groundHorsePose(pose,pose.feet.map((f,i)=>({height:0,x:frame?frame.legs[i].rest[0]:(i%2?-1:1)*.235,z:f.z})),frame);

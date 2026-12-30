@@ -67,11 +67,13 @@
 .command-stage .command-roster button { display:flex; gap:.45rem; align-items:center; text-align:start; padding:.4rem .5rem; font-weight:500; }
 .command-stage .roster-mark { color:var(--command-bronze); font-size:1.1rem; }
 .command-stage .command-roster small { display:block; color:var(--command-muted); font-size:var(--font-label); }
+/* High contrast gives the selected unit a light background. Keep its details with its name. */
+.command-stage .command-roster button[aria-pressed="true"] :is(small,.roster-mark) { color:inherit; }
 .command-stage .command-cooperation { margin-block-start:.6rem; color:var(--command-muted); font-size:var(--font-label); }
 .command-stage .command-hint { color:var(--command-muted); font-size:var(--font-label); margin-block-end:.7rem; }
 .command-stage .command-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr)); gap:.4rem; }
 .command-stage .command-actions button { position:relative; display:flex; align-items:center; justify-content:flex-start; gap:.5rem; min-block-size:49px; padding:.5rem .65rem; text-align:start; font-weight:550; }
-.command-stage .command-action-symbol { flex:0 0 1.2rem; color:var(--command-bronze); font:1.35rem/1 var(--serif); text-align:center; }
+.command-stage .command-action-symbol { flex:0 0 1.2rem; color:var(--command-bronze); font:1.35rem/1 var(--serif),'Segoe UI Symbol','Noto Sans Symbols 2','DejaVu Sans',sans-serif; text-align:center; }
 .command-stage .command-actions kbd { margin-inline-start:auto; align-self:flex-start; padding-inline:.1rem; color:var(--command-muted); background:transparent; border:0; font:var(--font-label)/1.25 var(--sans); }
 .command-stage .command-empty { color:var(--command-muted); font-size:var(--font-label); }
 .command-stage .command-formation { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:.55rem; margin-block-start:.75rem; }
@@ -124,6 +126,7 @@
 .command-stage .mission-brief .eyebrow { font-size:var(--font-label); }
 .command-stage .pressure-note { color:#e6ada0; }
 .command-stage .coalition-panel { color:var(--command-ink); background:var(--command-panel); border-color:var(--command-bronze); }
+.command-stage button.vote-seat:focus-visible { outline:3px solid var(--command-bronze); outline-offset:2px; }
 .command-stage .coalition-heading>span,.command-stage .coalition-panel small { color:var(--command-muted); }
 .command-stage .delegate-list article { padding-block:.7rem; border-color:var(--command-line); }
 .command-stage .delegate-list span,.command-stage .delegate-list small { color:var(--command-muted); }

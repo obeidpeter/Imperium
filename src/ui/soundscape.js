@@ -62,16 +62,22 @@ export function createSoundscape({AudioContext:Context=globalThis.AudioContext??
       cache.set(id,{buffer:decoded,bytes:size,used:++stamp,...(id.startsWith('foley-')?foleyPlayback(decoded,id):{})});bytes+=size;failures.delete(id);return decoded;
     }catch{if(!disposed){const attempts=(failures.get(id)?.attempts??0)+1;failures.set(id,{attempts,retryAt:now()+Math.min(60000,1000*2**Math.min(6,attempts))});onUnavailable(id);}return null;}finally{pending.delete(id);if(controller)requests.delete(controller);}})();pending.set(id,request);return request;
   }
+  const channelLevel=key=>level(settings[key+'Volume']??settings.soundtrackVolume,.45);
+  const speechGain=()=>channelLevel('voice')*.95;
+  const ambientGain=()=>channelLevel('ambience')*(voice?.48:1);
+  function retuneBeds(seconds){
+    for(const [channel,{entry}] of loops)mixLoop(channel,entry,seconds);
+  }
   function musicVolume(){return settings.soundtrackVolume*.32*direction.musicGain*(voice?.35:1);}
   function parameter(param,value,seconds){if(!param)return;const t=context.currentTime;param.cancelScheduledValues(t);param.setValueAtTime(param.value,t);param.linearRampToValueAtTime(value,t+seconds);}
   function mixLoop(channel,entry,seconds=direction.transitionSeconds){
-    const volume=channel==='music'?musicVolume():settings.soundtrackVolume*.52*direction.ambienceGain*(enclosed?.62:1);
+    const volume=channel==='music'?musicVolume():ambientGain()*.52*direction.ambienceGain*(enclosed?.62:1);
     const cutoff=channel==='music'?direction.musicHz:direction.ambienceHz*(enclosed?.48:1),pan=channel==='music'||enclosed?0:direction.ambiencePan,key=[volume,cutoff,pan].join('|');
     // Ordinary UI renders must not continuously restart an unfinished fade.
     if(entry.mixKey===key)return;entry.mixKey=key;
     gain(entry.gain,volume,seconds);parameter(entry.filter?.frequency,cutoff,seconds);parameter(entry.pan?.pan,pan,seconds);
   }
-  function stopVoice(retune=true){voiceRequest++;if(voice)stopNode(voice);voice=null;onCaption(null);const music=loops.get('music');if(music)mixLoop('music',music.entry,.3);if(retune)syncAdaptive();}
+  function stopVoice(retune=true){voiceRequest++;if(voice)stopNode(voice);voice=null;onCaption(null);retuneBeds(.3);if(retune)syncAdaptive();}
   function stopEffects(){for(const item of [...effects])stopNode(item);effects.clear();}
   function stopAll(){generation++;powerGeneration++;stopVoice(false);for(const item of [...live])stopNode(item);adaptive=null;loops.clear();retiring.clear();effects.clear();}
   async function syncLoop(channel,id){
@@ -102,9 +108,9 @@ export function createSoundscape({AudioContext:Context=globalThis.AudioContext??
   function configure(next={}){
     if(disposed)return;
     const previous=settings;settings={...settings,...next,audioVolume:level(next.audioVolume??settings.audioVolume),soundtrackVolume:level(next.soundtrackVolume??settings.soundtrackVolume,.45)};
-    if(!settings.voices&&previous.voices)stopVoice();if(!settings.audio)for(const item of [...effects])if(!item.id.startsWith('environment-'))stopNode(item);
+    if((!settings.voices||!speechGain())&&previous.voices)stopVoice();if(!settings.audio)for(const item of [...effects])if(!item.id.startsWith('environment-'))stopNode(item);
     if(!settings.ambience)for(const item of [...effects])if(item.id.startsWith('environment-'))stopNode(item);
-    if(voice)gain(voice.gain,settings.soundtrackVolume*.95,.1);
+    if(voice)gain(voice.gain,speechGain(),.1);
     if(!enabled()){stopAll();void context?.suspend().catch(()=>{});}else sync();
   }
   async function unlock(){
@@ -122,13 +128,27 @@ export function createSoundscape({AudioContext:Context=globalThis.AudioContext??
     if(direction.ambienceOverride)next.ambience=direction.ambienceOverride;
     if(key!==sceneKey){stopVoice();sceneKey=key;}if(next.music!==scene.music||next.ambience!==scene.ambience){generation++;scene=next;}sync();
   }
+  // A missing output device can leave AudioContext.resume() pending forever.
+  // Let the existing printed-line fallback take over, and never play the
+  // timed-out line later if the user plugs in headphones. Decoding may
+  // continue to populate the bounded cache for a deliberate second attempt.
   async function speak(id){
-    if(!VOICE_LINES[id]||!settings.voices)return false;stopVoice();const request=++voiceRequest;
-    if(!await unlock()||request!==voiceRequest)return false;const decoded=await buffer('voice-'+id);
-    if(!decoded||request!==voiceRequest||!settings.voices||!active())return false;
-    voice=make(decoded,{id:'voice-'+id,volume:settings.soundtrackVolume*.95});if(!voice)return false;const spoken=voice;
-    const cleanup=voice.source.onended;voice.source.onended=()=>{cleanup();if(voice===spoken){voice=null;onCaption(null);const music=loops.get('music');if(music)mixLoop('music',music.entry,.6);syncAdaptive();}};
-    const music=loops.get('music');if(music)mixLoop('music',music.entry,.15);syncAdaptive();onCaption(VOICE_LINES[id]);return true;
+    if(!Object.hasOwn(VOICE_LINES,id)||!settings.voices||!speechGain())return false;stopVoice();const request=++voiceRequest;
+    let timer;
+    const ready=async()=>{
+      if(!await unlock()||request!==voiceRequest||!active())return null;
+      return buffer('voice-'+id);
+    };
+    let decoded;
+    try{
+      const limit=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),8000);});
+      decoded=await Promise.race([ready(),limit]);
+    }finally{clearTimeout(timer);}
+    if(!decoded&&request===voiceRequest)voiceRequest++;
+    if(!decoded||request!==voiceRequest||!settings.voices||!speechGain()||!active())return false;
+    voice=make(decoded,{id:'voice-'+id,volume:speechGain()});if(!voice)return false;const spoken=voice;
+    const cleanup=voice.source.onended;voice.source.onended=()=>{cleanup();if(voice===spoken){voice=null;onCaption(null);retuneBeds(.6);syncAdaptive();}};
+    retuneBeds(.15);syncAdaptive();onCaption(VOICE_LINES[id]);return true;
   }
   function cue(kind,{intensity=.7,pan=0,surface,material}={}){
     if(!settings.audio||!active()||effects.size>=MAX_EFFECTS)return false;
@@ -151,7 +171,7 @@ export function createSoundscape({AudioContext:Context=globalThis.AudioContext??
       let b;try{b=context.createBuffer(1,recipe.samples.length,recipe.sampleRate);b.getChannelData(0).set(recipe.samples);}catch{return false;}
       environmental.set(kind,b);
     }
-    const entry=make(environmental.get(kind),{id:'environment-'+kind,volume:settings.soundtrackVolume*level(intensity)*.45,pan,frequency:environmentSoundFrequency(kind)});
+    const entry=make(environmental.get(kind),{id:'environment-'+kind,volume:ambientGain()*level(intensity)*.45,pan,frequency:environmentSoundFrequency(kind)});
     if(!entry)return false;effects.add(entry);return true;
   }
   const visibility=()=>{if(page?.hidden){stopAll();void context?.suspend().catch(()=>{});}else if(unlocked)void unlock();};page?.addEventListener('visibilitychange',visibility);

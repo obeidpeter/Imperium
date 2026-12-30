@@ -1,6 +1,12 @@
+import {VINE_STICK} from '../data/campfire-scenes.js';
+import {OATH,present} from '../data/campaign.js';
 import {TIME} from '../data/realtime-rules.js';
 // Original, locally bundled recordings. No synthesis service is contacted in play.
 export const VOICE_LINES=Object.freeze({
+  oath:{speaker:'The recruit',text:OATH},
+  lucan:{speaker:'Lucan',text:'I kept the last watch. Look at the roll. Where is my name?'},
+  sabinus:{speaker:'Sabinus',text:'Count the watches, sir. The last was mine. The clerk has left it out.'},
+  instructor:{speaker:'Veteran instructor',text:VINE_STICK},
   arrival:{speaker:'The chronicle',text:'You arrive at the edge of an empire. For now, your duty is simple: learn the ground, stand beside your comrades, and bring them home.'},
   varro:{speaker:'Varro',text:'Stay beside your comrades. Let the enemy come against a line, not a lone shield.'},
   rally:{speaker:'The commander',text:'Hold your ground. Watch the flanks. We leave this field together.'},
@@ -20,7 +26,7 @@ export function soundscapeFor(state,screen='game'){
 export function briefingFor(state){
   if(!state)return null;
   const id=state.encounter?.kind==='contest'&&state.phase==='encounter'?'council':state.chapter===1?(state.encounterIndex===0?'arrival':'varro'):state.chapter>=4?'rally':null;
-  return id?{id,...VOICE_LINES[id]}:null;
+  return id&&present(state,id)?{id,...VOICE_LINES[id]}:null;
 }
 export function foleyFor(kind){return ({footstep:'foley-step',block:'foley-shield',clash:'foley-shield',impact:'foley-impact'})[kind]??null;}
 

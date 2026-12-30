@@ -26,10 +26,10 @@ import {access} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {gunzipSync} from 'node:zlib';
 import {serveRequest} from './serve.mjs';
-import {closePanel,closedBy,menuCommand,passStory,storyScenesOff,revealControl,settingsCommand,settingsPage,verifyCampPanelTransitions,throttleCpu,watchEventLine,watchAreaCards} from './ui-smoke-navigation.mjs';
+import {closePanel,closedBy,menuCommand,passStory,storyScenesOff,revealControl,settingsCommand,settingsPage,verifyCampPanelTransitions,throttleCpu,watchEventLine,watchAreaCards,openRoster} from './ui-smoke-navigation.mjs';
 import * as Game from '../src/core/game.js';
 import {runProgressionCampaign} from './progression-autoplay.mjs';
-import {runCommandCampaign,protectCoalition} from './command-autoplay.mjs';
+import {runCommandCampaign,protectCoalition,introducePetition} from './command-autoplay.mjs';
 import {runRealtimeCampaign} from './realtime-autoplay.mjs';
 import {playEncounter,command} from './autoplay.mjs';
 import {tpAuditTotal} from '../src/core/tp-audit.js';
@@ -97,7 +97,8 @@ async function expectAnnouncement(page,pattern,step){
   await settled(page);
   await page.evaluate(()=>{const n=document.querySelector('#announcement');if(n)n.textContent='';});
   await step();
-  try{await page.waitForFunction(source=>new RegExp(source).test(document.querySelector('#announcement')?.textContent??''),pattern.source,{timeout:60000});}
+  // Screen-reader feedback need not wait for the next WebGL frame.
+  try{await page.waitForFunction(source=>new RegExp(source).test(document.querySelector('#announcement')?.textContent??''),pattern.source,{polling:150,timeout:60000});}
   catch{assert.fail(`Expected the announcement to match ${pattern}; it reads "${await text(page,'#announcement')}"`);}
   await settled(page);
   return text(page,'#announcement');
@@ -364,9 +365,9 @@ async function realtimeCampaign(){
   await page.waitForSelector('[data-role="pausedBand"]:not([hidden])',{timeout:30000}).catch(()=>assert.fail('The paused band shows'));
   // Saves: F2 keeps the moment with a picture the 3D stage draws for it; Menu → Saves lists it, paused under the panel.
   await page.keyboard.press('F2');
-  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('imperium.slots')??'{}').quick?.thumbnail?.startsWith('data:image/jpeg'),null,{timeout:30000})
-    .catch(()=>assert.fail('F2 quick-saves the fight with a picture'));
   await page.click('[data-role="menuButton"]');await page.click('#modal [data-cmd="saves"]');await page.waitForSelector('#modal .save-slots');
+  await page.waitForSelector('#modal .save-slot:first-child img[src^="data:image/jpeg"]',{timeout:30000})
+    .catch(()=>assert.fail('F2 quick-saves the fight with a picture'));
   await page.click('#modal [data-cmd="slot-save"][data-id="1"]');
   await page.waitForSelector('#modal .save-slot:nth-child(2) img',{timeout:30000}).catch(()=>assert.fail('A named save from the panel shows its picture'));
   await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#modal')?.open);
@@ -485,7 +486,9 @@ async function realtimeSquads(){
   const standards=await page.locator('[data-role="squadBar"] .rt-standard').count();assert.ok(standards>=3,`The squad bar has a standard for each squad (${standards})`);
   await page.waitForSelector('[data-role="commandPips"]:not([hidden])',{timeout:30000}).catch(()=>assert.fail('The Command pips show beside the clock'));
   await page.locator('#rt-board').focus();await page.keyboard.press('Shift+Digit1');
+  const compact=await openRoster(page);
   await page.waitForSelector('[data-role="squadBar"] .rt-standard[aria-pressed="true"]',{timeout:30000}).catch(()=>assert.fail('Shift+1 selects the first squad'));
+  if(compact){await page.locator('[data-close-roster]').click();await page.locator('#rt-board').focus();}
   await page.waitForSelector('[data-role="commandCard"]:not([hidden]) .rt-card-order[data-order="line"]',{timeout:30000}).catch(()=>assert.fail('The command card replaces the ability bar'));
   await page.keyboard.press('Digit4');
   if(await page.evaluate(()=>window.__realtime.paused()))await page.keyboard.press('KeyP');
@@ -707,6 +710,8 @@ async function campExitDeparture(){
       opened=await page.locator('[data-role="eventMore"]').getAttribute('aria-expanded')==='true';
     }
     assert.ok(opened,`More opens the whole message within three uses of the way out: ${JSON.stringify(await page.evaluate(()=>window.__campExitEventSamples))}`);
+    const disclosure=await page.locator('[data-role="eventMore"]').boundingBox();
+    assert.ok(disclosure?.height>=24&&disclosure.width>=24,'More offers a 24px touch target');
     assert.match(await text(page,'[data-role="eventFullText"]'),/^The gate sentry: “.*”$/,'More opens the whole message');
     await page.click('[data-role="eventMore"]');assert.equal(await page.locator('[data-role="eventFull"]').isHidden(),true,'A second press closes it');
     // Polish after Gate 4, at the owner's request: a message cut short stays while it is held, by More's focus or by the
@@ -953,10 +958,14 @@ async function chamberContests(){
     // The existing coalition policy accounts for the rival's reply instead of
     // protecting only this turn's vote. Every move/speech is still previewed,
     // issued publicly and recorded for the browser's exact replay below.
-    const trace=[],summary=playEncounter(probe,{approach:'record',trace,beforeTurn:s=>protectCoalition(s,(target,name,payload)=>{
-      assert.equal(name,'act');return command(target,target.encounter.units.find(u=>u.id===payload.unitId),payload.action,
-        {x:payload.x,y:payload.y,unitId:payload.targetId});
-    })});assert.equal(summary.status,'won',`${id}: the recorded log wins`);
+    const trace=[],summary=playEncounter(probe,{approach:'record',trace,beforeTurn:s=>{
+      const sponsor=introducePetition(s);
+      if(sponsor)trace.push({kind:'act',payload:{kind:'case',id:sponsor}});
+      protectCoalition(s,(target,name,payload)=>{
+        assert.equal(name,'act');return command(target,target.encounter.units.find(u=>u.id===payload.unitId),payload.action,
+          {x:payload.x,y:payload.y,unitId:payload.targetId});
+      });
+    }});assert.equal(summary.status,'won',`${id}: the recorded log wins`);
     const page=await open();await restoreChamber(page,code,'2d');
     const start=await page.evaluate(()=>['hero','member0','member8','rival-speaker'].map(id=>window.__chamber.unit(id)).map(u=>[u.x,u.y,u.stance??u.resolve]));
     const fresh=Game.decodeSave(code);Game.startEncounter(fresh);

@@ -48,9 +48,11 @@ export const SCREENSHOTS=[
     moment:{camp:'ch5-wall'},frame:[{glance:true}]},
   {id:'06-kit',caption:'The soldier’s kit in Chapter X’s camp: what he wears, carries and finds',
     moment:{camp:'ch10-tribunal'},frame:[{panel:'kit',until:'#modal[open] .inventory'},{click:'#modal [data-cmd="kit-select"][data-id="worn:weapon:0"]'}]},
-  {id:'07-promotion',caption:'Chapter VI: the promotion to praefectus legionis, with its painting',
-    moment:{promotion:6},frame:[]},
+  {id:'07-promotion',caption:'Chapter XII · Aurelius Marcellus becomes Augustus',
+    moment:{promotion:12},frame:[]},
 ];
+// Keep the stable filenames for the capture record. Lead the gallery with a single career.
+export const STORE_ORDER=[0,2,6,1,3,4,5].map(index=>SCREENSHOTS[index]);
 export const fileName=shot=>`${shot.id}.jpg`;
 
 const clone=state=>G.deserialize(G.serialize(state));
@@ -96,6 +98,7 @@ function earnFromSeed(shots,{seed,difficulty,kit}){
   return shots.map(shot=>{
     const m=shot.moment,id=m.fight??m.contest??m.camp??`promotion ${m.promotion}`;
     let code=m.fight?fights.get(id)?.code:m.promotion?promotions.get(m.promotion):camps.get(id);
+    if(m.promotion===12)code=G.encodeSave(run.state);
     assert.ok(code,`${shot.id}: the campaign reaches ${id}`);
     if(m.contest){
       // A chapter's first Contest opens once its decision is taken: the one the bot takes, by the same legal command.
@@ -123,11 +126,10 @@ const observe=page=>page.evaluate(()=>{const stage=window.__chamber?.stage?.();r
 // The camera at rest: it moved less than a centimetre in the last frame.
 // A page with no 3D world (a ceremony) has no camera to wait for.
 const settle=page=>page.evaluate(()=>{window.__steamShot.moved=Infinity;return !!window.__chamber?.stage?.();}).then(world=>world&&
-  page.waitForFunction(()=>window.__steamShot.moved<0.01,null,{timeout:300000,polling:250}));
+  page.waitForFunction(()=>window.__steamShot.moved<0.01,null,{timeout:900000,polling:250}));
 // Software WebGL draws every frame far over the game's budget, so after thirty frames the game steps its quality down on its
-// own, as it would on a slow PC (graphics-quality.js). That changes the shadows and particles at once but not the world,
-// which stays built at High. The player's own choice of High in Settings puts them back without rebuilding anything, and
-// starts the thirty frames again; a shot is taken just after it.
+// own on default settings. Automatic quality and resolution are switched off for this capture.
+// A prior change in a restored session can still be corrected through Settings.
 async function chooseHigh(page,{menuCommand,closedBy,revealControl}){
   await menuCommand(page,'settings');await page.waitForSelector('#modal[open] .settings-nav');
   await (await revealControl(page,'#graphics-quality')).selectOption('high');
@@ -138,17 +140,19 @@ async function take(browser,base,moment,{settings,navigation}){
   const {menuCommand,settingsCommand,closedBy,revealControl,settingsPage}=navigation,{shot}=moment;
   const context=await browser.newContext({viewport:SIZE,deviceScaleFactor:1});
   try{
-    const page=await context.newPage();page.setDefaultTimeout(300000);
+    const page=await context.newPage();page.setDefaultTimeout(900000);
     const errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
     // The player's settings, as Settings stores them: real time, the 3D view at High quality, coaching off.
     await page.addInitScript(s=>{try{localStorage.setItem('sacramentum.settings',JSON.stringify(s));}catch{}},settings);
     await page.goto(base);await settingsCommand(page,'restore');
     await page.fill('#restore-code',moment.code);await page.click('[data-cmd="import-code"]');
     await closedBy(page,()=>page.click('[data-cmd="confirm-import"]'));
+    console.log('  '+shot.id+' restored');
     if(shot.moment.contest)await (await revealControl(page,'[data-cmd="start"]')).click();
     // A world is ready when its scene is; a ceremony when its painting is drawn, and drifting where the quality has it drift.
     const kind=shot.moment.fight?'field':shot.moment.contest?'chamber':shot.moment.promotion?null:'camp';
     if(kind)await page.waitForSelector(`.rt-field[data-kind="${kind}"] .rt-scene[data-ready="true"]`);
+    else if(shot.moment.promotion===12)await page.waitForSelector('.accession-scene[data-ceremony-ready="true"] .ceremony-canvas');
     else await page.waitForFunction(()=>{const img=document.querySelector('.cinematic-promotion .ceremony-scene img'),drift=document.querySelector('.cinematic-promotion .ceremony-scene canvas');
       return img?.complete&&img.naturalWidth>0&&(!drift||drift.dataset.ready==='true');});
     await page.evaluate(watchFrames);
@@ -169,7 +173,7 @@ async function take(browser,base,moment,{settings,navigation}){
       // Settings first, then what it would close or end: a dialog, or the held H's glance, which lowers the view toward
       // the chapter's landmark for as long as the key is held. A dialog's world behind it stands still. A page with no 3D
       // world (a ceremony) has no quality to put back.
-      if(kind)await chooseHigh(page,navigation);
+      if(kind&&(await observe(page)).quality!=='high')await chooseHigh(page,navigation);
       for(const step of shot.frame){
         if(step.key){await page.locator('#rt-board').focus();await page.keyboard.press(step.key);}
         if(step.panel)await navigation.fieldPanel(page,step.panel);
@@ -219,21 +223,22 @@ async function main(){
   console.log(`Earned ${moments.length} moments from New Game in ${((Date.now()-started)/1000).toFixed(0)} s.`);
   const server=http.createServer((req,res)=>serveRequest(req,res,dist));await new Promise(done=>server.listen(0,'127.0.0.1',done));
   const browser=await pw.chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
-  const settings={controlsModel:'realtime',controlsChosen:true,battleView:'3d',quality:'high',qualityChoice:'high',adaptiveResolution:false,coach:false,storyScenes:false};
+  const settings={controlsModel:'realtime',controlsChosen:true,battleView:'3d',quality:'high',qualityChoice:'high',adaptiveQuality:false,adaptiveResolution:false,coach:false,storyScenes:false};
   try{
     await mkdir(join(root,SCREENSHOTS_DIR),{recursive:true});
     for(const moment of moments){
+      console.log('Restoring '+moment.shot.id);
       const t=Date.now(),{image,seen}=await take(browser,`http://127.0.0.1:${server.address().port}/`,moment,{settings,navigation});
       const entry={id:moment.shot.id,file:`${SCREENSHOTS_DIR}/${fileName(moment.shot)}`,caption:moment.shot.caption,chapter:moment.chapter,
         encounter:moment.encounter,seed:moment.seed,weather:moment.weather,moment:moment.shot.moment.fight?`mid-fight, tick ${moment.tick} (${moment.action.engaged} of the soldier's side fighting within 22 m)`
-          :moment.shot.moment.contest?'the Contest as it opens':moment.shot.moment.promotion?'the promotion ceremony at the chapter\'s end':'the camp before the encounter',
+          :moment.shot.moment.contest?'the Contest as it opens':moment.shot.moment.promotion===12?'accession after the first decree':moment.shot.moment.promotion?'the promotion ceremony at the chapter\'s end':'the camp before the encounter',
         saveSha256:createHash('sha256').update(moment.code).digest('hex'),frame:moment.shot.frame,
         captured:{quality:seen.quality,view:seen.view,paused:seen.paused,tick:seen.tick,build:build.revision}};
       record=await writeScreenshot(root,record,entry,image);
       console.log(`${moment.shot.id}: Chapter ${moment.chapter}, ${moment.encounter}${moment.tick===null?'':` at tick ${moment.tick}`}, ${seen.view??'no 3D'} view, ${seen.quality}, ${((Date.now()-t)/1000).toFixed(0)} s.`);
     }
     // The contact sheet: every screenshot at a third of its size, in Steam's order, with its caption.
-    const images=[];for(const s of SCREENSHOTS)images.push(await readFile(join(root,SCREENSHOTS_DIR,fileName(s))).then(b=>({caption:`${s.id} · ${s.caption}`,src:`data:image/jpeg;base64,${b.toString('base64')}`}),()=>null));
+    const images=[];for(const s of STORE_ORDER)images.push(await readFile(join(root,SCREENSHOTS_DIR,fileName(s))).then(b=>({caption:`${s.id} · ${s.caption}`,src:`data:image/jpeg;base64,${b.toString('base64')}`}),()=>null));
     const page=await browser.newPage();
     const sheet=await page.evaluate(async list=>{
       const w=640,h=360,gap=20,cols=2,rows=Math.ceil(list.length/cols),c=document.createElement('canvas');c.width=cols*w+(cols+1)*gap;c.height=rows*(h+40)+gap;

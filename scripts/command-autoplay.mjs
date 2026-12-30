@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {writeFile} from 'node:fs/promises';
 import * as G from '../src/core/game.js';
+import {admissionNeedsSponsor} from '../src/core/hearings.js';
 import {runProgressionCampaign} from './progression-autoplay.mjs';
 import {alive,distance,pathDistance} from '../src/core/shared.js';
 import {contestIntents,votes} from '../src/core/contest.js';
@@ -39,6 +40,15 @@ function speechCandidates(s,speaker){
   // Retain distinct arguments, not sixteen nearly identical positions.
   const seen=new Set();return candidates.filter(c=>{const key=`${c.cmd.action}:${c.cmd.targetId}`;if(seen.has(key))return false;seen.add(key);return true;}).slice(0,10);
 }
+// Leave the first speech free for Denounce. Replays need the case ID
+// because presenting a document spends a speech just like any other action.
+export function introducePetition(s){
+  if(s.encounter.turn!==2||!admissionNeedsSponsor(s.encounter))return null;
+  const offer=G.caseOptions(s).find(o=>o.preview.ok);
+  assert.ok(offer,'Admission needs an earned sponsor');
+  const presented=G.presentCase(s,offer.id);assert.ok(presented.ok,presented.message);
+  return offer.id;
+}
 export function protectCoalition(s,call){
   const speakers=s.encounter.units.filter(u=>['player','ally'].includes(u.side)&&alive(u)&&!u.acted);
   if(!speakers.length)return;
@@ -72,12 +82,12 @@ export function protectCoalition(s,call){
 
 // New Game and public commands throughout. The low-supply profile purchases
 // real deployment packages; it does not inject an empty treasury or a victory.
-export function runCommandCampaign({alternate=false,difficulty='standard',seed=275,lowSupply=false,caseVariant=0,featureEdition=34,missions=false,onCheckpoint=null,onEncounter=null,beforeCamp=null}={}){
+export function runCommandCampaign({name,onPromotion=null,path='legionary',route='backer',frugal=false,alternate=false,difficulty='standard',seed=275,lowSupply=false,caseVariant=0,featureEdition=34,missions=false,onCheckpoint=null,onEncounter=null,beforeCamp=null,onResolved=null,onCommitted=null,onAdvanced=null}={}){
   const plans=[],cases=[],opportunities=[];
   let minimumSupplies=99;
   const call=(s,name,...args)=>{const r=G[name](s,...args);assert.ok(r.ok,`${name}: ${r.message}`);G.deserialize(G.serialize(s));return r;};
   const r=runProgressionCampaign({
-    featureEdition,missions,alternate,difficulty,seed,beforeCamp,
+    name,featureEdition,missions,alternate,difficulty,seed,beforeCamp,onPromotion,path,route,frugal,onResolved,onCommitted,onAdvanced,
     onCheckpoint(s){
       const company=G.companyPlan(s);
       if(lowSupply&&company.enabled){
@@ -86,7 +96,7 @@ export function runCommandCampaign({alternate=false,difficulty='standard',seed=2
       }
       const options=G.operationalPlan(s);
       if(options.enabled){
-        const desired=s.chapter===5?'engineers':alternate?'recon':s.chapter>=6?'reserve':'balanced';
+        const desired=frugal?'balanced':s.chapter===5?'engineers':alternate?'recon':s.chapter>=6?'reserve':'balanced';
         const chosen=options.options.find(p=>p.id===desired&&p.available)??options.options.find(p=>p.id==='balanced');
         call(s,'chooseOperationalPlan',chosen.id);
         plans.push({encounter:options.encounterId,id:chosen.id,cost:chosen.cost});

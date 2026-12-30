@@ -45,6 +45,9 @@ test('case inspection renders the exact delegate forecast without changing state
   const s=hearing(),option=G.caseOptions(s).find(c=>c.preview.ok),before=G.serialize(s);
   assert.ok(option);const preview=G.previewCase(s,option.id),html=casePreview(s,option.id);
   assert.ok(preview.changes.length);
+  assert.equal(html.split(esc(option.description)).length,2,'show the price and terms once');
+  assert.ok(html.includes('Net delegate votes '+(preview.netVotes>0?'+':'')+preview.netVotes));
+  for(const change of preview.changes)assert.ok(!html.includes(esc(change.name)+' '+change.from+' → '+change.to),'the table contains the individual changes');
   for(const change of preview.changes)assert.ok(html.includes(`<th scope="row">${esc(change.name)}</th><td>${change.from}</td><td>${change.to}</td>`));
   assert.equal(/\bdisabled\b/.test(button(html,'present-case',option.id)),false);
   assert.equal(G.serialize(s),before);

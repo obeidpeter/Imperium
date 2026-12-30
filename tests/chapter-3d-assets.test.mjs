@@ -1,7 +1,8 @@
 import test from 'node:test';
+import {createHash,webcrypto} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readdir,readFile} from 'node:fs/promises';
-import {chapterAssets,chapterAudioAssets,chapterFlatAssets,chapterOfflineAssets,isFlatArt,viewDecodes} from '../src/ui/art.js';
+import {chapterAssets,chapterAudioAssets,chapterFlatAssets,chapterOfflineAssets,isFlatArt,splitChapterPack,viewDecodes} from '../src/ui/art.js';
 import {tacticalAssets} from '../src/ui/unit-sprites.js';
 import {chapterBodies,actorBodyUrl,chapterHorses,horseBodyUrl} from '../src/ui/actor-body-catalog.js';
 import {chapterWorldFiles} from '../src/ui/world-catalog.js';
@@ -50,6 +51,18 @@ test('Each chapter’s 2D art is outside its 3D pack and in its 2D extras, which
   }
 });
 
+test('Only catalogued scenery models are deferred in 2D. Inventory, actor models, modules, textures and audio stay shared',()=>{
+  for(let n=1;n<=12;n++){
+    const pack=chapterOfflineAssets(n,files),{shared,scenery}=splitChapterPack(pack);
+    const models=chapterWorldFiles(n).filter(file=>file.endsWith('.glb')).map(file=>'./'+file);
+    assert.ok(models.length);
+    assert.deepEqual(scenery.sort(),models.sort());
+    assert.deepEqual(shared,pack.filter(path=>!models.includes(path)));
+    for(const path of [...chapterAudioAssets(n),...chapterAssets(n).filter(p=>!isFlatArt(p))])assert.ok(shared.includes(path),path);
+    assert.ok(shared.includes('./src/showcase/flat-stage.js'));
+  }
+});
+
 test('A view decodes only the 2D art it draws: the board all of it, painted figures their atlases and sheets, sculpted none',()=>{
   const atlas='./assets/tactical/units-frontier.webp',sheet='./assets/animation/roman-actions.webp',ground='./assets/world/ground-materials.webp',props='./assets/tactical/environment-props.webp',scene='./assets/scenes/danube.webp';
   assert.equal(viewDecodes(scene),true,'The 3D view still decodes the chapter’s paintings');
@@ -79,8 +92,10 @@ test('A cold restored Senate chapter retries missing 3D code, works offline and 
   const cache=name=>{if(!stores.has(name))stores.set(name,new Map());const m=stores.get(name);return {match:async p=>m.get(normal(p))?.clone(),put:async(p,r)=>m.set(normal(p),r.clone()),keys:async()=>[...m.keys()]};};
   const fetcher=async p=>{const url=normal(p);fetches.push(url);if(offline||url===failed)throw Error('offline');return new Response('current:'+url);};
   const client={postMessage:m=>messages.push(m)},self={registration:{scope:base},location:{origin:new URL(base).origin},clients:{matchAll:async()=>[client],claim:async()=>{}},addEventListener:(k,v)=>handlers[k]=v};
-  const code=template.replaceAll('__REVISION__','campaign-3d').replace('__ALL_FILES__',JSON.stringify(all)).replace('__INITIAL_FILES__',JSON.stringify(initial)).replace('__CHAPTER_FILES__',JSON.stringify(groups)).replace('__CHAPTER_FLAT_FILES__',JSON.stringify(Object.fromEntries(Array.from({length:12},(_,i)=>[i+1,chapterFlatAssets(i+1)]))));
-  vm.runInNewContext(code,{self,caches:{open:async n=>cache(n),keys:async()=>[...stores.keys()],delete:async n=>stores.delete(n)},fetch:fetcher,URL,Request,Response,console});
+  const packs=Object.fromEntries(Object.entries(groups).map(([chapter,paths])=>[chapter,splitChapterPack(paths)]));
+  const inventory=Object.fromEntries(all.map(p=>[p,createHash('sha256').update('current:'+normal(p)).digest('hex')]));
+  const code=template.replaceAll('__REVISION__','campaign-3d').replace('__ALL_FILES__',JSON.stringify(inventory)).replace('__INITIAL_FILES__',JSON.stringify(initial)).replace('__CHAPTER_FILES__',JSON.stringify(packs)).replace('__CHAPTER_FLAT_FILES__',JSON.stringify(Object.fromEntries(Array.from({length:12},(_,i)=>[i+1,chapterFlatAssets(i+1)]))));
+  vm.runInNewContext(code,{self,crypto:webcrypto,caches:{open:async n=>cache(n),keys:async()=>[...stores.keys()],delete:async n=>stores.delete(n)},fetch:fetcher,URL,Request,Response,console});
   const fire=async(type,data={})=>{let p;handlers[type]({...data,waitUntil:v=>p=v,respondWith:v=>p=v});return p;};
   await fire('install');assert.deepEqual(fetches,initial.map(normal),'Initial installation must not fetch Three or shared scenes');
   await fire('message',{data:{type:'cache-chapter',chapter:11},source:client});

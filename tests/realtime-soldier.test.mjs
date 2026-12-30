@@ -94,7 +94,7 @@ test('rewards are granted once, at the commit: objective, capabilities, kills (a
   const s=camp();s.chapterCapabilities={1:['move','strike']};
   const e={id:'ch1-road',staged:{killTP:14,commendations:[{id:'all-home',tp:2}]}};
   const first=commitSoldierRewards(s,e);assert.equal(first.tp,TP.objective['ch1-road']+2+TP.killCap+2);
-  const again=commitSoldierRewards(s,e);assert.equal(again.tp,TP.killCap,'only freshly staged kill TP can repeat, and a commit happens once');
+  const earned=JSON.stringify(s),again=commitSoldierRewards(s,e);assert.equal(again.tp,0);assert.equal(JSON.stringify(s),earned,'the same result cannot grant further TP, spoils or pay');
   assert.deepEqual(awardDecorations({...s,decisions:{ch2:'carry'}},'ch2-marsh'),['corona_civica']);
 });
 

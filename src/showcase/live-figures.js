@@ -1,14 +1,13 @@
+import {TILE,aidStatus,worldPoint,squadLeader,upright,shownMember} from './field-scene.js';
+export {stageTile,simPoint,worldPoint,stageUnit,squadLeader,squadUnit,stageEncounter,stageContainers} from './field-scene.js';
 import * as T from '../../vendor/three/three.module.js';
 import {ACTOR_TIMING,locomotionPhase} from './actor-pose.js';
-import {createImpactCloud,sampleImpactParticles} from './stage-particles.js';
-import {positionProjectileTip} from './stage.js';
-import {ITEMS} from '../data/realtime-rules.js';
+import {createImpactCloud,sampleImpactParticles,positionProjectileTip} from './stage-particles.js';
 import {EXCHANGE,MORALE} from '../data/realtime-squads.js';
 import {actorById} from '../core/realtime/abilities.js';
-import {containerById} from '../data/containers.js';
 import {span} from '../core/realtime/navigation.js';
 import {voterPosture} from './stage-figures.js';
-import {campActivityFor,sampleCampActivity,sampleCampPatrol} from './camp-activity.js';
+import {sampleCampActivity,sampleCampPatrol} from './camp-activity.js';
 import {createWorldAcoustics} from './world-acoustics.js';
 import {campaignSoundscape} from '../ui/soundscape.js';
 import {createTacticalPauseOverlay} from './tactical-pause-overlay.js';
@@ -19,7 +18,7 @@ import {createTacticalPauseOverlay} from './tactical-pause-overlay.js';
 // markers follow its events. Presentation only: the world is read, never
 // written, and no gameplay random number is drawn.
 
-const TILE=2.5,FALL_TICKS=16,LIE_TICKS=10,REACTION_TICKS=9,FLOAT_MS=1300,SPARK_MS=320;
+const FALL_TICKS=16,LIE_TICKS=10,REACTION_TICKS=9,FLOAT_MS=1300,SPARK_MS=320;
 const lerp=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const closeUpViewChanged=(stage,c)=>stage.cameraView!==c.view||stage.focusMode!==c.focus||stage.selected!==c.selected||stage.followCollision!==c.follow||
   stage.orbit.yaw!==c.yaw||stage.orbit.pitch!==c.pitch||Math.abs(stage.orbit.distance-c.distance)>1e-8;
@@ -37,116 +36,6 @@ export function sampleLiveCloseUp(stage,closeUp,now){
   if(k>=1||stage.drag||stage.reducedMotion||stage.actionCamera===false||stage.orbit.yaw!==closeUp.yaw||stage.orbit.pitch!==closeUp.pitch){stage.orbit.distance=closeUp.base;return null;}
   closeUp.distance=stage.orbit.distance=closeUp.base*(1-.28*Math.sin(Math.PI*clamp(k,0,1)));
   stage.followFramingActive=true;return closeUp;
-}
-// Simulation metres (from the map's north-west corner) as the stage's fractional tiles, and back.
-export const stageTile=(x,z)=>({x:x/TILE-.5,y:z/TILE-.5});
-export const simPoint=(world,ground)=>ground&&{x:ground.x+world.map.width*TILE/2,z:ground.z+world.map.height*TILE/2};
-export const worldPoint=(world,p)=>({x:p.x-world.map.width*TILE/2,z:p.z-world.map.height*TILE/2});
-// The figure shows what the rules use: a trained soldier's kit, and a shield only for a man who carries one.
-// A man outside a squad stands alone (no formation crowd).
-// In a chamber (chamber-world.js) each figure carries the Contest's own readings: his
-// bloc (the toga trim and letter), a member's stance (his posture and marker) and a speaker's Resolve.
-export function stageUnit(actor,{appearance,campActivity}={}){
-  const unit={id:actor.id,name:actor.name,side:actor.side,role:actor.role,...(actor.mounted?{mounted:true}:{}),...stageTile(actor.x,actor.z),hp:actor.hp,maxHp:actor.maxHp,facing:'east',morale:80,
-    intent:'',hidden:false,trained:actor.side==='player',shield:actor.kit.some(id=>ITEMS[id]?.shield),crowd:false,
-    ...((actor.id==='hero'||actor.side==='player'||actor.veteranId)&&!actor.civic?{equipment:[...actor.kit]}:{}),
-    ...(actor.id==='hero'&&appearance?{appearance:{...appearance}}:{}),...(campActivity?{campActivity}:{})};
-  const c=actor.civic;if(!c)return unit;
-  // A hearing's presiding magistrate wears the toga and presides: no stance and no Resolve.
-  if(c.role==='magistrate')return {...unit,role:'speaker',trained:false,shield:false,presides:true};
-  return {...unit,trained:false,shield:false,bloc:c.bloc,interest:c.interest,vote:c.vote,...(c.role==='voter'?{stance:c.stance}:{resolve:c.resolve,maxResolve:c.maxResolve,blunted:c.blunted})};
-}
-// A squad (from Chapter IV) is drawn as one figure, its foremost standing man,
-// with his comrades as that figure's crowd (formation.js), each where the world
-// puts him. Its readout is the squad's: strength and morale.
-const upright=a=>!!a&&a.alive&&!a.down&&!a.carriedBy;
-const shownMember=a=>upright(a)&&!(a.hidden&&a.side==='enemy');
-// The man the figure shows: the standing man with the lowest slot or, once all
-// have fallen, the last to fall (the lowest slot among them).
-export function squadLeader(world,squad){
-  let lead=null,last=null;
-  for(const id of squad.members){
-    const m=actorById(world,id);if(!m)continue;
-    if(shownMember(m)){if(!lead||m.slot<lead.slot)lead=m;}
-    else if(!m.alive&&(!last||m.diedAt>last.diedAt||m.diedAt===last.diedAt&&m.slot<last.slot))last=m;
-  }
-  return lead??last;
-}
-export function squadUnit(world,squad){
-  const lead=squadLeader(world,squad),at=lead??{x:squad.x,z:squad.z};
-  return {id:squad.id,name:squad.name,side:squad.side,role:squad.role,...stageTile(at.x,at.z),hp:Math.ceil(squad.strength-1e-9),maxHp:squad.maxStrength,
-    facing:'east',morale:squad.morale,intent:'',hidden:false,trained:squad.side!=='enemy',shield:!!lead?.kit?.some(id=>ITEMS[id]?.shield),
-    crowd:Math.max(0,squad.maxMen-1),squad:true};
-}
-// The field objects as the stage's field features draw them (battlefield-features.js), on the
-// fine map's tiles: a shut gate is its gate and timber across the rest of its line, and a
-// breached one rubble on each of its tiles; a footbridge or a breach is a section on each
-// tile of its crossing. Each carries its line (structure-registry.js) and a gate who holds it.
-function stageField(world){
-  const f=world.field;if(!f)return null;const tile=v=>Math.floor(v/2.5),objects=[];
-  for(const o of world.objects??[]){
-    if(!o.field)continue;const base={kind:o.kind,label:o.name,state:o.state,orientation:o.orientation,progress:o.progress,required:o.required,
-      ...(o.state==='burning'?{rounds:Math.max(1,o.rounds)}:{}),...(o.fortified&&o.kind==='gate'?{holder:o.holder??null,integrity:o.integrity}:{})};
-    if(o.cells?.length){
-      const mid=Math.floor(o.cells.length/2);
-      o.cells.forEach(([x,y],i)=>{
-        if(o.kind==='bridge'||o.kind==='breach'||o.kind==='gate'&&o.state==='breached')objects.push({...base,id:`${o.id}-${i}`,x,y,line:o.id,...(i===mid?{}:{section:true})});
-        else if(i===mid)objects.push({...base,id:o.id,x,y,line:o.id});
-        else if(o.state==='closed')objects.push({id:`${o.id}-timber-${i}`,kind:'barricade',label:o.name,state:'intact',x,y,line:o.id,gatePanel:true});
-      });
-    }else objects.push({...base,id:o.id,x:tile(o.x),y:tile(o.z)});
-  }
-  return {landmark:f.landmark,objects,choice:f.choice,outcome:f.outcome,deadline:f.deadline};
-}
-// The ground the stage draws: the world's, with a shut gate's line shown as the ground under
-// it (the gate and its timber stand there instead, and open without rebuilding the ground).
-function stageTerrain(world){
-  const gates=(world.objects??[]).filter(o=>o.field&&['gate','breach'].includes(o.kind)&&o.cells?.length);if(!gates.length)return world.map.terrain;
-  const terrain=world.map.terrain.map(row=>[...row]);for(const g of gates)for(const [x,y]of g.cells)terrain[y][x]=g.kind==='breach'?'grass':g.under;return terrain;
-}
-// The stage's encounter: the campaign map with the world's actors, and no turn-based markers.
-// A campaign battle's world walks an upsampled map (2.5 m tiles); the stage builds that one.
-export function stageEncounter(encounter,world,{appearance,wayOut=null}={}){
-  const fine=world.map.width!==encounter.width||world.map.height!==encounter.height?{width:world.map.width,height:world.map.height,terrain:stageTerrain(world)}:{};
-  const squads=(world.squads??[]).filter(q=>q.members.some(id=>{const m=actorById(world,id);return m&&(!m.hidden||m.side!=='enemy');})).map(q=>squadUnit(world,q));
-  return {...encounter,...fine,units:[...world.actors.filter(a=>!a.squadId&&(!a.hidden||a.side!=='enemy')).map(a=>stageUnit(a,{appearance,campActivity:campActivityFor(world,a.id)})),...squads],...stageMission(world),
-    field:stageField(world),containers:stageContainers(world),fortifications:world.fortifications??null,elevations:world.map.elevations??[],operation:null,reinforcements:[],status:'active',turn:1,log:[],
-    ...stageWayOut(world,wayOut),...stageAftermath(world)};
-}
-// The walked field after a win (aftermath.js): where the beaten side's fallen lie, in metres from the board's corner,
-// for the gear the stage lays beside them (field-models.js). No other field carries it.
-function stageAftermath(world){
-  if(!world.aftermath)return {};
-  return {aftermath:{fallen:(world.actors??[]).filter(a=>a.side==='enemy'&&!a.alive&&Number.isFinite(a.x)&&Number.isFinite(a.z)).map(a=>({id:a.id,x:+a.x.toFixed(2),z:+a.z.toFixed(2)}))}};
-}
-// A camp's way out, marked once the page says the column can march (app.js campWayOut): on the stage's tiles.
-function stageWayOut(world,wayOut){
-  const exit=wayOut&&world.kind==='camp'?(world.objects??[]).find(o=>o.kind==='exit'):null;
-  return exit?{wayOut:{...stageTile(exit.x,exit.z),label:wayOut.label??exit.name}}:{};
-}
-// The containers in sight (container-props.js), in the stage's centred metres, each
-// facing the middle of the board: closed, open with something left, or open and
-// emptied. A hidden cache stays off the stage until it is found. On a won field
-// walked again (release 14, aftermath.js) the road to camp is a waypost among them,
-// its board pointing away from the middle; a camp's way out is its scenery's.
-export function stageContainers(world){
-  const hx=world.map.width*TILE/2,hz=world.map.height*TILE/2,camp=world.kind==='camp';
-  const boxes=(world.objects??[]).filter(o=>o.kind==='container'&&!o.hidden).map(o=>{
-    const x=o.x-hx,z=o.z-hz,d=Math.hypot(x,z)||1,data=containerById(o.container),open=camp?!!o.opened:!!o.opened;
-    return {id:o.id,box:data?.kind??'chest',x,z,face:[+(-x/d).toFixed(3),+(-z/d).toFixed(3)],open,
-      empty:camp?!!o.empty:open&&!o.contents?.length,lockable:!!data?.lock,locked:camp?!!o.locked&&!!data?.lock:!!o.lock&&!o.unlocked};
-  });
-  const ways=camp?[]:(world.objects??[]).filter(o=>o.kind==='exit').map(o=>{const x=o.x-hx,z=o.z-hz,d=Math.hypot(x,z)||1;
-    return {id:o.id,box:'waypost',x,z,face:[+(x/d).toFixed(3),+(z/d).toFixed(3)]};});
-  return [...boxes,...ways];
-}
-// The objective's markers as the board shows them (stage-readout.js missionReadouts): the goal, the
-// positions to secure and the next wave, on the stage's 2.5 m tiles. A camp or chamber has none.
-function stageMission(world){
-  const m=world.mission;if(!m||world.kind==='camp'||world.kind==='chamber')return {mission:null,goal:null};const tile=p=>({x:Math.floor(p.x/2.5),y:Math.floor(p.z/2.5)});
-  const wave=(m.waves??[]).find(w=>!w.arrived);
-  return {mission:{mode:m.mode,rounds:true,points:(m.points??[]).map(p=>({...tile(p),secured:!!p.secured})),waves:wave?[{...tile(wave),turn:wave.round,arrived:false}]:[]},
-    goal:m.goal?tile(m.goal):null};
 }
 // The simulation lands a blow at half the swing; the figure's authored clip
 // lands it at ACTOR_TIMING.contact. Map one onto the other.
@@ -208,7 +97,40 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
   const leaders=new Map(),laid=new Set(),volleys=[],orderLines=[];
   let closeUp=null,showRanges=false,route=null,planned=null,labelsKey='',feet=null,marksOver={},selection=[],marker=null,remainsSeen=null,zone=null,targetId=null,
     shownIntentions=null,threat=null,intentionLines=null,threatLines=null,places=null,reachMesh=null;
-  const gestures=new Map();
+  const gestures=new Map(),pivots=new Set();
+  // A single billboard batch independent of label placement, camera scale,
+  // optional numbers and combat chatter. MeshBasicMaterial also works in
+  // browsers that cannot generate canvas textures.
+  let aid=null;
+  function markCasualties(w){
+    let count=0;
+    for(const a of w.actors){
+      if(!aidStatus(a)||a.hidden&&a.side==='enemy')continue;
+      const body=stage.actors.get(a.id)?.group;if(!body?.visible)continue;
+      if(!aid){
+        const g=new T.BufferGeometry(),positions=[],colours=[],indices=[];
+        for(const [x,y,depth,colour] of [[.31,.31,0,'#123733'],[.235,.075,.01,'#fff6d9'],[.075,.235,.01,'#fff6d9']]){
+          const n=positions.length/3;
+          positions.push(-x,-y,depth,x,-y,depth,x,y,depth,-x,y,depth);
+          for(let i=0;i<4;i++)colours.push(...new T.Color(colour).toArray());
+          indices.push(n,n+1,n+2,n,n+2,n+3);
+        }
+        g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+        g.setAttribute('color',new T.Float32BufferAttribute(colours,3));g.setIndex(indices);
+        const mat=new T.MeshBasicMaterial({vertexColors:true,depthTest:false,depthWrite:false,toneMapped:false,transparent:true});
+        aid=new T.InstancedMesh(g,mat,w.actors.length);
+        aid.name='Recoverable casualties';aid.frustumCulled=false;aid.renderOrder=8;
+        stage.overlay.add(aid);
+      }
+      if(count>=aid.instanceMatrix.count)break;
+      const point=body.position.clone();point.y+=1.19;
+      const size=stage.camera?.isPerspectiveCamera?
+        clamp(stage.camera.position.distanceTo(point)*Math.tan(stage.camera.fov*Math.PI/360)*54/Math.max(1,stage.viewportHeight||640),.55,2.8):1;
+      const matrix=new T.Matrix4().compose(point,stage.camera?.quaternion??new T.Quaternion(),new T.Vector3(size,size,size));
+      aid.setMatrixAt(count++,matrix);
+    }
+    if(aid){aid.visible=count>0;aid.count=count;if(count)aid.instanceMatrix.needsUpdate=true;}
+  }
   // Line segments laid on the ground: each pair of points a segment, each segment cut so it follows the slope.
   function segments(color,capacity,opacity=.85){
     const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(3*capacity),3));
@@ -284,14 +206,19 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
     if(carrier){
       // Carried across the shoulders: he lies at the carrier's side, a metre up, along the carrier's way.
       const cx=lerp(carrier.px,carrier.x,alpha),cz=lerp(carrier.pz,carrier.z,alpha),cy=Math.atan2(lerp(carrier.pfx,carrier.fx,alpha),lerp(carrier.pfz,carrier.fz,alpha));
-      unit.x=(cx+Math.cos(cy)*.32)/TILE-.5;unit.y=(cz-Math.sin(cy)*.32)/TILE-.5;motion='dead';phase=1;lift=1.05;direction=cy+Math.PI/2;focusId=null;
-    }else if(a.alive&&a.down){motion='dead';phase=1;focusId=null;}
+      unit.x=(cx+Math.cos(cy)*.32)/TILE-.5;unit.y=(cz-Math.sin(cy)*.32)/TILE-.5;motion='carried';phase=1;lift=1.05;direction=cy+Math.PI/2;focusId=null;
+    }else if(a.alive&&a.down){motion='supported';phase=1;focusId=null;}
     else if(a.stand){lift=a.stand;}
     else if(!a.alive){
       const p=(r-a.diedAt)/FALL_TICKS;motion='dead';phase=clamp(p,0,1);visible=r-a.diedAt<FALL_TICKS+LIE_TICKS;focusId=null;
     }else if(a.staggerUntil>r){
       motion='hit';phase=clamp((r-a.staggerStart)/Math.max(1,a.staggerUntil-a.staggerStart),0,1);
       const from=actorOf(w,a.lastHitBy);if(from)impactDirection=Math.atan2(Math.sin(Math.atan2(from.x-x,from.z-z)-yaw),Math.cos(Math.atan2(from.x-x,from.z-z)-yaw));
+    }else if(a.telegraph){
+      const t=a.telegraph;
+      unit.x=t.x/TILE-.5;unit.y=t.z/TILE-.5;
+      direction=Math.atan2(t.fx,t.fz);focusId=null;
+      motion='attack';phase=swingPhase(.5*clamp((r-t.start)/Math.max(1,t.contact-t.start),0,1));
     }else if(a.action?.kind==='swing'){
       motion='attack';phase=swingPhase((r-a.action.start)/Math.max(1,a.action.end-a.action.start));
       const t=actorOf(w,a.action.targetId);if(t)aimHeight=ground(t.x,t.z).y+1.2;
@@ -301,7 +228,12 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
     else if(a.moving){motion=a.gait==='run'?'run':'walk';phase=locomotionPhase(walked,motion);}
     // A chamber's speakers: a speech is spoken with the hands; a speaker at 0 Resolve stands aside.
     else if(a.civic?.withdrawn){motion='withdrawn';phase=1;}
-    else if(gestures.get(a.id)?.until>performance.now()){const g=gestures.get(a.id);motion=g.motion;phase=clamp(1-(g.until-performance.now())/g.span,0,1);focusId=g.toward??focusId;}
+    else if(gestures.get(a.id)?.until>performance.now()){
+      const g=gestures.get(a.id),t=clamp(1-(g.until-performance.now())/g.span,0,1);
+      motion=g.motion;phase=reducedMotion?.65:motion==='speak'?t:Math.sin(t*Math.PI);focusId=g.toward??focusId;
+      const to=g.toward&&actorOf(w,g.toward);
+      if(to&&!reducedMotion)direction+=wrapAngle(Math.atan2(to.x-x,to.z-z)-direction)*Math.min(1,t*6,(1-t)*6);
+    }
     else if(a.civic?.role==='voter'){const posture=voterPosture(a.civic);if(posture){motion=posture.motion;phase=posture.phase;}}
     if(motion==='idle'){
       const patrol=sampleCampPatrol(w,a,{time,reducedMotion});
@@ -375,7 +307,11 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
     // Marks over people's heads that the page decides (a camp's speech marks): {id: {text, color}}.
     setMarks(next){marksOver={...(next??{})};stage.wake();},
     // The squads selected on the page, and the keyboard's order marker (squad-control.js).
-    setSelection(ids){selection=[...(ids??[])];stage.wake();},
+    standardState(id){
+      const q=squadOf(getWorld(),id);
+      return q?{fx:q.fx,fz:q.fz,chosen:selection.includes(id)}:null;
+    },
+    setSelection(ids){selection=[...(ids??[])];stage.labelContentDirty=true;stage.wake();},
     setMarker(point){marker=point?{x:point.x,z:point.z}:null;stage.wake();},
     // The deployment zone (from Chapter VII), outlined on the ground until the advance sounds.
     setDeployment(next){zone=next?{...next}:null;stage.wake();},
@@ -388,6 +324,11 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
     setFormationDrag(next){tacticalOverlay.setFormationDrag(next);},
     // A gesture for a moment (a speaker's speech), facing whom it is for.
     gesture(id,motion,{ms=1600,toward=null}={}){gestures.set(id,{motion,until:performance.now()+ms,span:ms,toward});stage.wake();},
+    setPivots(rows){
+      pivots.clear();for(const {id} of rows)pivots.add(id);
+      stage.labelContentDirty=true;stage.labelSizeDirty=true;stage.wake();
+    },
+    pivotal(id){return pivots.has(id);},
     // A number over a head for a moment (a member's new stance).
     note(id,text,color='#f1dfa2'){floating.set(id,{text,color,until:performance.now()+FLOAT_MS*1.6});stage.wake();},
     cue(kind,opts={}){if(stage.sound?.cue(kind,opts))stage.cuesPlayed++;},
@@ -407,9 +348,8 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
           floating.set(labelOf(w,e.actorId),{text:tag,color:'#9fd3d0',until:now+FLOAT_MS*1.6});
           if(stage.sound?.cue('inspire',{intensity:.9}))stage.cuesPlayed++;
         }
-        if(e.kind==='champion-telegraph'){
+        if(e.kind==='champion-telegraph'&&!actorOf(w,e.actorId)?.hidden){
           floating.set(labelOf(w,e.actorId),{text:`⚠ ${e.name}`,color:'#ff8f7d',until:now+FLOAT_MS*1.5});
-          if(stage.sound?.cue('champion-horn',{side:'enemy',intensity:1}))stage.cuesPlayed++;
           if(!stage.reducedMotion&&stage.actionCamera!==false&&!paused()&&!stage.drag&&stage.cameraView!=='overview')closeUp=beginLiveCloseUp(stage,now,closeUp);
         }
         if(e.kind==='telegraph-dodged')floating.set(labelOf(w,e.actorId),{text:'Overextended!',color:'#ffe38f',until:now+FLOAT_MS*1.3});
@@ -443,11 +383,11 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
         }
       }
       // Readouts over the figures (name, health; a squad's strength and morale) follow the world.
-      const key=w.actors.map(a=>`${a.hp}:${a.alive}`).join('|')+(w.squads??[]).map(q=>`|${Math.ceil(q.strength-1e-9)}:${q.morale>MORALE.shaken?2:q.broken?0:1}`).join('');
+      const key=w.actors.map(a=>`${a.hp}:${a.alive}:${aidStatus(a)??''}`).join('|')+(w.squads??[]).map(q=>`|${Math.ceil(q.strength-1e-9)}:${q.morale>MORALE.shaken?2:q.broken?0:1}`).join('');
       if(key!==labelsKey){labelsKey=key;
         for(const unit of stage.encounter.units){
           const q=unit.squad?squadOf(w,unit.id):null,a=q?null:actorOf(w,unit.id);if(!q&&!a)continue;
-          if(q){unit.hp=Math.ceil(q.strength-1e-9);unit.morale=q.morale;}else unit.hp=a.hp;
+          if(q){unit.hp=Math.ceil(q.strength-1e-9);unit.morale=q.morale;}else {unit.hp=a.hp;unit.aid=aidStatus(a);}
           if(stage.labels?.has(unit.id))stage.syncLabel(unit,stage.encounter);
         }
         stage.labelContentDirty=true;}
@@ -517,27 +457,29 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
       if(planned?.points?.length&&hero?.alive)lay(marks.planned,[{x:hero.x,z:hero.z},...planned.points]);else marks.planned.visible=false;
       // Rings at every man's feet (a squad's men drawn where the world puts them), the
       // selected squads' rings, guard arcs, and the morale rings at shaken and broken standards.
+      markCasualties(w);
       const needed=w.actors.length+(w.squads?.length??0)+8;if(feet&&feet.count<needed)disposeFeet();
       feet??=footMarks(Math.max(16,needed+24));const counts=Object.fromEntries(KINDS.map(k=>[k,0]));
       const put=(kind,at,yaw,lift=.05)=>{const mesh=feet[kind];if(counts[kind]>=feet.count)return;feet.q.setFromAxisAngle(UP,yaw).multiply(FLAT);
         feet.matrix.compose(new T.Vector3(at.x,at.y+lift,at.z),feet.q,feet.one);mesh.setMatrixAt(counts[kind]++,feet.matrix);};
-      const chosen=new Set(selection);
+      const chosen=new Set(selection),distant=stage.cameraView==='overview'||stage.orbit?.distance>31;
+      const leaders=new Map((w.squads??[]).map(q=>[q.id,squadLeader(w,q)]));
       for(const a of w.actors){
         if(!a.alive||a.carriedBy)continue;let at,yaw,braced=a.braceUntil>r;
         if(a.squadId){
-          const q=squadOf(w,a.squadId),figure=stage.actors.get(a.squadId);if(!q||!figure?.group.visible||!shownMember(a))continue;
+          const q=squadOf(w,a.squadId),figure=stage.actors.get(a.squadId);if(!q||!figure?.group.visible||!shownMember(a)||distant&&a!==leaders.get(q.id))continue;
           const p=lerped(a,alpha);at=ground(p.x,p.z);yaw=Math.atan2(lerp(a.pfx,a.fx,alpha),lerp(a.pfz,a.fz,alpha));braced||=!!q.braced;
           if(chosen.has(q.id))put('chosen',at,yaw,.055);
         }else{const figure=stage.actors.get(a.id);if(!figure?.group.visible)continue;at=figure.group.position;yaw=figure.group.rotation.y;}
         // A squad has one named leader and a selection footprint. Repeating
         // thick allegiance rings under every unselected man hides the ranks.
-        const q=a.squadId?squadOf(w,a.squadId):null,leader=q?squadLeader(w,q):null;
+        const q=a.squadId?squadOf(w,a.squadId):null,leader=q?leaders.get(q.id):null;
         if(!q||a===leader||chosen.has(q.id))put(a.side==='enemy'?'enemy':a.side==='neutral'?'neutral':'friend',at,yaw);
         if(braced)put('guard',at,yaw,.06);
         const cue=combatReadability(a,r);if(cue&&!q)put(cue,at,yaw,.09);
       }
       for(const q of w.squads??[]){
-        if(q.strength<=0||q.morale>MORALE.shaken)continue;const figure=stage.actors.get(q.id);if(!figure?.group.visible)continue;
+        if(distant||q.strength<=0||q.morale>MORALE.shaken)continue;const figure=stage.actors.get(q.id);if(!figure?.group.visible)continue;
         put(q.broken?'broken':'shaken',figure.group.position,figure.group.rotation.y,.07);
       }
       // A wavering war band (Chapters I–III): the same ring at each of its men's feet.
@@ -643,6 +585,7 @@ export function createLivePresenter(stage,{world:getWorld,alpha:getAlpha,beforeF
         if(m){m.removeFromParent();m.geometry.dispose();m.material.dispose();}
       if(reachMesh){reachMesh.removeFromParent();reachMesh.geometry.dispose();reachMesh.material.dispose();reachMesh=null;}
       tacticalOverlay.dispose();
+      if(aid){aid.removeFromParent();aid.geometry.dispose();aid.material.dispose();aid.dispose();aid=null;}
       disposeFeet();
     },
     stats:()=>({floating:floating.size,sparks:sparks.length,volleys:volleys.length})

@@ -31,7 +31,7 @@ export function commandSoundCue(events,world){
     // The horse's orders (release 7): the charge sounds the advance, the feigned retreat the withdrawal.
     return ['withdraw','feigned_retreat'].includes(e.order)?'order-withdraw':e.order==='restore'?'order-rally':
       ['hold','line','shield-wall','lie_in_wait'].includes(e.order)?'order-hold':
-      ['advance','attack','wedge','charge'].includes(e.order)?'order-advance':null;
+      ['advance','attack','wedge','charge','decoy'].includes(e.order)?'order-advance':null;
   }
   return null;
 }

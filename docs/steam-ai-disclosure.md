@@ -6,7 +6,7 @@ Steam’s own wording in Steamworks decides what is asked. This draft could not 
 
 ## The answers
 
-- **Made with AI before release (pre-generated): yes.** 308 of the 343 files the game ships were made with AI tools ([below](#what-it-rests-on-the-files-made-with-ai)), and so were its writing and code ([beyond the shipped files](#beyond-the-shipped-files)).
+- **Made with AI before release (pre-generated): yes.** 312 of the 347 files the game ships were made with AI tools ([below](#what-it-rests-on-the-files-made-with-ai)), and so were its writing and code ([beyond the shipped files](#beyond-the-shipped-files)).
 - **Generated while the game runs (live-generated): no.** The manifest’s runtime policy: “All shipped artwork, models, textures and audio are local files. No runtime AI generation, signed media URL or third-party media CDN is required. Procedural fallback materials and sound effects remain available.” The game connects to no AI service.
 
 ## The text for the store page
@@ -20,13 +20,13 @@ This game was made with the help of generative AI tools. Everything described he
 - 3D models: the characters’ bodies and the horses, the camp and town props, the landmarks and rocks, and the models behind the inventory’s item pictures, which the figures also wear as their weapons and helmets, were generated with Tripo from original text prompts, then fitted to the game’s own skeleton and motions, reduced and compressed. Five character face textures were restored with OpenAI image generation from the game’s own model renders and baked in Blender. Five named characters’ faces were modelled with Tripo from the game’s own portraits.
 - Music: the music tracks were generated with Google’s Lyria, through Runway.
 - Sound: the ambience and the combat and footstep sounds were generated with Runway; the interface’s short cues are made by the game’s code.
-- Voices: the voiced briefings are AI voices from ElevenLabs’ catalogue (through Runway), reading lines written for the game; no voice was cloned from a recording.
+- AI voices from ElevenLabs through Runway and from the OpenAI Sound VoiceCaster library read dialogue written for the game. We supplied no personal voice recordings.
 - Writing and code: the story, dialogue and in-game help, and the game’s code, were written with AI assistants (OpenAI Codex and Anthropic’s Claude) under the developer’s direction and review.
 
 No third-party art, photographs or voice recordings were given to any generator. The building and fortification kits and the horizon panoramas were built in Blender by the game’s own scripts, the photographed ground textures and the skin textures come from CC0 libraries (Poly Haven and MakeHuman), and the interface is drawn by the game’s code: none of these was made with generative AI.
 ```
 
-2,030 characters.
+2,033 characters.
 
 ## What it rests on: the files made with AI
 
@@ -53,7 +53,7 @@ No third-party art, photographs or voice recordings were given to any generator.
 | Music | 3 | Lyria 3 (`lyria-3-clip`), through Runway | Used as generated; re-encoded smaller |
 | Ambience | 4 | Runway’s sound-effects workflow | Used as generated, without edits |
 | Combat and footstep sounds | 3 | Runway’s sound-effects workflow | Used as generated, without edits |
-| Voiced briefings | 4 | ElevenLabs v3 (`eleven_v3`), through Runway, with the provider’s voices Elias, Kirk, Clint and Marlene | Used as generated, without edits; the words are the game’s own lines |
+| Briefings and testimony | 8 | ElevenLabs v3 through Runway and the OpenAI Sound VoiceCaster library, with the provider’s voices Elias, Kirk, Clint, Marlene, Library voice for The recruit, Library voice for Lucan, Library voice for Sabinus and Library voice for Veteran instructor | Original game dialogue. New speech was edited for pacing and loudness. |
 | Depth maps of the story paintings | 8 | MiDaS v2.1 small (MIT), a depth-estimation model run offline | Estimated from the paintings, to move their layers |
 
 The manifest records that no third-party image, model or recording was given to a generator. Some generations were shown the project’s own art: a supplementary cast sheet was shown its first generated atlas ([the art record](art-generation.md)), and each of the five face restorations was given a render of the game’s own model ([the art record](art-generation.md#character-face-restorations--4-november-2026)). Tripo’s image-to-model was given the game’s own campaign portraits of five named characters to model their faces from ([the art record](art-generation.md#g6s-pilot-faces-and-people--10-november-2026)).

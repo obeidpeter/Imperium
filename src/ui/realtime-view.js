@@ -1,3 +1,9 @@
+import {agendaLabels} from './hearing-views.js';
+import {admissionNeedsSponsor} from '../core/hearings.js';
+import {receiptMarkup} from './mission-receipt.js';
+import {practiceResult,practiceLabel} from './practice-view.js';
+import {battleTraining} from '../core/leadership.js';
+import {lastBoats} from './withdrawal-view.js';
 import {fieldReportText} from '../core/campaign-consequences.js';
 import {esc,roman} from './view-helpers.js';
 import {CHAPTERS} from '../data/campaign.js';
@@ -9,7 +15,7 @@ import {campFor} from '../data/camps.js';
 import {defeatPage} from './tactical-intel.js';
 import {missionDefeatCause as defeatCause,missionDefeatHelp as defeatHelp} from './realtime-mission-readout.js';
 import {victoryReason} from './field-experience.js';
-import {commitSoldierRewards} from '../core/soldier.js';
+import {missionReceipt} from '../core/game.js';
 import {archiveMutators} from './encounter-view.js';
 import {debriefMarkup,realtimeDebrief} from './realtime-debrief.js';
 
@@ -28,7 +34,7 @@ const chapterOf=state=>CHAPTERS.find(c=>c.id===state.chapter);
 export function practiceBanner(state,{chamber=false}={}){
   const m=state.archiveReplay;if(!m)return '';
   return `<div class="archive-banner" role="status"><div><span class="eyebrow">ARCHIVE OF THE REIGN · SANDBOX REPLAY</span><strong>${esc(m.title)}</strong>`+
-    `<span>Chronicle record: ${m.recordedTurns} ${chamber?'hours':'rounds'} · ${m.recordedLosses} withdrawn. Primary save is untouched.</span></div>`+
+    `<span>${practiceLabel(m,chamber?'hours':'rounds')}</span></div>`+
     `${archiveMutators(state,{field:!chamber})}<button class="ghost small" data-cmd="exit-archive">Return to chronicle →</button></div>`;
 }
 
@@ -74,18 +80,40 @@ export function relabelField(root,{state,keymap,kind='field'}){
     const kbd=el.matches('[data-panel]')?el.querySelector('kbd'):null;if(kbd)kbd.textContent=k;}
 }
 
+// Loading can fail before there is a field, keyboard handler or game menu.
+// Practice and Frontier never replace the player's saved chronicle.
+export function fieldRecovery({kind,skirmish,practice}){
+  const place=kind==='camp'?'camp':kind==='chamber'?'chamber':'battlefield';
+  const exit=skirmish?'<button type="button" data-cmd="exit-skirmish">Leave Frontier</button>'
+    :practice?'<button type="button" data-cmd="exit-archive">Leave practice</button>':'';
+  return `<div class="rt-recovery">
+    <h2 tabindex="-1">The ${place} could not open</h2>
+    <p role="alert">Check your connection and try again.${exit?' Your chronicle is unchanged.':' If you reload, choose Continue on the title screen.'}</p>
+    <div><button type="button" data-cmd="retry-field">Try again</button>
+      ${exit||'<button type="button" data-cmd="reload-field">Save and reload</button><button type="button" data-cmd="export-field">Export save code</button>'}
+      <button type="button" data-cmd="menu">Menu</button></div>
+    <p role="status"></p>
+  </div>`;
+}
+
 export function fieldMarkup({state,keymap,kind='field'}){
   const camp=kind==='camp',chamber=kind==='chamber',chapter=chapterOf(state),key=action=>esc(actionLabel(action,keymap));
   const e=camp?{id:`camp-${state.chapter}`,title:campFor(state.chapter)?.title??'The camp',objective:campFor(state.chapter)?.purpose??'Prepare, speak to people, and depart through the gate.'}:state.encounter;
   const {label,keys}=fieldHints({state,keymap,kind});
+  const panels=e.type==='skirmish'?[['options','Settings','panel_options'],['help','Help','help']]:FIELD_PANELS;
+  const agenda=chamber?agendaLabels(e):null;
+  const objective=admissionNeedsSponsor(e)?'Secure a sponsor, use Denounce and win the vote.':chamber?e.issue??e.objective??'':e.objective??'';
   const missionStrip=`<section class="rt-status-strip" aria-label="${camp?'Camp briefing':'Current mission'}">
-      ${camp?'':`<div class="rt-mission-summary"><p class="rt-objective" data-role="missionHeadline">${esc(chamber?e.issue??e.objective??'':e.objective??'')}</p>
+      ${camp?'':`<div class="rt-mission-summary"><p class="rt-objective" data-role="missionHeadline">${esc(objective)}</p>
         <span class="rt-progress" data-role="progressBadge"></span><span class="rt-deadline" data-role="deadlineBadge"></span><span class="rt-order-feedback" data-role="orderBadge"></span></div>`}
       <p class="rt-mission-warning" data-role="missionWarning" hidden></p><p class="rt-opportunity" data-role="opportunity" hidden></p>
-      <details class="rt-mission-details" data-role="missionDetails"><summary>${camp?'Camp briefing':'Mission details'}</summary><div class="rt-detail-body">
-        ${camp?`<h3>${esc(e.title)}</h3>`:''}<p class="rt-objective" data-role="objective">${esc(chamber?e.issue??e.objective??'':e.objective??'')}</p>
+      <details class="rt-mission-details" data-role="missionDetails"><summary>${camp?'Camp briefing':'<span class="rt-long">Mission details</span><span class="rt-short" aria-hidden="true">Details</span>'}</summary><div class="rt-detail-body">
+        ${camp?`<h3>${esc(e.title)}</h3>`:''}<p class="rt-objective" data-role="objective">${esc(objective)}</p>
         <p class="rt-progress" data-role="progress"></p><p class="rt-next" data-role="missionNext" hidden></p>
-        <div class="rt-status-facts"><p class="rt-deadline" data-role="deadlineLine" hidden></p><p data-role="orderStatus" hidden></p></div>
+        <div class="rt-status-facts"><p class="rt-deadline" data-role="deadlineLine" hidden></p><p data-role="orderStatus" hidden></p></div><p data-role="fieldIntelligence" hidden></p>
+        ${!camp&&!chamber?`<section data-role="volleyReport" hidden><h4>Scout report</h4><p data-role="volleyMessage"></p>
+          <p>Brace or close shields to reduce the blow. A feint exposes a squad for one round, then returns it. The archers may switch if they see it.</p>
+          <button data-role="volleyCover"></button> <button data-role="volleyFeint"></button></section>`:''}
         <button type="button" data-close-disclosure>Close details</button>
       </div></details></section>`;
   return `<section class="rt-field" data-live data-kind="${kind}" data-encounter="${esc(e.id)}" aria-label="${esc(e.title)}, ${chamber?'the chamber':'in real time'}">
@@ -101,15 +129,16 @@ export function fieldMarkup({state,keymap,kind='field'}){
       <button data-role="menuButton" class="rt-menu" type="button" data-cmd="menu" aria-haspopup="dialog" aria-keyshortcuts="Escape">Menu</button>
     </header>
     ${camp?'':missionStrip}
-    ${chamber?'<div class="rt-chamber-strip"><div class="rt-vote-summary"><p data-role="voteSummary"></p><p data-role="voteProjection"></p></div><details class="rt-coalition-details" data-role="coalitionDetails"><summary>Votes &amp; delegates</summary><div class="rt-detail-body"><div class="rt-coalition" data-role="coalition" aria-label="Votes and forecasts"></div><button type="button" data-close-disclosure>Close delegates</button></div></details>'+
-      '<button type="button" class="rt-records" data-cmd="page-overlay" data-id="records" aria-expanded="false" title="The motion, the members and the record">Members</button></div>':''}
+    ${chamber?'<div class="rt-chamber-strip"><div class="rt-vote-summary"><p data-role="voteSummary"></p><p><span class="rt-long" data-role="voteProjection"></span><span class="rt-short" data-role="voteEstimate" aria-hidden="true"></span></p></div><details class="rt-coalition-details" data-role="coalitionDetails"><summary><span class="rt-long">Votes &amp; delegates</span><span class="rt-short" aria-hidden="true">Votes</span></summary><div class="rt-detail-body"><div class="rt-coalition" data-role="coalition" role="group" aria-label="Votes and forecasts"></div><button type="button" data-close-disclosure>Close delegates</button></div></details>'+
+      '<button type="button" id="members-menu" class="rt-records" data-cmd="page-overlay" data-id="records" aria-controls="chamber-records" aria-expanded="false" title="The motion, the members and the record">Members</button></div>':''}
     <div class="rt-deploy" data-role="deployBar" role="group" aria-label="Deployment" hidden>
       <p><strong>Place your units.</strong> Select a unit, then click the marked ground. Time is paused.</p>
       <button data-role="advanceButton" class="primary rt-advance" type="button">Sound the advance</button>
     </div>
     ${chamber?'<div class="rt-rivals" data-role="rivalsBand" role="status" aria-live="polite" hidden></div>':''}
-    ${!camp&&!chamber?'<div class="rt-command-pause" data-role="commandPauseBanner" role="status" aria-live="polite" hidden></div>':''}
+    ${!camp&&!chamber?'<div class="rt-command-pause" data-role="commandPauseBanner" aria-live="off" tabindex="0" hidden></div>':''}
     <div class="rt-workspace">
+      ${kind==='field'?'<p class="rt-formation-feedback" data-role="formationFeedback" hidden role="status" aria-atomic="true"></p>':''}
       <aside class="rt-notice" data-role="notice" role="status" hidden><div><strong data-role="noticeTitle"></strong><p data-role="noticeBody"></p></div><button type="button" data-role="dismissNotice" aria-label="Dismiss battlefield update">×</button></aside>
       <div class="rt-scene" data-action-region="clear">
         <canvas id="rt-board" class="rt-canvas" tabindex="0" data-cursor="walk" role="application" aria-describedby="rt-keys" aria-label="${label}"></canvas>
@@ -121,15 +150,18 @@ export function fieldMarkup({state,keymap,kind='field'}){
       </div>
       ${chamber?'<aside class="rt-talk" data-role="conversation" aria-labelledby="rt-talk-title" hidden></aside>':''}
       <!-- Release 12: what used to follow the world opens over it, in the world's own area. -->
-      <div class="rt-support">${camp?missionStrip:''}<details class="rt-help" data-role="fieldHelp"><summary>How to play</summary><div class="rt-detail-body">
+      <div class="rt-support">${camp?missionStrip:''}<details class="rt-help" data-role="fieldHelp"><summary><span class="rt-long">How to play</span><span class="rt-short" aria-hidden="true">Help</span></summary><div class="rt-detail-body">
       <p>${camp?'Click a person to talk or an object to use it.':chamber?'Click a person to talk. Click the floor to move.':'Click the ground to move. Click an enemy to attack.'}</p>
-      <p>${camp?'Use <strong>All actions</strong> for a list of people and places.':`Select an action, then ${chamber?'right-click a person':'right-click a target'}. Use <strong>All actions</strong> for a text list.`}</p>
+      <p>${camp?'Use <strong>All actions</strong> for a list of people and places.':chamber?
+        `Choose a speech from <strong>Speeches</strong> (${key('ability_bar')}), then tap or right-click a person. <strong>All actions</strong> lists targets in range.`:
+        'Select an action, then right-click a target. Use <strong>All actions</strong> for a text list.'}</p>
+      <p>Controller · Hold LB and press up to navigate buttons. Use the D-pad to move, A to choose, B to go back and X to open All actions. In lists, the D-pad also changes selections.</p>
       <p class="rt-input-context" data-role="inputContext">${key('pause')} pauses from the scene or command controls.</p>
       <p>Arrow keys move. ${key('target_next_enemy')} selects a target; Enter acts.${!camp&&!chamber?' During deployment, arrows and Enter place the selected unit.':''}</p>
       <button type="button" data-close-disclosure>Close help</button></div></details>
-    <details class="rt-lesson" data-role="lesson" hidden><summary><span class="rt-tip-label">Tip</span> <span data-role="lessonTitle"></span><span data-role="lessonStep" class="visually-hidden"></span></summary>
-      <div class="rt-detail-body"><p data-role="lessonBody"></p><div class="rt-toggles"><button type="button" data-close-disclosure>Close tip</button><button type="button" data-role="lessonContinue" hidden>Continue learning</button><button type="button" data-role="lessonSkip" hidden>Skip this exercise</button><button class="text-link" type="button" data-cmd="dismiss-guide">Hide tips</button></div></div></details>
-      <details class="rt-log-panel" data-role="logDetails"><summary id="rt-log-title">${chamber?'Debate log':'Battle log'}</summary>
+    <details class="rt-lesson" data-role="lesson" hidden><summary><span class="rt-tip-label">Tip</span> <span class="rt-long" data-role="lessonTitle"></span><span data-role="lessonStep" class="visually-hidden"></span></summary>
+      <div class="rt-detail-body"><p data-role="lessonBody"></p><div class="rt-toggles"><button type="button" data-role="firstOrder" hidden>Hold</button><button type="button" data-close-disclosure>Close tip</button><button type="button" data-role="lessonContinue" hidden>Continue learning</button><button type="button" data-role="lessonSkip" hidden>Skip this exercise</button><button class="text-link" type="button" data-cmd="dismiss-guide">Hide tips</button></div></div></details>
+      <details class="rt-log-panel" data-role="logDetails"><summary id="rt-log-title"><span class="rt-long">${chamber?'Debate':'Battle'} log</span><span class="rt-short" aria-hidden="true">Log</span></summary>
         <div class="rt-detail-body"><p class="rt-log-note">${chamber?'Latest speech first.':'Select an event to view its location.'}</p>
         <ol data-role="log" class="rt-log"></ol><button type="button" data-close-disclosure>Close log</button></div>
       </details></div>
@@ -140,19 +172,33 @@ export function fieldMarkup({state,keymap,kind='field'}){
       <section id="rt-command-list" class="rt-command-list" data-role="commandList" aria-labelledby="rt-list-title" hidden>
     <div class="rt-list-head"><h2 id="rt-list-title">All actions</h2><button type="button" data-role="closeListButton">Close</button></div>
     <p class="rt-log-note">${chamber?'Choose a speaker and an action.':'Choose a unit and an action. Queued actions run when you resume.'}</p>
+    <p data-role="listWarnings" class="rt-list-warnings" hidden></p>
     <div class="rt-list-actors" data-role="listActors" role="radiogroup" aria-label="Who acts"></div>
     <label class="rt-action-search">Find an action <input type="search" data-role="actionSearch" placeholder="Name, task or place" autocomplete="off"></label>
     <div data-role="listOptions"></div>
   </section>
     </div>
+    ${kind==='field'?`<div class="rt-order-plan" data-role="orderPlan" id="rt-order-plan" role="region" aria-label="Place formation" hidden>
+      <p class="rt-plan-hint">Tap the ground or move with arrows.</p>
+      <p data-role="planReadout" role="status" aria-live="polite" aria-atomic="true"></p>
+      <div class="rt-plan-controls">
+        <button type="button" data-role="planLeft">Left 45°</button><button type="button" data-role="planRight">Right 45°</button>
+        <button type="button" data-role="planBack">Back 2 m</button><button type="button" data-role="planAhead">Ahead 2 m</button>
+        <button type="button" data-role="planCancel">Cancel</button><button type="button" data-role="planConfirm">Give order</button>
+      </div></div>`:''}
     <footer class="rt-hud" tabindex="-1">
-      <div class="rt-unit-dock" aria-label="Choose your unit">
+      ${kind==='field'?`<button type="button" data-role="rosterButton" class="rt-roster-button" aria-expanded="false" aria-controls="rt-roster">
+        <span class="rt-roster-unit"><strong data-role="rosterName"></strong><small data-role="rosterOrder"></small></span>
+        <span class="rt-roster-count" data-role="rosterTotal">Roster</span><span data-role="rosterNumber"></span>
+      </button>`:''}
+      <div class="rt-unit-dock" id="rt-roster" data-role="roster" role="group" aria-label="Choose your unit">
         <p class="rt-selection-label" data-role="selectionLabel"></p>
         <div class="rt-party" data-role="party" role="group" aria-label="${chamber?'Your speakers: choose who speaks':'Your party: choose who you control'}"></div>
         <div class="rt-squad-area">
           <div class="rt-squads" data-role="squadBar" role="group" aria-label="Your squads: a standard selects; Shift adds" hidden></div>
           <button data-role="clearButton" class="rt-clear" type="button" aria-keyshortcuts="Escape" hidden>Soldier controls</button>
         </div>
+        ${kind==='field'?'<button type="button" class="rt-close-roster" data-close-roster>Close roster</button>':''}
       </div>
       <div class="rt-message-area">
         <div class="rt-clock" role="timer" aria-label="${chamber?'The clepsydra: hours to the vote':'Battle clock'}">
@@ -160,17 +206,19 @@ export function fieldMarkup({state,keymap,kind='field'}){
           <p><strong data-role="roundLabel">Round 1</strong><span data-role="clockTime">0:00</span></p>
         </div>
         <div class="rt-command" data-role="commandPips" role="img" hidden></div>
+        ${kind==='field'?'<button class="rt-plan-button" type="button" data-role="planButton" aria-expanded="false" aria-controls="rt-order-plan" aria-label="Plan formation" hidden>Plan</button>':''}
         <div class="rt-message-lines"><p data-role="targetLine" class="rt-target-line" hidden></p><p data-role="targetCue" class="rt-target-cue" hidden></p><details class="rt-target-details" data-role="targetDetails" hidden><summary>Target details</summary><p data-role="targetForecast"></p></details><p data-role="messageLine" class="rt-message" tabindex="0">${chamber?'Click a member to talk to him; click the floor to walk.':'Click open ground to move. A far click runs.'}</p><p data-role="eventLine" class="rt-event"></p><button type="button" data-role="eventMore" class="rt-event-more" aria-expanded="false" aria-controls="rt-event-full" hidden>More</button><div id="rt-event-full" data-role="eventFull" class="rt-event-full" hidden><p data-role="eventFullText"></p><div data-role="eventEarlier" class="rt-event-earlier" hidden><p class="rt-event-earlier-title">Earlier</p><ol data-role="eventEarlierList"></ol></div></div></div>
       </div>
       <div class="rt-ability-area">
         <p class="rt-current"><span>${chamber?'Selected speech':'Selected action'}</span><strong data-role="currentAbility">${chamber?'Persuade':'Strike'}</strong></p>
-        <div class="rt-ability-bar" data-role="abilityBar" role="${chamber?'toolbar':'group'}" aria-label="${chamber?'Speeches':'Actions'}"></div>
+        ${chamber?'<button type="button" class="rt-speech-toggle" data-role="speechToggle" aria-controls="rt-speeches" aria-expanded="false">Speeches <span data-role="speechCount"></span></button>':''}
+        <div class="rt-ability-bar" data-role="abilityBar" ${chamber?'id="rt-speeches" ':''}role="${chamber?'toolbar':'group'}" aria-label="${chamber?'Speeches':'Actions'}"></div>
         ${chamber?'':`<div class="rt-ability-bar rt-card" data-role="commandCard" role="toolbar" aria-label="Squad orders" hidden></div>`}
         <div class="rt-tools">
           ${!camp&&!chamber?'<button data-role="pathTechButton" class="rt-path-tech" type="button" hidden></button><button data-role="swapWeaponButton" class="rt-swap-weapon" type="button" hidden>Swap weapon</button>':''}
-          <button data-role="listButton" type="button" aria-pressed="false" aria-controls="rt-command-list" title="Every ${chamber?'speech, walk and conversation':'action'} as a list">All actions</button>
+          <button data-role="listButton" type="button" aria-pressed="false" aria-controls="rt-command-list" title="Every ${chamber?'speech, walk and conversation':'action'} as a list">${!camp?'<span class="rt-long">All actions</span><span class="rt-short" aria-hidden="true">List</span>':'All actions'}</button>
         ${chamber?`<div class="rt-toggles" role="group" aria-label="The motion">
-          <button data-role="motionButton" type="button" aria-pressed="false" title="The policy motion, career precedents and the hearing’s documents">Vote agenda</button>
+          <button data-role="motionButton" type="button" aria-pressed="false" title="${esc(agenda.title)}"><span class="rt-long">${esc(agenda.long)}</span><span class="rt-short" aria-hidden="true">${esc(agenda.short)}</span></button>
         </div>`:`<details class="rt-toolbox" data-role="controlOptions"><summary>Options</summary><div class="rt-detail-body"><div class="rt-toggles" role="group" aria-label="Weapon and movement">
           <button data-role="swordsButton" class="rt-swords" type="button" data-shortcut="combat_toggle" aria-keyshortcuts="${key('combat_toggle')}" aria-pressed="false" data-title="Draw or sheathe" title="Draw or sheathe (${key('combat_toggle')})">Draw weapon</button>
           <button data-role="walkButton" type="button" data-shortcut="walk_toggle" aria-keyshortcuts="${key('walk_toggle')}" aria-pressed="false">Always walk</button>
@@ -185,10 +233,11 @@ export function fieldMarkup({state,keymap,kind='field'}){
       </div>
       <nav class="rt-panels" data-role="panels" aria-label="Panels">
         <button type="button" class="rt-panels-toggle" data-role="panelsToggle" aria-expanded="false" aria-controls="rt-panel-list">Panels</button>
-        <div class="rt-panel-list" id="rt-panel-list" data-role="panelList">${FIELD_PANELS.map(([name,label,action])=>
+        <div class="rt-panel-list" id="rt-panel-list" data-role="panelList">${panels.map(([name,label,action])=>
           `<button type="button" data-panel="${name}" data-shortcut="${action}" data-title="${label}" aria-keyshortcuts="${key(action)}" title="${label} (${key(action)})"><span>${label}</span><kbd>${key(action)}</kbd></button>`).join('')}</div>
       </nav>
     </footer>
+  <div class="visually-hidden" role="alert" aria-atomic="true" data-role="urgentAnnouncement"></div>
   <div class="visually-hidden" role="status" aria-live="polite" data-role="announcer"></div>
 </section>`;
 }
@@ -214,8 +263,8 @@ export function realtimeResult(state,{keymap}={}){
   const kills=world.actors.filter(a=>a.side==='enemy'&&!a.alive&&ours.has(a.killedBy)),party=world.actors.filter(a=>world.party.includes(a.id));
   const seconds=Math.round(world.tick/TIME.ticksPerSecond),time=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
   const staged=e.staged??{},spoils=(staged.spoils??[]).map(id=>ITEMS[id]?.name??id);
-  const killTP=Math.min(TP.killCap,staged.killTP??0),commendations=staged.commendations??[];
-  const draft=won&&state.soldier&&!practice?structuredClone(state):null,rewards=draft?commitSoldierRewards(draft,draft.encounter):null;
+  const {combat:killTP,leadership,reason}=battleTraining(e),commendations=staged.commendations??[];
+  const rewards=missionReceipt(state);
   const rows=[['Battle time',time],['Enemies your party struck down',`${kills.length}`],
     ['Companions',party.length?party.map(a=>`${a.name}: ${!a.alive?'fallen':a.down?'down':`${a.hp} of ${a.maxHp} Health`}`).join(' · '):'none in the field'],
     ['Your soldier',hero?`${hero.alive?`${hero.hp} of ${hero.maxHp} Health`:'fallen'}`:'—']];
@@ -229,10 +278,10 @@ export function realtimeResult(state,{keymap}={}){
   // The field's opportunity (guide "Field objects").
   if(world.field){const f=world.field,taken=f.choice?world.objects.find(o=>o.field&&o.kind===f.choice):null;
     rows.push(['Field opportunity',taken?`${taken.name}: secured`:f.outcome==='missed'?'Both closed at the end of round '+f.deadline:'None taken']);}
-  if(won&&!practice)rows.push(['Training points when recorded',`${killTP} for the fallen${commendations.length?`, ${commendations.reduce((n,c)=>n+c.tp,0)} for distinguished service`:''}, and the objective’s own`]);
+  if(won&&!practice)rows.push(['Training points when recorded',`${killTP} for the fallen${leadership?', '+leadership+' for leadership ('+reason+')':''}${commendations.length?`, ${commendations.reduce((n,c)=>n+c.tp,0)} for distinguished service`:''}, and the objective’s own`]);
   if(staged.fieldReport&&!practice)rows.push(['Campaign consequences',fieldReportText(staged.fieldReport)]);
   if(spoils.length&&!practice)rows.push(['Taken from the field',spoils.join(', ')]);
-  if(practice)rows.push(['Rounds',`${e.turn} in this practice, ${practice.recordedTurns} in your chronicle`]);
+  if(practice&&!practice.challenge)rows.push(['Rounds',`${e.turn} in this practice, ${practice.recordedTurns} in your chronicle`]);
   const lines=world.log.slice(-6).map(l=>`<li>${esc(l.text)}</li>`).join('');
   const debrief=realtimeDebrief(world,{keymap});
   // What the fallen still carry: searched here, the pack receives it when the result is recorded.
@@ -253,10 +302,11 @@ export function realtimeResult(state,{keymap}={}){
     <span class="eyebrow">${practice?'PRACTICE · ':''}BATTLE RESULT</span>
     <h2 id="rt-result-title" tabindex="-1">${won?'Objective complete':'Try this battle again'}</h2>
     ${won?`<p class="rt-victory-reason">${esc(victoryReason(world))}</p>`:''}
-    ${rewards?`<p class="rt-reward-summary">Earned: <strong>${rewards.tp} training points</strong>${rewards.denarii?` · ${rewards.denarii} denarii`:''}${rewards.decorations.length?` · ${rewards.decorations.length} decorations`:''}. Collected equipment is kept when you continue.</p>`:''}
+    ${rewards?`<p class="rt-reward-summary">Earned: <strong>${rewards.training} training points</strong>${rewards.denarii?` · ${rewards.denarii} denarii`:''}${rewards.decorations?` · ${rewards.decorations} decorations`:''}. Collected equipment is kept when you continue.</p>`:''}
     <div class="panel-actions rt-result-actions">${practice?`<button class="primary" data-cmd="retry">${won?'Practise again':'Retry battle'}</button>${walk}<button data-cmd="exit-archive">Return to chronicle →</button>`
       :won?`${walk}<button${search?'':' class="primary"'} data-cmd="commit">Continue →</button>`:'<button class="primary" data-cmd="retry">Retry battle</button>'}</div>
-    ${won?'':`<p class="rt-defeat-cause">${esc(defeatCause(world))}</p><details class="rt-retry-help" open><summary>Advice for retrying</summary><p class="rt-defeat-help">${esc(debrief.advice)}</p><button type="button" data-close-disclosure>Close advice</button></details>`}
+    ${practiceResult(state)}${receiptMarkup(state,rewards)}
+    ${lastBoats(state)}${won?'':`<p class="rt-defeat-cause">${esc(defeatCause(world))}</p><details class="rt-retry-help" open><summary>Advice for retrying</summary><p class="rt-defeat-help">${esc(debrief.advice)}</p><button type="button" data-close-disclosure>Close advice</button></details>`}
     ${debriefMarkup(debrief)}
     ${search?`<details class="rt-result-loot"><summary>Collect spoils · ${bodies.length} ${bodies.length===1?'body':'bodies'}</summary>${search}</details>`:''}
     <details class="rt-result-details"><summary>Battle details &amp; rewards</summary>

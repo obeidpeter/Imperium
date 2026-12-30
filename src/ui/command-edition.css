@@ -16,6 +16,8 @@
 .command-intelligence>summary { min-height:44px; padding:.65rem .9rem; cursor:pointer; color:var(--command-paper); }
 .command-intelligence>summary span { margin-left:.6rem; color:#b8bfad; font-size:.9em; }
 .command-intelligence-body { padding:0 1rem 1rem; max-width:85rem; }
+.command-stage .command-intelligence .muted { color:var(--command-muted,#b9bcac); }
+.command-intelligence :is(p,h4,button),.case-preview-table :is(th,td) { overflow-wrap:anywhere; }
 .doctrine-facts,.opportunity-notes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; }
 .doctrine-facts div { padding:.6rem .8rem; background:#18221c; border-left:2px solid #ba9d69; }
 .doctrine-facts dt { color:#b9bcac; font-size:.85em; }
@@ -23,7 +25,27 @@
 .command-rule-note { border-top:1px solid #53604c; padding-top:.8rem; color:#c8cbbd; font-size:.9em; }
 .case-preview-table { width:100%; border-collapse:collapse; margin-block:1rem; }
 .case-preview-table th,.case-preview-table td { text-align:left; padding:.55rem; border-bottom:1px solid #6b715b; }
-.case-preview-table caption { text-align:left; color:#c9b789; margin-bottom:.5rem; }
+.case-preview-table caption { text-align:left; color:inherit; font-weight:700; margin-bottom:.5rem; }
+@media (max-width:540px) {
+  .case-preview-table { table-layout:fixed; }
+  .case-preview-table :is(th,td) { padding:.4rem .24rem; }
+  .case-preview-table :is(th,td):not(:first-child) { width:24%; text-align:center; }
+}
+/* At the largest text sizes a full name and two column headings cannot
+   fit on one line. Keep each name with its two values and keep table
+   headings in document order for readers. */
+@media (max-width:600px) {
+  html:not([data-text-scale="1"]) .case-preview-table {
+    display:block;
+    & :is(thead,tbody,caption) { display:block; }
+    & tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-bottom:1px solid #6b715b; }
+    & :is(th,td) { display:block; width:auto; padding:.2rem .1rem; text-align:center; border:0; }
+    & th:first-child { grid-column:1 / -1; padding-top:.55rem; }
+  }
+}
+@media (max-width:350px) {
+  html[data-text-scale="1"] .case-preview-table :is(th,td) { padding-inline:.12rem; }
+}
 .control-binding-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; margin-block:1rem; }
 .control-binding-grid label { display:flex; align-items:center; justify-content:space-between; gap:.7rem; }
 .control-binding-grid select { min-width:4rem; }

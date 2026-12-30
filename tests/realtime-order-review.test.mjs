@@ -84,5 +84,18 @@ test('paused review opens by request, cancels through the rules, preserves focus
   assert.match(messages.at(-1),/1 Command returned/);assert.equal(doc.activeElement.dataset.reviewAction,'replace');
   const replace=dom.orderReviewRows.querySelector('[data-review-action="replace"]');dom.orderReviewRows.onclick({target:replace});assert.deepEqual(replacements,['a']);
   assert.equal(control.open,false);control.show();paused=false;control.update();assert.equal(dom.orderReview.hidden,true);assert.equal(dom.orderReviewButton.hidden,true);
+  assert.equal(doc.activeElement,dom.canvas);assert.equal(dom.orderReviewButton.getAttribute('aria-expanded'),'false');
+  const writes=[];
+  for(const el of [dom.orderReview,dom.orderReviewButton]){
+    const set=el.setAttribute.bind(el);
+    el.setAttribute=(name,value)=>{writes.push([name,value]);set(name,value);};
+  }
+  for(let i=0;i<60;i++)control.update();
+  assert.deepEqual(writes,[],'closed review stays quiet during play');
+  paused=true;control.update();assert.ok(!dom.orderReviewButton.hidden);
+  dom.orderReviewButton.focus();paused=false;control.update();
+  assert.equal(doc.activeElement,dom.canvas);assert.ok(dom.orderReviewButton.hidden);
+  paused=true;control.update();control.show();
+  assert.equal(dom.orderReviewButton.getAttribute('aria-expanded'),'true');assert.equal(doc.activeElement,dom.orderReviewTitle);
   control.dispose();
 });

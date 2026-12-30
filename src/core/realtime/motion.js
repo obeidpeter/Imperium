@@ -1,5 +1,5 @@
 import {ABILITIES,MOVEMENT,TIME} from '../../data/realtime-rules.js';
-import {clampToMap,clearLine,findRoute,navGrid,span,speedFactor,traversableStep,walkable} from './navigation.js';
+import {TILE,clampToMap,clearLine,findRoute,navGrid,span,speedFactor,traversableStep,walkable} from './navigation.js';
 import {arcOf,braced,derivedValues} from './combat.js';
 import {actorById,distanceBetween,hostile,staggered} from './abilities.js';
 // Walking only: his own choice (W), or the soldier under a march penalty (the engineer
@@ -54,6 +54,19 @@ export function orderRange(world,actor,order,target){
   if(order.kind==='talk'||order.kind==='loot')return MOVEMENT.talkRange;
   return 0;
 }
+// A crossing can span several blocked tiles. Work from the nearest edge of its
+// footprint, using the same reach test when approaching and when starting work.
+export function withinOrderRange(world,actor,order,target){
+  const range=orderRange(world,actor,order,target);
+  if(order.kind==='interact'&&['gate','bridge'].includes(target.kind)&&target.cells?.length){
+    return target.cells.some(([x,z])=>{
+      const dx=Math.max(0,Math.abs(actor.x-(x+.5)*TILE)-TILE/2);
+      const dz=Math.max(0,Math.abs(actor.z-(z+.5)*TILE)-TILE/2);
+      return span(dx,dz)<=range;
+    });
+  }
+  return distanceBetween(actor,target)<=range;
+}
 // Abilities used where the soldier stands walk him to their target first.
 export const approaches=order=>order?.kind==='interact'||order?.kind==='ability'&&ABILITIES[order.abilityId]?.approach;
 // A waypoint another body stands on is reached as near as he lets you come: the
@@ -71,12 +84,12 @@ export function moveActors(world){
   for(const actor of world.actors){
     // A man of a squad keeps his place in its formation (squads.js) unless he is fighting.
     if(actor.squadId&&!actor.order)continue;
-    actor.moving=false;if(helpless(actor)||staggered(world,actor)||braced(world,actor))continue;
+    actor.moving=false;if(helpless(actor)||staggered(world,actor)||braced(world,actor)||actor.telegraph)continue;
     const order=actor.order,target=order?.targetId?actorById(world,order.targetId)??objectById(world,order.targetId):null;
     if(order&&(['attack','approach','advance','guard','talk','loot'].includes(order.kind)||approaches(order))){
       const gone=!target||target.alive===false&&!target.down&&!order.allowFallen;
       if(gone){actor.path=[];actor.gait=null;continue;}
-      const close=distanceBetween(actor,target)<=orderRange(world,actor,order,target);
+      const close=withinOrderRange(world,actor,order,target);
       if(close||actor.action){actor.path=[];actor.gait=null;continue;}
       if(world.tick>=actor.repathAt||!actor.path.length){
         setRoute(world,actor,order.kind==='attack'?chaseGoal(world,actor,target):{x:target.x,z:target.z},{run:walksOnly(world,actor)||actor.carrying?false:null});
@@ -109,6 +122,18 @@ export function moveActors(world){
   // Follow the bearer's final position, including any crowd correction this tick.
   for(const actor of world.actors)if(actor.carriedBy){const b=actorById(world,actor.carriedBy);if(b){actor.x=b.x-b.fx*.3;actor.z=b.z-b.fz*.3;actor.fx=b.fx;actor.fz=b.fz;}}
 }
+// One scratch area per world. Growing a reinforcement wave replaces it.
+// Each call writes every live slot, even after a casualty or a carry.
+const sweeps=new WeakMap();
+function sweepBuffers(world){
+  const n=world.actors.length,last=sweeps.get(world);
+  if(last&&last.X.length>=n)return last;
+  const blocks=Math.ceil(n/8),next={list:[],X:new Float64Array(n),Z:new Float64Array(n),
+    pushed:new Uint8Array(n),ranks:new Uint8Array(n),walker:new Uint8Array(n),
+    west:new Float64Array(blocks),east:new Float64Array(blocks),north:new Float64Array(blocks),south:new Float64Array(blocks)};
+  sweeps.set(world,next);return next;
+}
+
 // Resolve crowded bodies after every formation has moved. A later pair can
 // push an earlier one together again, so use a bounded relaxation rather than
 // a single sweep. Alternating the sweep reduces the bias of actor list order;
@@ -120,32 +145,57 @@ export function moveActors(world){
 // (the soldier, a companion, a protected column): he takes the whole overlap and
 // walks back to his place, so a squad never pins its own soldier against its ranks.
 export function separateBodies(world,grid=navGrid(world.map)){
-  const min=MOVEMENT.radius*2,list=world.actors.filter(a=>a.alive&&!a.down&&!a.carriedBy),n=list.length;
-  const X=new Float64Array(n),Z=new Float64Array(n),pushed=new Uint8Array(n);for(let k=0;k<n;k++){X[k]=list[k].x;Z[k]=list[k].z;}
-  const ranks=new Uint8Array(n),walker=new Uint8Array(n);
-  for(let k=0;k<n;k++){const a=list[k];ranks[k]=a.squadId&&!a.order?1:0;walker[k]=!a.squadId&&a.path?.length?1:0;}
+  const min=MOVEMENT.radius*2,{list,X,Z,pushed,ranks,walker,west,east,north,south}=sweepBuffers(world);
+  // Bound consecutive groups of eight, never reordering actors. After a
+  // push, expand the affected envelope immediately. A later pair (even
+  // within the same pass) can then find someone who moved into range.
+  const grouped=world.actors.length>=64;
+  const include=k=>{
+    const b=k>>3;
+    west[b]=Math.min(west[b],X[k]);east[b]=Math.max(east[b],X[k]);
+    north[b]=Math.min(north[b],Z[k]);south[b]=Math.max(south[b],Z[k]);
+  };
+  let n=0;
+  for(const a of world.actors){
+    if(!a.alive||a.down||a.carriedBy)continue;
+    const k=n++;list[k]=a;X[k]=a.x;Z[k]=a.z;pushed[k]=0;
+    ranks[k]=a.squadId&&!a.order?1:0;walker[k]=!a.squadId&&a.path?.length?1:0;
+    if(grouped){
+      if(k%8===0){const b=k>>3;west[b]=east[b]=a.x;north[b]=south[b]=a.z;}
+      else include(k);
+    }
+  }
+  list.length=n;
   const makesWay=(k,other)=>ranks[k]&&walker[other]&&!hostile(list[k],list[other]);
   const push=(k,nx,nz,amount)=>{
     const p=clampToMap(grid,{x:X[k]+nx*amount,z:Z[k]+nz*amount});
     if(!walkable(grid,p.x,p.z)||!traversableStep(grid,{x:X[k],z:Z[k]},p))return 0;
-    const moved=Math.max(0,(p.x-X[k])*nx+(p.z-Z[k])*nz);X[k]=p.x;Z[k]=p.z;pushed[k]=1;return moved;
+    const moved=Math.max(0,(p.x-X[k])*nx+(p.z-Z[k])*nz);X[k]=p.x;Z[k]=p.z;pushed[k]=1;
+    if(grouped)include(k);
+    return moved;
   };
   for(let pass=0;pass<4;pass++){
     let crowded=false;
-    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
-      const a=pass%2?n-1-i:i,b=pass%2?n-1-j:j;
-      // Bodies a body's width apart along x cannot overlap: the full test would skip them too.
-      const dx=X[b]-X[a];if(dx>=min||dx<=-min)continue;
-      const dz=Z[b]-Z[a],d2=dx*dx+dz*dz;if(d2>=min*min)continue;
-      const d=Math.sqrt(d2),overlap=min-d;if(overlap<1e-4)continue;crowded=true;
-      const nx=d>1e-6?dx/d:1,nz=d>1e-6?dz/d:0,half=overlap/2;
-      // The ranks make way: the walker keeps his ground unless the man cannot step aside.
-      const give=makesWay(a,b)?a:makesWay(b,a)?b:-1;
-      if(give>=0){const sg=give===a?-1:1,rest=overlap-push(give,sg*nx,sg*nz,overlap);if(rest>1e-4)push(give===a?b:a,-sg*nx,-sg*nz,rest);continue;}
-      const am=push(a,-nx,-nz,half),bm=push(b,nx,nz,half),left=overlap-am-bm;
-      // At a wall or map edge the free body takes the blocked body's share.
-      // Never move either centre onto blocked ground to satisfy separation.
-      if(left>1e-4){if(am<half-1e-4)push(b,nx,nz,left);else if(bm<half-1e-4)push(a,-nx,-nz,left);}
+    const reverse=pass%2,dir=reverse?-1:1,stop=reverse?-1:n;
+    for(let a=reverse?n-1:0;a!==stop;a+=dir)for(let b=a+dir;b!==stop;){
+      const group=b>>3,end=!grouped?stop:reverse?(group<<3)-1:Math.min(n,(group+1)<<3);
+      if(grouped&&(west[group]-X[a]>=min||X[a]-east[group]>=min||north[group]-Z[a]>=min||Z[a]-south[group]>=min)){
+        b=end;continue;
+      }
+      for(;b!==end;b+=dir){
+        // Bodies a body's width apart along x cannot overlap: the full test would skip them too.
+        const dx=X[b]-X[a];if(dx>=min||dx<=-min)continue;
+        const dz=Z[b]-Z[a],d2=dx*dx+dz*dz;if(d2>=min*min)continue;
+        const d=Math.sqrt(d2),overlap=min-d;if(overlap<1e-4)continue;crowded=true;
+        const nx=d>1e-6?dx/d:1,nz=d>1e-6?dz/d:0,half=overlap/2;
+        // The ranks make way: the walker keeps his ground unless the man cannot step aside.
+        const give=makesWay(a,b)?a:makesWay(b,a)?b:-1;
+        if(give>=0){const sg=give===a?-1:1,rest=overlap-push(give,sg*nx,sg*nz,overlap);if(rest>1e-4)push(give===a?b:a,-sg*nx,-sg*nz,rest);continue;}
+        const am=push(a,-nx,-nz,half),bm=push(b,nx,nz,half),left=overlap-am-bm;
+        // At a wall or map edge the free body takes the blocked body's share.
+        // Never move either centre onto blocked ground to satisfy separation.
+        if(left>1e-4){if(am<half-1e-4)push(b,nx,nz,left);else if(bm<half-1e-4)push(a,-nx,-nz,left);}
+      }
     }
     if(!crowded)break;
   }

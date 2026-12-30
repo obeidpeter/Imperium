@@ -14,6 +14,9 @@ const metrics=[['Health','health'],['Stamina','stamina'],['Attack','attack'],['D
 const tidy=n=>Number(n.toFixed(2));
 const changes=(before,after)=>metrics.map(([label,key,scale=1])=>({label,before:tidy(before[key]*scale),after:tidy(after[key]*scale)})).filter(r=>r.before!==r.after);
 
+export function kitChanges(before,after){
+  return changes(values(before),values(after));
+}
 export function equipmentComparison(soldier,itemId){
   const item=ITEMS[itemId],place=placeFor(itemId,soldier.worn);if(!item?.slot||!place)return null;
   const proposed={...soldier,worn:{...soldier.worn,[place]:itemId}},before=values(soldier),after=values(proposed);

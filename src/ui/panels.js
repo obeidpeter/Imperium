@@ -1,3 +1,4 @@
+import {lightPack} from './light-pack.js';
 import {settingsView} from './settings-view.js';
 import {newGamePlayMode} from './settings.js';
 import {relationshipLedger} from './progression-views.js';
@@ -34,13 +35,13 @@ export function createPanels(context){
       `<label class="difficulty-choice"><input type="radio" name="new-play-mode" value="realtime"${playMode==='realtime'?' checked':''}><span><strong>Real-time with pause</strong><small>Recommended for a new player. Walk through the camps and battles. Pause whenever you want to plan and give orders.</small></span></label>`+
       `<label class="difficulty-choice"><input type="radio" name="new-play-mode" value="turns"${playMode==='turns'?' checked':''}><span><strong>Turn-based</strong><small>Move and act in turns on the tactical board. Time advances when you end your turn.</small></span></label>`+
       `<p class="settings-description">Both modes follow the same twelve-chapter chronicle. You can switch in camp through Settings → Controls.</p></fieldset>`+
-      `${difficultyChoices({brief:true})}<details class="recruit-customize"><summary>Customize training, cloak and challenge rules</summary>${recruitChoices()}<label class="setting" for="iron-discipline"><span>Iron discipline<small class="muted">No saving inside `+
+      `${difficultyChoices({brief:true})}<details class="recruit-customize"><summary>Customize training, cloak and challenge rules</summary>${recruitChoices({light:lightPack(settings)})}<label class="setting" for="iron-discipline"><span>Iron discipline<small class="muted">No saving inside `+
       `encounters, by quick save or by name; a save code copied mid-encounter carries only its checkpoint. It can be lifted later, never taken up again.</small>`+
       `</span><input id="iron-discipline" type="checkbox"></label></details><p class="settings-description">Your default training is Legionary. Varro will teach movement, defence and combat in a short drill.</p><label class="setting" for="new-soundscape">`+
       `<span>Enable the soundscape<small class="muted">Music, environmental sound and optional voiced briefings. You can adjust each in Settings.</small>`+
       `</span><input id="new-soundscape" type="checkbox"></label>${state?`<aside class="panel-note notice">`+
       `<strong>A new beginning replaces this device’s campaign.</strong>`+
-      `<p>Keep a portable save code if you want to return to ${esc(state.name)}’s chronicle. The replaced campaign also enters local recovery records.</p>`+
+      `<p>Keep a portable save code if you want to return to ${esc(state.name)}’s chronicle. The replaced campaign enters local recovery records. Your manual saves stay on this device.</p>`+
       `<button data-cmd="export">Export existing chronicle</button>`+
       `</aside>`:''}${actions('<button class="primary" data-cmd="begin">Begin as a recruit</button>'+
       '<button data-cmd="close-modal">Not yet</button>')}<p class="settings-description">No account. No installation required. Progress saves on this device `+
@@ -61,7 +62,7 @@ export function createPanels(context){
       ['province','Dacia Aureliana',[10],'Provincial grain convoys, land tenure judgments, and tribunal votes.'],
       ['rome','Rome & the Curia',[11,12],'Senatorial accounts, adlection, and the final succession confrontation.'],
     ];
-    const dossiers=`<div class="tabula-dossiers" aria-label="Imperial theatre dossiers">${theatres.map(([slug,title,chIds,summary])=>{
+    const dossiers=`<div class="tabula-dossiers" role="group" aria-label="Imperial theatre dossiers">${theatres.map(([slug,title,chIds,summary])=>{
       const isHere=chIds.includes(current),isDone=chIds.every(n=>completed.includes(n)),someDone=chIds.some(n=>completed.includes(n));
       const status=isHere?'Active theatre':isDone?'Pacified':someDone?'Visited':'Unreached';
       const records=history.filter(h=>chIds.includes(h.chapter));
@@ -141,7 +142,7 @@ export function createPanels(context){
     const ctx=context();
     const options=(rows,current)=>rows.map(([value,label])=>`<option value="${value}" ${current===value?'selected':''}>${label}</option>`).join('');
     ctx.showModal('Settings',settingsView(ctx,{page:settingsPage,
-      pace:ctx.settings.controlsModel==='realtime'?pacePreferences(ctx.settings,ctx.state?.difficulty):'',
+      pace:ctx.screen==='skirmish'||ctx.settings.controlsModel==='realtime'?pacePreferences(ctx.settings,ctx.activeDifficulty??ctx.state?.difficulty):'',
       development:ctx.devMenu?developmentSettings(ctx.settings,options):''}),{menu:true});
   }
   // Time and pace (guide "Settings reference"): the real-time encounters' game speed, auto-pause
@@ -190,9 +191,11 @@ export function createPanels(context){
       `<th scope="col">Quality</th><th scope="col">Build</th><th scope="col">Typical rate</th><th scope="col">Slowest 5% of frames</th>`+
       `<th scope="col">GPU, slowest 5%</th><th scope="col">Longest freeze</th><th scope="col">Target</th></tr></thead><tbody>${rows}</tbody></table></div>`+
       `<p>${advice}</p>${steady?`<p class="settings-description">Repeated settled checks: ${steady.map((w,i)=>`run ${i+1}, ${w.frames} frames, ${ms(w.intervalMs.p95)} slowest 5%${w.complete?'':' (incomplete)'}`).join('; ')}.</p>`:''}`+
-      `${report.simulation?`<p class="settings-description">Real-time simulation (0.40, in development): one tick takes ${report.simulation.actors15.p95} ms `+
+      `${report.simulation?`<p class="settings-description">The simulation used ${report.simulation.actors15.p95} ms `+
         `with 15 men, ${report.simulation.actors82.p95} ms with 82${report.simulation.squads6?` and ${report.simulation.squads6.p95} ms with six squads and the party`:''} `+
-        `(slowest 5%; budget ${report.simulation.budgetMs} ms).</p>`:''}`+
+        `per tick at the 95th percentile. The budget is ${report.simulation.budgetMs} ms. ${report.simulation.active?
+          `All three fights saw damage. ${report.simulation.actors82.moved} of 82 moved and made ${report.simulation.actors82.contacts} contacts. ${report.simulation.meetsTarget?'All fights met the target.':'Some ticks exceeded the target.'}`:
+          'Combat activity could not be verified. Repeat the check.'}</p>`:''}`+
       `<p class="settings-description">Graphics: ${esc(report.device.renderer??'unknown')}${report.device.software?' (software rendering)':''}. The file `+
       `lists this browser, graphics chip and screen size beside the measurements, and stays on this `+
       `device unless you share it.</p>${actions(`<button class="primary" data-cmd="performance-check-save">Save results `+
@@ -261,7 +264,7 @@ export function createPanels(context){
       '<p>Promises shift stance strongly but create a debt: once per recipient, at most two per Contest. Grain and office promises cost three supplies in '+
       'revised Contests; other promises cost two. The preview names the debt and the deadline. Threats cost Public Confidence and harden the bloc. Denounce '+
       'reduces a rival’s Resolve. Rebut heals a friendly speaker or weakens a rival’s next move.</p><p class="panel-note">'+
-      '<strong>The deadline vote decides.</strong> Votes are counted at the end of the final turn; an early majority does not end the debate. A tie fails. A '+
+      '<strong>Win the vote.</strong> An early majority does not end the debate. At the tribunal, inquiry and admission hearing, a named delegate can call an early vote after you present a case. Meet the requirements and hold a majority after the reply. Otherwise the deadline decides. A tie fails. A '+
       'withdrawn speaker cannot act but keeps their vote. Check your required new capabilities '+
       'before the final turn.</p>','guide-section')}${section('Reading the battlefield','<p>Base arrows show facing; a guard arc marks bracing. Formation '+
       'bases show a line, wedge or battlement. An exclamation marks low morale. Double vote rims show commitment at ±3; wax seals mark promises. Textual '+
@@ -340,6 +343,7 @@ export function createPanels(context){
       (desktopApp?'<p>Played in the browser, or the free demo? There, open Menu → Settings → Saves &amp; offline → Export save code, then paste the code here. The chronicle continues from where you left it.</p>':'')+`</div>`+
       `<div class="panel-form"><label for="restore-file">Choose a saved text file</label>`+
       `<input id="restore-file" type="file" accept=".txt,.json,text/plain,application/json"><label for="restore-code">Or paste your save code</label>`+
+      (desktopApp?'<button type="button" data-cmd="paste-code" aria-describedby="restore-hint">Paste save code from clipboard</button>':'')+
       `<textarea id="restore-code" spellcheck="false" placeholder="SAC1.…" aria-describedby="restore-hint"></textarea>`+
       `<p id="restore-hint" class="settings-description">Codes include your chosen name, game decisions, and current encounter checkpoint. They are checked `+
       `locally.</p></div><p class="panel-note">A confirmed import replaces the local campaign. Export the current save first if you `+
@@ -350,15 +354,23 @@ export function createPanels(context){
   function showNavigation(page='main'){
     const {state,screen,showModal,worldCamp,desktopApp}=context();
     const item=(cmd,label,hint='',id='')=>`<button class="menu-link" data-cmd="${cmd}"${id?` data-id="${id}"`:''}><strong>${label}</strong>${hint?`<span>${hint}</span>`:''}</button>`;
+    const frontier=item('skirmish-setup','Frontier skirmish','Sandbox theatres, formations & champion duels');
+    if(screen==='skirmish'){
+      const links=[item('close-modal','Resume skirmish'),item('skirmish-retry','Restart skirmish'),
+        item('skirmish-setup','Configure skirmish'),item('settings','Settings'),item('help','How to play'),
+        item('exit-skirmish','Exit skirmish'),desktopApp?item('quit','Quit to desktop'):''];
+      showModal('Menu',`<nav class="menu-links menu-simple" aria-label="Skirmish">${links.join('')}</nav>`,{menu:true,back:null});
+      return;
+    }
     const soldier=state?.soldier;
     const groups={
       main:[state?item('continue',screen==='game'?'Resume game':'Continue game'):item('new','New game'),
         state?item('menu-section',soldier?'Soldier & company':'Your character','Equipment, training and companions','soldier'):'',
         state?item('menu-section','Campaign','Mission, progress and commitments','campaign'):'',
         // In a real-time camp (release 12) the camp list takes How to play's place: the bar's Help and More keep it.
-        item('skirmish-setup','Frontier skirmish','Sandbox theatres, formations & champion duels'),
+        state?'':frontier,
         state?item('saves','Save & load'):'',item('settings','Settings'),worldCamp?item('page-overlay','Camp','People, places, preparations and departure','services'):item('help','How to play'),
-        item('menu-section','More','Title screen, history and credits','about'),
+        item('menu-section','More',state?'Skirmish, title screen, history and credits':'Title screen, history and credits','about'),
         // The desktop app (platform.js): the chronicle is saved before it closes.
         ...(desktopApp?[item('quit','Quit to desktop',state?'Your chronicle is saved first':'')]:[])],
       soldier:soldier?[item('soldier-panel','Equipment','Wear, compare and manage items','kit'),item('soldier-panel','Training','Attributes and techniques','character'),
@@ -367,7 +379,7 @@ export function createPanels(context){
         item('ledger','Obligations & alliances','Promises, costs and due dates'),item('character','Career record','Rank and standing'),
         ...(state?.encounter?.status==='active'?[item('retry','Restart this encounter','Restore its starting checkpoint')]:[]),
         ...(soldier?[item('soldier-panel','Story so far','','chronicle')]:[])],
-      about:[...(worldCamp?[item('help','How to play')]:[]),item('home','Title screen'),item('history','Historical notes'),item('credits','Credits'),item('privacy','Privacy & local data')]
+      about:[state?frontier:'',...(worldCamp?[item('help','How to play')]:[]),item('home','Title screen'),item('history','Historical notes'),item('credits','Credits'),item('privacy','Privacy & local data')]
     };
     const current=Object.hasOwn(groups,page)?page:'main';
     const titles={main:'Menu',soldier:soldier?'Soldier & company':'Your character',campaign:'Campaign',about:'More'};
@@ -398,10 +410,10 @@ export function createPanels(context){
       'Zstandard’s BSD licence</a>). The standalone skirmish keeps a separate in-memory session and does not change your campaign save.</p>'+
       (desktopApp?'<p>The desktop app runs on Electron and Chromium. Their licences are in the game’s install folder, in LICENSE.electron.txt and LICENSES.chromium.html. It reaches Steam through steamworks.js (MIT licence, in the install folder’s resources) and Valve’s Steamworks API.</p>':'')+
       '<p>Interface typography uses system fonts with local fallbacks. No external font service or icon package is required. Images, game code, and offline '+
-      'content are served with the game; there are no compulsory accounts.</p>')}${section('Music, ambience & voices','<p>Fourteen original recordings '+
-      'provide optional music, environmental ambience, combat foley and four fictional voiced moments. They were generated for Imperium using Lyria and '+
-      'ElevenLabs through Runway and bundled locally. No real person’s voice was requested or imitated. Exact spoken text remains available on screen.</p>'+
-      '<p>Source documentation records the generation prompts and file hashes; no exclusive copyright ownership is asserted for generated media.</p>')}${section('History & fiction','<p>The military and political journey condenses a turbulent third-century setting '+
+      'content are served with the game; there are no compulsory accounts.</p>')}${section('Music, ambience & voices','<p>Eighteen original recordings '+
+      'provide optional music, environmental ambience, combat foley and eight fictional voice lines. The original fourteen use Runway, including Lyria and '+
+      'ElevenLabs. The oath and three additional lines use OpenAI Sound library voices. No personal voice sample was supplied. Exact spoken text remains available on screen.</p>'+
+      '<p>The asset manifest and recording ledger document their sources and editing. The project claims no exclusive ownership of generated media.</p>')}${section('History & fiction','<p>The military and political journey condenses a turbulent third-century setting '+
       'into twelve chapters. Names, dialogue, and the protagonist’s career are fictionalised. Historical notes identify the public events and the campaign’s '+
       'deliberate divergence.</p>')}${actions('<button data-cmd="history">Read historical notes</button>'+
       '<button data-cmd="privacy">Privacy & local data</button><button data-cmd="close-modal">Close credits</button>')}`);
@@ -456,9 +468,9 @@ export function createPanels(context){
     `stops for a fresh review.</p>${actions('<button class="primary" data-cmd="confirm-recovery">Restore this checkpoint</button>'+
     '<button data-cmd="recovery">Back to recovery records</button>')}`);
   }
-  function showImportVerified(imported){
+  function showImportVerified(imported,restarted=false){
     context().showModal('Save code verified',
-      `${chronicleIdentity(imported)}${facts([['Completed encounters',String(imported.history.length)],['Validation','Save code verified']])}<p class="panel-note">Restore `+
+      `${chronicleIdentity(imported)}${restarted?'<p class="notice" role="alert">This battle used earlier rules. It will restart at its encounter checkpoint. Your campaign progress is kept.</p><button data-cmd="original-code">Download original code</button>':''}${facts([['Completed encounters',String(imported.history.length)],['Validation','Save code verified']])}<p class="panel-note">Restore `+
     `this verified chronicle and replace the current local campaign?</p>${actions('<button class="primary" data-cmd="confirm-import">Restore this '+
     'chronicle</button><button data-cmd="close-modal">Cancel</button>')}`);
   }

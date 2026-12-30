@@ -5,7 +5,7 @@ import {applyPairedContacts} from './paired-contact.js';
 import {createFrameProfile} from './frame-profile.js';
 import * as T from '../../vendor/three/three.module.js';
 import {createSceneryOcclusion,sceneryFocusTargets} from './environment-occlusion.js';
-import {createFrameCadence,createGpuTimer,createResolutionBudget,isQuietStage} from './frame-budget.js';
+import {cameraBlend,createFrameCadence,createGpuTimer,createResolutionBudget,isQuietStage} from './frame-budget.js';
 import {createPaintedLighting,paintedLight} from './painted-actor.js';
 import {followerCount} from './formation.js';
 import {createBattleRemains} from './battle-remains.js';
@@ -39,7 +39,9 @@ import {createSky} from './sky.js';
 import {createSceneLighting,readableLighting} from './scene-lighting.js';
 import {createSceneCompositor} from './scene-compositor.js';
 import {createContactShadows} from './contact-shadows.js';
-import {createParticleMask,createImpactCloud,sampleImpactParticles,createWeatherField,sampleWeatherParticles,sampleFlamePlume} from './stage-particles.js';
+import {createLivePresenter} from './live-figures.js';
+export {positionProjectileTip} from './stage-particles.js';
+import {positionProjectileTip,createParticleMask,createImpactCloud,sampleImpactParticles,createWeatherField,sampleWeatherParticles,sampleFlamePlume} from './stage-particles.js';
 export {preloadBattleFigures} from './stage-preload.js';
 import {stageInput} from './stage-input.js';
 export {intersectGround,rayToUpright} from './stage-input.js';
@@ -91,16 +93,6 @@ export function discessioPlan(encounter){
 }
 const blendYaw=(from,to,t)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*ease(clamp(t,0,1));
 const pathYaw=(a,b)=>Math.atan2(b.x-a.x,b.y-a.y);
-
-// The authored release anchor and impact point describe the missile tip, not
-// its mesh origin. Preserve those endpoints through either projectile scale.
-export function positionProjectileTip(projectile,from,to,progress){
-  const t=clamp(progress,0,1),tip=from.clone().lerp(to,t),direction=to.clone().sub(from);tip.y+=Math.sin(t*Math.PI)*1.8;
-  direction.y+=Math.cos(t*Math.PI)*Math.PI*1.8;direction.normalize();
-  projectile.position.copy(tip);projectile.lookAt(tip.clone().add(direction));projectile.position.addScaledVector(direction,-1.01*projectile.scale.z);
-}
-
-
 
 // Interpret the shared 2D presentation timeline without modifying it or the
 // committed unit. Walking progress is distance, action progress is time.
@@ -335,6 +327,7 @@ export class BattleStage{
   }
   wake(){this.wokeAt=performance.now();}
   // Real time: `source` steps the world before each frame and poses every figure from it (live-figures.js).
+  createPresenter(options){return createLivePresenter(this,options);}
   setLive(source){this.live=source??null;this.wake();}
   setAudio(enabled,volume){this.sound.setEnabled(enabled,volume);campaignSoundscape().configure({audio:enabled,audioVolume:volume});}
   setPaused(value){this.paused=!!value;if(value){this.finishMotion();this.sound.stop();}}
@@ -634,7 +627,8 @@ export class BattleStage{
             animate:!this.reducedMotion}):null});
       }
       a.update({...pose,unit,override:o??(walk?.moving?{pose:'walk',progress:.5,stridePhase:walk.distance*2.4}:null),gazeYaw,gazePitch,
-        groundHeight:this.surfaceHeight,aimHeight,detailDistance:this.camera.position.distanceTo(a.group.position),active,resetPose:this.poseReset.has(unit.id)});
+        groundHeight:this.surfaceHeight,aimHeight,detailDistance:this.camera.position.distanceTo(a.group.position),active,resetPose:this.poseReset.has(unit.id),
+        relaxIdle:this.quality!=='high'});
       // A live squad's men stand where the world puts them (live-figures.js), placed after the figure has turned.
       if(a.crowd&&lp)a.crowd.update({slots:lp.crowd?.slots??[],visible:lp.crowd?.slots.length??0,heightAt:this.surfaceHeight,time:this.elapsed,
         reset:this.poseReset.has(unit.id),unitId:unit.id});
@@ -768,15 +762,16 @@ export class BattleStage{
         if(activeTrack){const focusTile=activeTrack.target??activeTrack.from;if(focusTile)target.lerp(this.world(focusTile).add(new T.Vector3(0,.85,0)),.18);}
       }
     }
-    this.actionBlend=(this.actionBlend??0)+(actionGoal-(this.actionBlend??0))*Math.min(1,dt*4);
+    const framingBlend=cameraBlend(sincePaint,4);
+    this.actionBlend=(this.actionBlend??0)+(actionGoal-(this.actionBlend??0))*framingBlend;
     if(this.reducedMotion||!this.animation&&this.actionBlend<.002)this.actionBlend=0;
     if(this.figureStyle==='painted'&&!this.drag&&this.cameraView==='overview'){
-      const goal=diagonalYaw(this.orbit.yaw);this.orbit.yaw+=(goal-this.orbit.yaw)*(this.reducedMotion?1:Math.min(1,dt*5));
+      const goal=diagonalYaw(this.orbit.yaw);this.orbit.yaw+=(goal-this.orbit.yaw)*(this.reducedMotion?1:cameraBlend(sincePaint,5));
     }
-    this.lookTarget.lerp(target,this.reducedMotion?1:Math.min(1,dt*3));
+    this.lookTarget.lerp(target,this.reducedMotion?1:cameraBlend(sincePaint,3));
     let {yaw,pitch,distance}=actionFraming(this.orbit,{weight:this.actionBlend,sideYaw:this.actionSideYaw,painted:this.figureStyle==='painted'});
     const extra=conversation?Math.max(0,conversation.distance-distance):0;
-    this.conversationExtra=(this.conversationExtra??0)+(extra-(this.conversationExtra??0))*Math.min(1,dt*4);
+    this.conversationExtra=(this.conversationExtra??0)+(extra-(this.conversationExtra??0))*framingBlend;
     if(this.reducedMotion||this.drag||this.cameraView==='overview'||this.actionCamera===false)this.conversationExtra=0;
     distance+=this.conversationExtra;
     // Before the finale the camera stays on the field's side of Aurelian's walls: where its

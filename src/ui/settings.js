@@ -13,11 +13,11 @@ export const SETTINGS_KEY='sacramentum.settings';
 // motion, Save-Data, the memory the browser reports and a phone-sized touch screen.
 export function defaultSettings({reducedMotion=false,saveData,deviceMemory,phone}={}){
   return {
-    battleView:'3d',textScale:1,
-    audio:false,audioVolume:.5,music:false,ambience:false,voices:false,soundtrackVolume:.45,
+    battleView:'3d',lightPack:false,textScale:1,
+    audio:false,audioVolume:.5,music:false,ambience:false,voices:false,soundtrackVolume:.45,ambienceVolume:.45,voiceVolume:.45,
     // The story opens in scenes as the chronicle reaches it (story-scene.js); off, it waits in the camp list and the Chronicle.
     coach:true,guide:true,storyScenes:true,lessonProgress:lessonProgress(),
-    adaptiveResolution:true,figureStyle:'sculpted',actionCamera:true,battleRemains:true,
+    adaptiveQuality:true,adaptiveResolution:true,figureStyle:'sculpted',actionCamera:true,battleRemains:true,
     confirmMoves:false,fastMotion:false,reducedMotion,
     // Existing chronicles retain turns until the player chooses. New Game
     // recommends real time separately; loading a save never changes its mode.
@@ -43,12 +43,20 @@ export function loadSettings(stored,device){
   const defaults=defaultSettings(device);let saved={};
   try{saved=JSON.parse(stored||'{}');}catch{}
   const settings={...defaults,...(saved&&typeof saved==='object'?saved:{})};
+  if(!['2d','3d'].includes(settings.battleView))settings.battleView=defaults.battleView;
+  settings.lightPack=settings.battleView==='2d'&&saved?.lightPack===true;
   if(!FIGURE_STYLES.includes(settings.figureStyle))settings.figureStyle='sculpted';
   if(!Object.hasOwn(GRAPHICS_MODES,settings.quality))settings.quality=defaults.quality;
   // Saved before the choice was kept apart: the saved quality stands for it.
   if(!Object.hasOwn(GRAPHICS_MODES,settings.qualityChoice)||!Object.hasOwn(saved??{},'qualityChoice'))settings.qualityChoice=settings.quality;
+  if(typeof settings.adaptiveQuality!=='boolean')settings.adaptiveQuality=true;
+  if(!settings.adaptiveQuality)settings.quality=settings.qualityChoice;
   settings.audioVolume=audioLevel(settings.audioVolume);
   settings.soundtrackVolume=audioLevel(settings.soundtrackVolume);
+  // Older installations used a single level for all three channels.
+  for(const key of ['ambienceVolume','voiceVolume']){
+    settings[key]=Number.isFinite(saved?.[key])?audioLevel(saved[key]):settings.soundtrackVolume;
+  }
   settings.keyBindings=controlBindings(settings.keyBindings);
   settings.holdDelay=holdDelay(settings.holdDelay);
   Object.assign(settings,normalizeControls(settings));

@@ -193,3 +193,27 @@ test('cancellation during optional simulation timing is retained in the final re
   assert.equal(report.recommendationStatus,'incomplete');assert.equal(report.interrupted,false);assert.equal(report.interruptionReason,null);
   assert.equal(h.stage.quality,'balanced');assert.deepEqual(h.adaptive,[false,true]);assert.ok(h.cleaned);
 });
+
+test('a hidden page interrupts even a stalled simulation and keeps the result incomplete',async()=>{
+  const h=harness();
+  h.options.simulation=async(_now,{stopped})=>{
+    assert.equal(stopped(),false);
+    h.hideThenShow();
+    assert.equal(stopped(),true);
+    return new Promise(()=>{});
+  };
+  const report=await runPerformanceCheck(h.controller,h.options);
+  assert.equal(report.interruptionReason,'hidden');assert.equal(report.complete,false);
+  assert.equal(report.simulation,null);assert.ok(h.cleaned);
+});
+test('a cancelled or idle simulation cannot pass as measured activity',async()=>{
+  for(const cancel of [true,false]){
+    const h=harness();let stop=false;
+    h.options.isCancelled=()=>stop;
+    h.options.simulation=async(_now,{stopped})=>{stop=cancel;assert.equal(stopped(),cancel);return {active:false};};
+    const report=await runPerformanceCheck(h.controller,h.options);
+    assert.equal(report.cancelled,cancel);assert.equal(report.complete,false);assert.equal(report.recommendationStatus,'incomplete');
+    assert.equal(report.interruptionReason,cancel?null:'simulation-inactive');
+    assert.ok(h.cleaned);
+  }
+});

@@ -82,3 +82,33 @@ test('a practice Contest is walked in the chamber, with the difficulty alone to 
   }
   assert.equal(G.serialize(s),before);
 });
+
+test('Retry restores the chosen Archive doctrine and starting world',()=>{
+  const source=chronicle(),before=G.serialize(source);
+  for(const doctrine of ['flank-left','pincer','fix','feint']){
+    const practice=practise(source,'ch4-gate',{doctrine});
+    const initial=G.realtimeWorld(practice);
+    assert.equal(initial.doctrine.plan.id,doctrine);
+    assert.equal(G.retry(practice).ok,true);
+    assert.equal(practice.archiveReplay.doctrine,doctrine);
+    assert.deepEqual(G.realtimeWorld(practice),initial);
+  }
+  assert.equal(G.serialize(source),before);
+});
+
+test('the finale, quartermaster and route advisor agree on both sides of each threshold',()=>{
+  const state=chronicle();
+  for(const army of [54,55])for(const political of [39,40,49,50])for(const confidence of [59,60]){
+    state.meters={army,political,public:confidence};
+    const expected=['backer','battle'];
+    if(army>=55)expected.push('defection');
+    if(political>=50)expected.push('settlement');
+    if(confidence>=60&&political>=40)expected.push('surrender');
+    assert.deepEqual(G.finaleForecast(state).routes.map(r=>r.id),expected);
+    assert.deepEqual(G.quartermasterForecast(state).finaleRoutes.filter(r=>r.unlocked).map(r=>r.id),expected);
+    for(const route of G.finaleRouteAdvisor(state).routes){
+      assert.equal(route.unlocked,expected.includes(route.id));
+      assert.equal(route.unlocked,route.deficits.length===0);
+    }
+  }
+});

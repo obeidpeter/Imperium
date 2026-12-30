@@ -22,9 +22,10 @@ export function createCeremonyController({load=()=>Promise.all([import('../showc
             {quality,reducedMotion,chapter:scene.chapter,rank:scene.rank,figureStyle,ceremony:raise?{...scene,raise}:scene,onPick:()=>{},onHover:()=>{}},
             {current:()=>ticket===version&&Boolean(canvas?.isConnected)});
           if(!own)return;
-          stage=own;stage.onError=error=>{release();onError(error);};stage.home();
+          stage=own;stage.onError=error=>{if(stage===own){release();onError(error?.message||String(error));}};
           // The painting stays until the tableau is prepared and drawn once.
-          Promise.resolve(own.ready).then(()=>{if(stage===own&&host===target)target.dataset.ceremonyReady='true';});
+          Promise.resolve(own.ready).then(()=>{if(stage===own&&host===target)target.dataset.ceremonyReady='true';},own.onError);
+          stage.home();
         }catch(error){if(ticket===version){release();onError(error?.message||String(error));}}
       }).catch(error=>{if(ticket===version){release();onError(error?.message||String(error));}});
       return null;

@@ -1,7 +1,9 @@
+import {admissionNeedsSponsor,canCallEarly} from '../core/hearings.js';
+import {pivotalDelegates} from './hearing-views.js';
 import {alive} from '../core/shared.js';
 import {coalitionWhipForecast} from '../core/contest.js';
 import {fieldAt,fieldMoveCost} from '../core/field-geometry.js';
-import {MISSION_GUIDANCE} from '../data/campaign-guidance.js';
+import {missionBriefing} from '../core/mission-contracts.js';
 import {DEFEAT_PAGES} from '../data/dialogue.js';
 import {esc,actionNames} from './view-helpers.js';
 
@@ -12,8 +14,8 @@ export function terrainLabel(e,point){return terrainNames[e.terrain?.[point.y]?.
 export function fieldLabel(e,point){return fieldAt(e,point.x,point.y).map(o=>o.label.toLowerCase().includes(o.state)?o.label:`${o.label} (${o.state})`).join(', ');}
 
 export function missionBrief(e){
-  const guide=e.kind==='contest'?['Build a majority that will last',e.issue||'Persuade the chamber before the deadline.']:MISSION_GUIDANCE[e.mission?.mode]||['Follow your orders',e.objective];
-  return `<section class="mission-brief" aria-label="Current tactical objective"><div><span class="eyebrow">${e.kind==='contest'?'BEFORE THE CHAMBER':'YOUR ORDERS'}</span><strong>${esc(guide[0])}</strong></div><p>${esc(guide[1])}</p>${e.kind==='battle'&&e.pressure?`<span class="pressure-note">${esc(e.pressure)}</span>`:''}</section>`;
+  const {heading,advice}=missionBriefing(e);
+  return `<section class="mission-brief" aria-label="Current tactical objective"><div><span class="eyebrow">${e.kind==='contest'?'BEFORE THE CHAMBER':'YOUR ORDERS'}</span><strong>${esc(heading)}</strong></div><p>${esc(advice)}</p>${e.kind==='battle'&&e.pressure?`<span class="pressure-note">${esc(e.pressure)}</span>`:''}</section>`;
 }
 
 export function coalitionPanel(e,vote,state=null){
@@ -21,8 +23,8 @@ export function coalitionPanel(e,vote,state=null){
   const voters=e.units.filter(u=>u.role==='voter'),blocs=[...new Set(voters.map(u=>u.bloc))];
   const pledged=voters.filter(u=>u.stance>=3).length,wavering=voters.filter(u=>u.stance>=1&&u.stance<3).length;
   const whip=coalitionWhipForecast(state??e),atRiskIds=new Set((whip?.atRisk??[]).map(r=>r.id));
-  const whipHtml=whip?`<div class="whip-forecast" aria-label="Chamber whip forecast"><span class="whip-chip ${whip.atRisk.length?'is-warning':'is-safe'}">${whip.atRisk.length?`At risk next reply: ${whip.atRisk.map(r=>`<button type="button" class="whip-link" data-cmd="inspect-delegate" data-id="${esc(r.id)}">${esc(r.name)} (${r.stanceBefore}→${r.stanceAfter})</button>`).join(', ')}`:'Current support secure this round'}</span><span class="whip-chip">${whip.oneSpeechFlips.length?`1-speech flips: ${whip.oneSpeechFlips.slice(0,3).map(f=>`<button type="button" class="whip-link" data-cmd="inspect-delegate" data-id="${esc(f.id)}">${esc(f.name)} via ${esc(actionNames[f.action]||f.action)}${f.requiresMove?' (move)':''}</button>`).join(' · ')}`:'No single-speech flips in reach'}</span></div>`:'';
-  return `<section class="coalition-panel" aria-label="Coalition and voting deadline"><div class="coalition-heading"><strong>${vote.for>=vote.majority?'Majority secured for now':'Build your coalition'}</strong><span>${Math.max(0,vote.majority-vote.for)} more ${vote.majority-vote.for===1?'vote':'votes'} needed</span></div><div class="vote-track" role="group" aria-label="${vote.for} supporting votes of ${vote.total}; ${vote.majority} needed">${e.units.filter(u=>u.role==='voter'||u.vote).map(u=>{const support=u.vote==='for'||u.role==='voter'&&u.stance>=1,cls=`vote-seat ${u.stance>=3||u.vote==='for'?'committed':support?'support':'opposed'}${atRiskIds.has(u.id)?' at-risk':''}`,tip=`${esc(u.name)} (${tile(u)}): ${support?'supports':'opposes'}${u.role==='voter'?`, stance ${u.stance} · ${esc(u.bloc)}, ${esc(u.interest)}`:', speaker vote'}${atRiskIds.has(u.id)?' · At risk from rival lobby':''}`;return u.role==='voter'?`<button type="button" class="${cls}" data-cmd="inspect-delegate" data-id="${esc(u.id)}" aria-label="Inspect ${tip}" title="${tip}">${support?'✓':'−'}</button>`:`<span class="${cls}" title="${tip}">${support?'✓':'−'}</span>`;}).join('')}</div><p>${pledged} delegates committed · ${wavering} wavering · ${Math.max(0,2-(e.promises?.length||0))} promises left</p>${whipHtml}<div class="bloc-summary">${blocs.map(bloc=>{const members=voters.filter(u=>u.bloc===bloc);return `<span><strong>${esc(bloc)}</strong> ${members.filter(u=>u.stance>=1).length}/${members.length}</span>`;}).join('')}</div><small>Counted at the deadline (end of turn ${e.turnLimit}); an early majority does not end the debate. A withdrawn speaker keeps their vote (at 0 Resolve they stop speaking). Commitments at ±3 resist reversal.</small></section>`;
+  const whipHtml=whip?`<div class="whip-forecast" role="group" aria-label="Chamber whip forecast"><span class="whip-chip ${whip.atRisk.length?'is-warning':'is-safe'}">${whip.atRisk.length?`At risk next reply: ${whip.atRisk.map(r=>`<button type="button" class="whip-link" data-cmd="inspect-delegate" data-id="${esc(r.id)}">${esc(r.name)} (${r.stanceBefore}→${r.stanceAfter})</button>`).join(', ')}`:'Current support secure this round'}</span><span class="whip-chip">${whip.oneSpeechFlips.length?`1-speech flips: ${whip.oneSpeechFlips.slice(0,3).map(f=>`<button type="button" class="whip-link" data-cmd="inspect-delegate" data-id="${esc(f.id)}">${esc(f.name)} via ${esc(actionNames[f.action]||f.action)}${f.requiresMove?' (move)':''}</button>`).join(' · ')}`:'No single-speech flips in reach'}</span></div>`:'';
+  return `<section class="coalition-panel" aria-label="Coalition and voting deadline"><div class="coalition-heading"><strong>${vote.for>=vote.majority?'Majority secured for now':'Build your coalition'}</strong><span>${Math.max(0,vote.majority-vote.for)} more ${vote.majority-vote.for===1?'vote':'votes'} needed</span></div><div class="vote-track" role="group" aria-label="${vote.for} supporting votes of ${vote.total}; ${vote.majority} needed">${e.units.filter(u=>u.role==='voter'||u.vote).map(u=>{const support=u.vote==='for'||u.role==='voter'&&u.stance>=1,cls=`vote-seat ${u.stance>=3||u.vote==='for'?'committed':support?'support':'opposed'}${atRiskIds.has(u.id)?' at-risk':''}`,tip=`${esc(u.name)} (${tile(u)}): ${support?'supports':'opposes'}${u.role==='voter'?`, stance ${u.stance} · ${esc(u.bloc)}, ${esc(u.interest)}`:', speaker vote'}${atRiskIds.has(u.id)?' · At risk from rival lobby':''}`;return u.role==='voter'?`<button type="button" class="${cls}" data-cmd="inspect-delegate" data-id="${esc(u.id)}" aria-label="Inspect ${tip}" title="${tip}">${support?'✓':'−'}</button>`:`<span class="${cls}" title="${tip}">${support?'✓':'−'}</span>`;}).join('')}</div><p>${pledged} delegates committed · ${wavering} wavering · ${Math.max(0,2-(e.promises?.length||0))} promises left</p>${pivotalDelegates(whip)}${whipHtml}<div class="bloc-summary">${blocs.map(bloc=>{const members=voters.filter(u=>u.bloc===bloc);return `<span><strong>${esc(bloc)}</strong> ${members.filter(u=>u.stance>=1).length}/${members.length}</span>`;}).join('')}</div><small>${canCallEarly(e)?`Deadline: turn ${e.turnLimit}. A named delegate may call the vote early after you present a case and meet the requirements.`:`Counted at the deadline (end of turn ${e.turnLimit}); an early majority does not end the debate.`} A withdrawn speaker keeps their vote (at 0 Resolve they stop speaking). Commitments at ±3 resist reversal.</small></section>`;
 }
 
 export function fieldIntel(e){
@@ -45,6 +47,7 @@ export function encounterDebrief(e){
   const log=e.log||[],friends=(e.units||[]).filter(u=>['player','ally'].includes(u.side));
   let bestUnit=null,bestScore=-1;
   for(const u of friends){
+    if(e.kind==='contest'&&!alive(u))continue;
     const mentions=log.filter(line=>u.name&&(line.startsWith(u.name+' ')||line.includes(u.name))).length;
     const score=mentions*3+(alive(u)?4:0)+(u.id==='hero'?1:2);
     if(score>bestScore){bestScore=score;bestUnit=u;}
@@ -70,7 +73,8 @@ export function encounterDebrief(e){
       else if(/demonstrate/i.test(lastLog))diagnostic='A required chapter capability was not demonstrated before the deadline. Trigger the chapter’s required command early in the engagement.';
       else diagnostic='The turn deadline expired before the objective was secured. Use Line formation to cross marsh at normal cost, or issue Advance orders to press the objective earlier.';
     }else{
-      if(/capability was not demonstrated/i.test(lastLog))diagnostic='The motion lacked a required chapter capability. Demonstrate the chapter’s new political action before the final turn.';
+      if(admissionNeedsSponsor(e))diagnostic='The petition lacked a sponsor. Choose Sponsor in the chamber or Evidence & interests on the board. Present a case with your soldier’s speech. Use Denounce and secure a majority before the deadline.';
+      else if(/capability was not demonstrated/i.test(lastLog))diagnostic='The motion lacked a required chapter capability. Demonstrate the chapter’s new political action before the final turn.';
       else diagnostic='Opposition lobbying eroded wavering delegates before the final tally. Push key supporters to +3 committed stance so they resist reversal, or use Rebut/Denounce to blunt rival speakers.';
     }
   }
@@ -86,7 +90,7 @@ export function defeatPage(e){
 export function resultRecord(e){
   const friends=e.units.filter(u=>['player','ally'].includes(u.side)),withdrawn=friends.filter(u=>!alive(u)).length;
   const debrief=encounterDebrief(e);
-  const debriefHtml=`<div class="encounter-debrief" aria-label="After-action chronicle">${debrief.distinguished?`<p class="debrief-citation"><strong>Distinguished service:</strong> ${esc(debrief.distinguished.citation)}</p>`:''}${debrief.turningPoints.length?`<ul class="debrief-turning-points">${debrief.turningPoints.map(tp=>`<li>${esc(tp)}</li>`).join('')}</ul>`:''}${debrief.diagnostic?`<p class="defeat-diagnostic"><strong>Tactical diagnostic:</strong> ${esc(debrief.diagnostic)}</p>`:''}</div>`;
+  const debriefHtml=`<div class="encounter-debrief" role="group" aria-label="After-action chronicle">${debrief.distinguished?`<p class="debrief-citation"><strong>Distinguished service:</strong> ${esc(debrief.distinguished.citation)}</p>`:''}${debrief.turningPoints.length?`<ul class="debrief-turning-points">${debrief.turningPoints.map(tp=>`<li>${esc(tp)}</li>`).join('')}</ul>`:''}${debrief.diagnostic?`<p class="defeat-diagnostic"><strong>Tactical diagnostic:</strong> ${esc(debrief.diagnostic)}</p>`:''}</div>`;
   return `<dl class="result-record"><div><dt>Resolved on turn</dt><dd>${e.turn} / ${e.turnLimit}</dd></div><div><dt>${e.kind==='contest'?'Speakers withdrawn':'Allied units withdrawn'}</dt><dd>${withdrawn}</dd></div><div><dt>Promises made</dt><dd>${e.staged?.obligations?.length||0}</dd></div></dl>${debriefHtml}${e.staged?.obligations?.length?`<p class="result-debts">${e.staged.obligations.map(o=>`${esc(o.to)}: ${Number(o.cost)||2} supplies, due chapter ${o.due}`).join(' · ')}</p>`:''}<p class="result-save-note">${e.status==='won'?'Record the result to keep the rewards and consequences.':'Retry restores the encounter checkpoint, including supplies, promises and the random seed.'}</p>`;
 }
 

@@ -5,6 +5,12 @@
 .camp-next-task p{margin:.35rem 0}.camp-route-actions{display:flex;gap:.4rem;flex-wrap:wrap}
 .recruit-customize{border:1px solid #9c885e66;border-radius:.35rem;padding:.65rem;margin:.8rem 0}
 .recruit-customize>summary{cursor:pointer;font-weight:600;min-height:2rem}
+@media(max-width:460px){
+  html:not([data-text-scale="1"]) #modal :is(.recruit-training,.play-mode-choices){min-inline-size:0;padding-inline:0;margin-inline:0;border:0}
+  html:not([data-text-scale="1"]) #modal .difficulty-choice{display:block;padding:.6rem}
+  html:not([data-text-scale="1"]) #modal .difficulty-choice input{float:left;margin:.3rem .55rem 0 0}
+  html:not([data-text-scale="1"]) #modal .difficulty-choice small{clear:both}
+}
 #modal[data-panel="your-chronicle-begins"] .panel-actions{position:sticky;bottom:-1.5rem;z-index:2;background:var(--plaster,#f0e8d6);padding:.75rem 0;box-shadow:0 -.4rem 1rem #28282014}
 .camp-map-number{display:none;font-size:26px}
 @media(max-width:600px){

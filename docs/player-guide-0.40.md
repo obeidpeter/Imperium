@@ -147,6 +147,12 @@ The full guide remains available offline.
   valid save. **Begin a new chronicle** starts again, and offers to
   export the current one first.
 
+- Choose **Frontier skirmish** on the title screen or under **Menu →
+  More** during a campaign. Pick a theatre, opponent and training path,
+  then choose **Deploy to skirmish**. **Exit skirmish** returns you to
+  the screen you left. The skirmish has its own equipment and results.
+  You can restart it or change the setup without replacing your save.
+
 - **Try a standalone skirmish** opens one separate 3D battle with the
   full real-time controls. It never changes your chronicle or grants
   campaign progress.
@@ -331,6 +337,14 @@ Backing.
 
 ## In camp
 
+Once the required preparations are done, **Ready to march →** at the top
+of camp opens the departure orders. Expand the review underneath for changed
+equipment, wounded companions, field reports, unfinished errands and approaching debts.
+You can also find the review under **Menu → Camp** while still preparing.
+Once you have visited a service in this camp, you can return from here.
+The Chapter X district report lets you see who receives relief before
+committing the stores.
+
 The world fills the window. **Menu → Camp** lists what the camp offers over the world, and choosing a person there walks you to them. **Company stories** offers an optional letter in Chapters IV–XII: read the two consequences before choosing, then return after a field action or hearing for the report. Choices are recorded once; their later acknowledgements remain in your career records.
 
 Every chapter has a camp you walk through, each laid out after its own
@@ -411,13 +425,31 @@ of this table.
   standing, and its **obligations ledger** records what you promised, to
   whom and when it is due.
 
-- **Practice completed encounters** replays a finished battle or
-  Contest, with weather, time and difficulty variations, without
-  touching your chronicle or awarding progress. It plays as your
-  campaign plays: in real time a battle opens on the live field and a
-  Contest in the chamber (where only the difficulty changes). Nothing in
-  practice is saved, and **Return to chronicle** brings you back to camp
-  as you left it.
+- **Practice completed encounters** opens a separate exercise. In free
+  practice you can vary conditions, including the difficulty. A chamber
+  lets you change only the difficulty. Practice gives no rewards. Choose
+  **Return to chronicle** to go back to the point you left.
+
+- **As served · original kit** returns you to the departure you recorded,
+  with the same equipment, injuries, decisions, preparations, rules and
+  control mode. The Archive keeps up to three starts per encounter on
+  this device, separately from save codes, desktop backups and named
+  slots. Earlier or imported records may offer free practice only.
+
+- At the Chapter VIII ferry and the Chapter XI accounts hearing, open
+  **Try another order** from the result. Pick a recent turn, hour or
+  moment before an order. The game checks the recorded orders before
+  opening a copy. Change the outcome, then return to your original
+  result. These moments stay in memory while that result is open.
+  Reloading clears them. Iron discipline excludes this option.
+
+- After a win at either of those encounters, choose **Seeded challenge**.
+  Send a friend the short code, for example **I1-FORD-275-T**. They must
+  have won that encounter too. T uses turns and R uses live controls.
+  Each code sets the same Standard start for both players. A victory
+  awards up to 600 points for survival, 250 for speed and 150 for
+  supplies after pledges. Compare scores for the same code. The best
+  score stays on this device.
 
 - **Errands** are optional and offered in every chapter: in Chapters
   I–III one to three each (some only for one training path), from
@@ -645,8 +677,8 @@ the right mouse button uses it.
 
 Later armies include specialist formations: engineer details in Chapters IV, V, VIII and X, and mounted cavalry in VII, IX and XII. Engineers support nearby work; they do not complete objectives automatically. Cavalry moves faster on firm ground, loses much of that advantage in rough terrain, and starts with orders to screen a flank. Enemy horse move the same way.
 
-From Chapter IV the squads you command appear in the **squad bar** at
-the top left, each with its standard, and the same standard stands above
+From Chapter IV the squads you command appear in the **Roster**, each
+with a numbered standard, and the same standard stands above
 the squad's men on the field.
 
 - Click a standard to select that squad, and **Shift**+click more
@@ -674,23 +706,27 @@ the squad's men on the field.
   **order marker** instead of your soldier; **Enter** sends the squads
   to it, or against the enemy chosen with **T**.
 
+- **Plan** pauses the battle. Tap where you want the centre of the line,
+  adjust its facing in 45° turns and move it forward or back two metres
+  at a time. Check the frontage, blocked positions and cost. **Cancel**
+  returns without spending Command. **Give order** queues the advance.
+  With a marker on the field, **[** and **]** turn it.
+
 - Orders spend **Command** (see **Companions and command**).
 
 ## The screen
 
-The world fills the window; the strip and the bar sit outside it, never
-over it.
+- The top strip shows your orders, progress, remaining time, **Pause**
+  and **Menu**. Expand **Details** to read the full objective.
 
-- **Top:** the strip, with the objective, progress, the time, **Pause**
-  and **Menu**, and **Mission details** for the full orders.
+- **Roster** shows the selected soldier or squad, its condition and
+  orders. Open it to see the other portraits and standards. The count
+  includes your soldier, companions and friendly squads.
 
-- **Bottom left:** your portrait and your companions', with health and
-  stamina, and crossed swords while weapons are drawn; from Chapter IV,
-  the squads' standards.
-
-- **Bottom centre:** the message line, the battle clock and, from
-  Chapter IV, your Command points; below them the current ability and
-  the ability bar (or a squad's command card). Under the message line a
+- The lower bar keeps three actions to hand. **More** opens the rest.
+  The number keys still work when the panel is closed. A squad's
+  command card takes the place of your own actions on selection.
+  Under the message line a
   second line says what just happened: a blow, a pause, a refusal. It
   keeps its room when it has nothing to say, so the world never changes
   size. A longer message stays longer, up to eight seconds. A message
@@ -875,6 +911,12 @@ grid: **↑** is north, up and to the right on the screen.
 
 ## Changing the controls
 
+On a controller, hold **LB** and tap **D-pad up** to move focus to the
+field controls. **X** opens the list of named targets and actions.
+Use **D-pad up** and **down** to step through controls, **left** and
+**right** to adjust a value, **A** to choose and **B** to go back.
+In menus this navigation is available immediately.
+
 In **Menu → Settings → Controls** every key can be remapped, except
 **Esc**, **Enter**, **Tab** and the arrow keys. Choosing a key that is
 already in use swaps the two commands, and Help and the on-screen hints
@@ -940,8 +982,17 @@ in Combat and Fieldcraft, before his training.
 - You earn **training points** for objectives and demonstrated
   capabilities, for errands, for commendations in the After-Action
   Chronicle, and one for each enemy your soldier or a companion strikes
-  down, up to ten in each encounter. Enemies never return, so the most
-  you can earn is fixed.
+  down. In both control modes, leadership and kills share one limit of
+  ten points per encounter. Bring a wounded charge home after using
+  Assist or escort the entire convoy for four. Keep the line intact in
+  a holding action for three. A negotiated settlement or surrender at
+  Rome earns six. Leadership counts first. An encounter pays only once.
+  In a new campaign, a victory in turns also recognises the enemies your
+  soldier and named veterans force to withdraw. Training partners,
+  defections and losses earn no combat points. Returning with every
+  deployed companion standing earns two points. Finishing with at
+  least half your health earns one. Review the exact changes under
+  **When recorded** before you commit the result.
 
 - Spend them in the character panel: click the arrow beside an attribute
   to raise it by one. A point costs **4** training points while the
@@ -984,6 +1035,11 @@ and Rhetor Theon in those of VII, X and XI.
   Augusti** (6+), each with small, stated benefits.
 
 ## Kit
+
+Focus or tap a piece for its full name and the changes to your numbers.
+Open the large view to inspect your soldier and read the same information.
+**Saved outfits** keeps three plans. Compare a plan with what you wear
+before putting it on. A plan does not create or retrieve missing items.
 
 The **inventory** (**I**) fills the screen over the world. Your soldier
 stands in the middle with the fifteen places he wears kit beside him,
@@ -1146,6 +1202,12 @@ arming cap under the helmet; a cloak over everything.
   averages what its forecast says but no two go alike.
 
 ## Missions
+
+If **The last boats** goes badly, you can still retry the exact checkpoint.
+With a living commander, surviving households and an agreement for passage,
+you may instead leave the cargo and withdraw. The result shows the losses
+before you decide. You earn no rewards. Answer Aelia’s petition at the
+landing and defend the far bank. You can practise the escort separately.
 
 Every new campaign plays six of its battles as missions of their own. A
 campaign begun before these missions keeps the battles it started with.
@@ -1347,7 +1409,9 @@ struck stops the work. Using an object spends no Command and no Stamina.
   knows where your soldier is, seen or not. He fights blow by blow, as
   the raiders of Chapters I–III do, so your weapon, armour and shield
   count against him. Once he falls, take his fine or named kit, or the
-  key he carries. He is the same on every level.
+  key he carries. He is the same on every level. When a champion warns
+  of a heavy attack, move the threatened soldier out of the arc.
+  Switching to a companion leaves the original target in danger.
 
 - **Battlefield containers.** Most battles hide one or two: an officer's
   strongbox, a raider's cache, abandoned baggage. Open one during the
@@ -1392,8 +1456,9 @@ struck stops the work. Using an object spends no Command and no Stamina.
   own: his attributes rise with his rank, and veterans with two
   completed deployments can specialise.
 
-- A companion whose Health reaches zero is **down**, not dead. Bind his
-  wounds or carry him to safety. A companion still down when the
+- A companion whose Health reaches zero is **down**. A cross marks him
+  while he can still be helped, even if there is no room for a name.
+  Bind his wounds or carry him to safety. A companion still down when the
   encounter ends is wounded, and spends a few encounters in the
   valetudinarium.
 
@@ -1486,6 +1551,17 @@ stop.
 
 ## Orders
 
+**Mouse.** Select squads, then hold the right button and drag across
+open ground. Each squad receives its own Advance destination along the
+line. Each accepted order reserves one point of Command. If you run
+short, pause and choose **Review orders** to see who can move.
+
+**Controller.** Hold **RB** to open Squad orders. Use left or right on
+the D-pad to pick a squad, point the right stick at an order, then
+release **RB**. Press **B** to cancel before releasing. If Advance needs
+a destination, move the marker with the left stick and press **A**.
+For Attack, use **Y** to select an enemy and **A** to confirm.
+
 | **Order**              | **How to give it**                                  | **Effect**                                                                                                                                                                                                        |
 |------------------------|-----------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Advance**            | Right-click ground                                  | March to the place, keeping the current formation.                                                                                                                                                                |
@@ -1571,8 +1647,10 @@ first two tiles in Chapter VIII, three on Chapter X's road.
   for your motion. At **+3 or −3** his commitment hardens, and reversing
   it takes more effort.
 
-- **Only the vote at the deadline wins.** An early majority does not end
-  the Contest, and a tie rejects the motion.
+- **Keep a majority after your rivals reply.** The tribunal, inquiry
+  and admission hearing can close early with a named delegate’s support
+  after you present a case and meet the requirements. Otherwise the
+  deadline decides. A tie rejects the motion.
 
 - Use both your speakers: compare staying together with covering distant
   benches, and keep enough votes while demonstrating the chapter's
@@ -1609,7 +1687,9 @@ Talk to each member, or ask about his interests, before you speak. In
 the 3D chamber the members wear plain white togas, and a member's bloc
 is shown twice, so it never rests on colour alone: by the trim across
 his toga's folded band, from the left shoulder, and by the letter on his
-stance marker.
+stance marker. The two names picked out on the floor match **Watch**
+in the vote forecast. A raised hand or a refusal after a speech shows
+who changed their stance. Check **Votes & delegates** for the numbers.
 
 | **Bloc**        | **Toga trim and letter**                    | **Responds to**                            |
 |-----------------|---------------------------------------------|--------------------------------------------|
@@ -1633,7 +1713,20 @@ Breaking a promise costs eight Public Confidence and four Political
 Backing; honouring it without enough supplies costs one Public
 Confidence for each supply missing.
 
+At accession, both ledgers come before you. Your Chapter XII declaration
+sets the default terms. Your **first decree** can pay, renegotiate or
+repudiate one named claim. Renegotiation substitutes imperial service for
+part of the price and costs three Political. Receiving the oath settles
+the rest. An earlier payment or refusal always stands.
+
 ## Reading the chamber
+
+- On a small screen, **Speeches** opens your speaker’s choices and
+  shows how far each one reaches. Press **S** from the floor to focus
+  the selected speech. Move through the choices with Left and Right.
+  Escape or the controller’s B button returns to **Speeches**. On
+  touchscreens, tap the speech and then the person. **List** gives
+  you a text alternative. **Agenda** opens the policy motion.
 
 - One row above the floor counts your support and projects the vote
   after the rivals' hour. **Votes & delegates** drops the coalition
@@ -1664,6 +1757,30 @@ Contest, and each can be enacted once per campaign.
 
 ## Hearings and evidence
 
+After recovering the rolls in Chapter III, sign a receipt for the unpaid
+watch at the clerk’s bench. Your earlier choice still decides whose name
+heads the report. The receipt carries Lucan’s or Sabinus’s mark. At
+Milan, a public deposition preserves his testimony. A private allowance
+closes that option. Rome’s accounts committee can request the minutes,
+reopen a private file or reconstruct missing evidence at a higher cost.
+
+The tribunal can release bread now or save grain for sowing. The
+committee can expose the discrepancy or accept a private settlement.
+For admission in Chapter XI, choose **Sponsor** in the chamber or
+**Choose a sponsor** under Evidence & interests in the turn-based view.
+Present one case with your soldier’s speech. Faustus releases a cohort
+to retire (Army −6, Public +3). Longinus gives his clients the first
+survey (Public −4, Political +4). The price is paid on victory. Use
+Denounce and win a majority too. A majority alone cannot admit you,
+even at the deadline. Petitions already in progress when this rule was
+introduced keep their original terms.
+
+In these three hearings a named delegate can call the question early.
+Complete the required actions and
+hold both that vote and a majority after the rivals’ replies. Check the
+coalition panel for the hour and the two delegates to watch. The final
+legitimacy vote still runs to its full deadline.
+
 In a hearing, the documented cases you hold are **documents in your
 pack** (**I**). Which you have depends on your earlier service, choices
 and surviving witnesses. Inspect a document (right-click it in the pack,
@@ -1680,6 +1797,12 @@ preparations for the next field battle. Each card states its benefit and
 its trade-off; costs are paid in supplies at departure, together with
 the company's supply package. **Battle preparation**, beside the camp
 scene, holds the same choices with their total cost.
+
+The **Departure forecast** shows each cost, stores left, pledges and
+reserves. A second engineering team on a wide field can open the 9G
+causeway. From Chapter V, 55 Army gives you the option to send one
+relief convoy in your career. Check the route changes first. Transferring
+the armed escort below 70 Army loses Titus Valens’s support.
 
 ## Operational preparations
 
@@ -1706,6 +1829,11 @@ next camp starts from the free choices again. **Retry checkpoint**
 restores the complete camp checkpoint and the same departure.
 
 ## Knowing the enemy
+
+When a scout sees archers aiming at the engineers, the arrow shows
+their aim. Open **Mission details** for cover or a feint. The feint
+costs one Command. A free squad draws fire for one round before returning.
+The archers must still see that squad. Smoke can break the sight line.
 
 Enemy plans respond to observed braced lines, weakened or isolated formations, exposed archers and threatened objectives. The intelligence panel explains the selected plan. Strong evidence decides the plan; when the enemy's reasons are mild, it may choose among close alternatives, so the same field can open differently. A plan remains in force long enough to read and counter; hidden troops do not secretly inform this assessment. Protecting an archer already under attack takes priority over a flank march.
 
@@ -1845,10 +1973,13 @@ In the real-time final battle, two clean reconnaissance operations intercept one
   moment. A fight that ends while a save is being written is recorded as
   soon as that save is done.
 
-- It also keeps a **resume point** whenever you pause or leave the tab,
-  so a phone browser that closes the page cannot lose a fight.
-  **Continue your chronicle** returns you to that moment, and the resume
-  point is discarded as soon as play resumes.
+- A **resume point** records the real-time battle when you pause, finish
+  a single round or leave the tab. If a write is still in progress,
+  the game saves the latest pause before showing **Saved**. Wait for
+  that confirmation before closing the page. **Continue your chronicle**
+  returns to the saved moment with time paused. When play resumes,
+  the first tick consumes the resume point. Until the next pause, a
+  reload returns to the start of the encounter.
 
 - **Quick save** (**F2**, or **Menu → Save & load → Quick save**) saves at once,
   anywhere except in a conversation, and **Menu → Save & load** restores it.
@@ -1856,13 +1987,20 @@ In the real-time final battle, two clean reconnaissance operations intercept one
   save or by name.
 
 - **Menu → Save & load** keeps up to five named saves of your chronicle, each
-  with a picture of the moment. A save records everything, including
+  with a picture when space permits. A save records your progress, including
   battle time, recoveries and the random seed, so a loaded fight
   continues exactly as it was.
 
-- One chronicle occupies a device, so **Start a new game** replaces
-  it and all its saves (the replaced chronicle also enters the local
-  recovery records).
+- **Start a new game** replaces the automatic save and keeps manual slots.
+  The replaced chronicle enters local recovery records. Use **Export**
+  beside a slot to download its original text. Paste it in **Import save
+  code** to restore it on another device. The desktop campaign file
+  contains the automatic save. **Delete** asks before removing one slot.
+  If a battle used earlier rules, the import or load confirmation warns
+  you before restarting it from its checkpoint.
+- Older save collections are kept while separate slots are verified.
+  Download the original collection and check your slots before removing
+  it. If storage is full, try exporting and deleting an unwanted slot.
 
 ## Keeping or moving your progress
 
@@ -1901,17 +2039,41 @@ downloaded and discarded it, your chronicle saves again.
 
 ## Playing offline
 
-- Each chapter's artwork and 3D files download as you reach the chapter;
-  suitable connections also fetch the next chapter ahead of time. **This
-  chapter is ready offline** does not mean later chapters are. In a camp
-  these notices sit on the strip at the top, beside **Chronicle saved**.
+- Your web game downloads the current chapter and view. Choose
+  **Settings → Graphics → Game view → 2D lightweight** for a smaller
+  download with a still rank portrait. You can still choose your
+  appearance, inspect the inventory and equip items. To see the
+  equipment on the model, reconnect and choose **Download 3D inspection**
+  in the inventory. Keep the lightweight view until the download finishes.
+
+- **2D with 3D inspection** includes character models and leaves out the
+  chapter's 3D scenery. When changing views, check the current chapter
+  under **Saves & offline** before disconnecting. Download all chapters
+  to keep every view available. Desktop installations include all views
+  with 3D inspection.
 
 - To take the whole campaign offline, choose **Menu → Settings → Saves &
   offline → Download all chapters** and wait for **All chapters available
   offline** before disconnecting.
 
-- If artwork is missing, choose **Retry chapter download**; an
-  interrupted full download can be started again from the Menu.
+- When a new edition is ready, save and close every open game tab.
+  Reopen the game and check **Saves & offline** before travelling.
+  The update carries over completed chapter downloads, checks the files
+  and fetches anything that changed. Keep enough space for both editions
+  until the update is complete.
+
+- If artwork is missing, choose **Retry chapter download**. You can
+  restart an interrupted full download from the Menu.
+
+- In a narrow camp, tap **Status** for the full next step, your save
+  status and download progress. The short link beside it leads to
+  your next task. **Table** takes you to the commander’s table.
+
+- If the camp, chamber or battlefield cannot open, reconnect and choose
+  **Try again**. **Save and reload** checks the save first. Choose
+  **Continue** on the title screen. If another tab has changed your save
+  or the game cannot save, keep this tab open and use **Export save code**.
+  Practice and Frontier let you leave without saving over your career.
 
 - On iPhone, add the game to the Home Screen from Safari's Share menu.
   Browser storage can still be cleared, so keep a save code.
@@ -1926,8 +2088,9 @@ The desktop app for Windows is the same game, with these differences:
 - **Your chronicle is a file** on your computer, in the game's own
   folder: **%APPDATA%\Imperium\saves** on Windows. Each save writes it, and
   the copy before it is kept beside it. If the file cannot be written,
-  the game says so and keeps the save in its own store; export a save
-  code to be safe.
+  the game shows a warning and keeps the save in its own store. Choose
+  **Menu → Save & load → Retry file save** to try again. You can also
+  export a save code for a separate backup.
 
 - **Progress that did not reach the file is not lost.** The next launch
   writes it to the file, as long as the file has not changed in the
@@ -1962,10 +2125,21 @@ The desktop app for Windows is the same game, with these differences:
 The free demo plays Chapters I to III in the browser. It is the same
 game until Chapter III's promotion, which ends it:
 
+- After recovering the rolls, hear the surviving witness and decide
+  whether to seal the missing wage. The receipt travels with your code.
+  You can leave the entry blank and reconstruct it later.
+
 - **End of the demo** names the appointment waiting in the full game.
   **Keep a save code** keeps your chronicle for the full game, which
   continues it from that moment, with every choice you made. **Continue
   on Steam** opens the full game's store page once it has one.
+
+- In the desktop game choose **Import a chronicle from the browser**.
+  With a controller, copy the code first, then use the D-pad and A to
+  choose **Paste save code from clipboard**, validate it and confirm the
+  soldier. You can also select a text file. Accept the appointment to
+  enter Chapter IV. Only the career transfers. Settings, manual slots
+  and local practice records stay on the original device.
 
 - The demo does not open a chronicle that has gone past Chapter III. A
   save code from further on is refused before it replaces anything; a
@@ -2028,10 +2202,20 @@ separately.
 Optional appearance settings are under **Scene appearance**, and
 measurements under **Performance diagnostics**.
 
+Open **Live play report** to see recent camp, battle and chamber timings,
+automatic quality changes and response to movement. Launch times include
+your time reading and choosing commands. Movement timing ends when the
+game draws your soldier in the new position. Your display can add delay.
+Pause, menus and hidden pages are excluded from active frame timings.
+**Save local report** exports numbers and scene and build identifiers.
+The report leaves out your name, commands and saved game. It stays on
+your device unless you share it. **Clear measurements** starts again.
+
 | **Setting**                | **What it does**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 |----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Game view                  | 3D scene or 2D tactical view for every chapter; commands and progress are shared.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Game view                  | Choose the 3D scene, 2D with 3D inspection or the lightweight web view. Commands and progress are shared.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Graphics quality           | **Performance**, **Balanced** or **High quality**: atmosphere, particles, shadows and resolution. On Balanced and High, trees and field stones are modelled, with simpler versions in the distance; grass, flowers and reeds grow thicker round the point you look at; mist lies over water at dawn, at night and in rain or mist; birds wheel overhead by day except in rain and dust storms; smoke rises from the hearths of barracks, forges and field kitchens; banners stir in the wind; the landmarks on the horizon are generated models; and washing, woodpiles, carts, stalls and other signs of life stand with the baggage beyond the board. On Performance, simpler drawn buildings, props, trees, stones and landmarks stand in for the generated models, and the signs of life are left out. Every quality shows the photographed ground and the region's skyline, which download with the chapter: until they arrive the ground is plain colour and the horizon painted. Essential people, legal targets, labels and rules never change. Phones start on Performance. Repeated slow rendering lowers the frame rate, resolution and shadows at once and the scenery from the next encounter, never rebuilding a battle in play; when rendering keeps up again, the setting returns, up to the quality you chose. |
+| Automatic graphics quality | Allows a slow scene to lower the quality. Turn this off to keep the tier you chose. |
 | Automatic resolution       | Adjusts the scene's resolution to keep frames smooth; text and controls stay sharp.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Objective markers          | On by default: the mission's next step is marked on the scene and the map. Turn it off to find your own way.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Damage and healing numbers | Shown over the people concerned.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -2048,8 +2232,14 @@ measurements under **Performance diagnostics**.
 | Sound effects                  | Optional, off by default, with an Effects volume. Every action is understandable without sound. Your soldier's footsteps follow the ground: paving, earth or wading through water.                                           |
 | Music                          | Original strings, reeds and percussion.                                                                                                                                                                                      |
 | Environmental ambience         | River, rain, courtyards and chambers. Walking through a camp adds short sounds of the place: the river, wind, a workshop or a room. At the principia and the valetudinarium, and in the chambers, it is quieter and muffled. |
-| Voiced briefings               | Selected moments, with the complete text always shown.                                                                                                                                                                       |
-| Music, ambience & voice volume | One volume for the soundscape.                                                                                                                                                                                               |
+| Speech                         | Hear the oath, briefings and selected witnesses. The complete text stays available.                                                                                                                                                                       |
+| Music, ambience & speech       | Set each level separately. Speech lowers the music and background sounds as it plays.                                                                                                                                                                                               |
+
+
+A horn and **⚠** warn of a heavy attack. Brace or move clear of the
+marked area. A falling note and **⚑** draw attention to a wavering
+line. A double knock and **×** give the reason for a refused order.
+These messages also appear with the sound turned off.
 
 ## Saves & offline
 
@@ -2074,7 +2264,7 @@ measurements under **Performance diagnostics**.
 
 **How to play** in the Menu opens the in-game help. **Menu → Campaign**
 holds the current mission, the campaign map and the mission journal, and
-**Menu → More** the historical notes and credits.
+**Menu → More** holds Frontier skirmish, historical notes and credits.
 
 # Accessibility
 

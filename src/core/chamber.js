@@ -1,3 +1,4 @@
+export {hearingBrief} from './hearings.js';
 import * as G from './game.js';
 import {INTEREST_EFFECTS,contestActions,contestIntents,profileOf} from './contest.js';
 import {BLOC_AFFINITIES} from '../data/contest-balance.js';

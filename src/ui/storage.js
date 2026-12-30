@@ -1,20 +1,28 @@
 import {CONFIG} from '../config.js';
-import {serialize,deserialize} from '../core/game.js';
+import {serialize,deserialize,deserializeReport} from '../core/game.js';
 import {desktopSaveMirror} from './platform.js';
+import {checkFallbackSave,checkedLocalUpdate,mirrorCommittedSave} from './device-records.js';
 
 const HISTORY_LIMIT=3;
 const conflict=()=>Object.assign(new Error('A newer save exists in another tab. Reload or explicitly take over before continuing.'),{code:'SAVE_CONFLICT'});
 const unavailable=()=>Object.assign(new Error('Safe browser storage is unavailable. Continue in memory and export a save code to keep this chronicle.'),{code:'SAVE_UNAVAILABLE'});
 const preservationUnavailable=()=>Object.assign(new Error('The unreadable save could not be preserved, so it has not been replaced. Download it in Settings → Saves, then discard it there or free storage, and try again.'),{code:'SAVE_UNAVAILABLE',unreadable:true});
-const fileUnavailable=()=>Object.assign(new Error('The save file could not be written. Progress is kept in the app; export a save code to keep a copy.'),{code:'SAVE_FILE_UNAVAILABLE'});
+const fileUnavailable=()=>Object.assign(new Error('The save file could not be written. Progress is saved in the app. The next save will try again. You can also export a save code.'),{code:'SAVE_FILE_UNAVAILABLE'});
 const fileUnreadable=()=>Object.assign(new Error('The save file cannot be read right now. It has not been replaced. Your local progress is kept; try saving again or export a save code.'),{code:'SAVE_FILE_UNAVAILABLE'});
 const fileChanged=()=>Object.assign(new Error('The save file changed outside the game. Your local progress is kept. Reopen the game to load the file and review both copies in recovery records.'),{code:'SAVE_FILE_UNAVAILABLE'});
 // A startup read failed with no file base on record: nothing shows whether the file changed, only that it was not checked.
 const fileUnchecked=()=>Object.assign(new Error('The save file could not be read when the game started, so it has not been checked against your progress or replaced. Your local progress is kept. Reopen the game to load the file and review both copies in recovery records.'),{code:'SAVE_FILE_UNAVAILABLE'});
 function checksum(text){let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}return(h>>>0).toString(16);}
 function rawObject(raw){try{return typeof raw==='string'?JSON.parse(raw):raw;}catch{return null;}}
-function unpack(raw){try{const e=rawObject(raw);if(!e||e.format!==1||typeof e.payload!=='string'||e.checksum!==checksum(e.payload))return null;return {...e,state:deserialize(e.payload)};}catch{return null;}}
-function localEnvelope(raw){const e=unpack(raw);return e&&Number.isSafeInteger(e.sequence)&&e.sequence>=0?e:null;}
+function readEnvelope(raw,decode){
+  try{
+    const e=rawObject(raw);
+    if(!e||e.format!==1||typeof e.payload!=='string'||e.checksum!==checksum(e.payload)||
+       !Number.isSafeInteger(e.sequence)||e.sequence<0)return null;
+    return {...e,state:decode(e.payload)};
+  }catch{return null;}
+}
+const localEnvelope=raw=>readEnvelope(raw,deserialize);
 function compact(e){const {state,recovery,...saved}=e;return saved;}
 function fingerprint(e){return e?e.sequence+':'+e.checksum+':'+(e.writerId||'legacy'):'';}
 function checkpoint(state){return JSON.stringify([state.chapter,state.phase,state.encounterIndex,state.encounter?.id||null,state.encounter?.status||null,Object.entries(state.decisions).sort(),state.oath]);}
@@ -22,8 +30,24 @@ function campaign(e){return e.campaignId||'legacy:'+e.state.seed+':'+e.state.nam
 function recoveryId(e){return e.id||e.sequence+':'+e.checksum;}
 function historyKey(e){return e.recoveryKey||campaign(e)+':'+(e.checkpoint||checkpoint(e.state));}
 function newest(values){return values.filter(Boolean).sort((a,b)=>b.sequence-a.sequence||String(b.savedAt||'').localeCompare(String(a.savedAt||''))||Number(b.fileBase===fingerprint(b))-Number(a.fileBase===fingerprint(a)))[0]||null;}
-function historyFrom(raw){const values=rawObject(raw)?.recovery;return Array.isArray(values)?values.slice(0,HISTORY_LIMIT).map(localEnvelope).filter(Boolean):[];}
-function mergedHistory(raws,extra=[],exclude=null){const candidates=[...extra,...raws.flatMap(historyFrom)].filter(Boolean).sort((a,b)=>Number(!!b.recoveryKey)-Number(!!a.recoveryKey)||b.sequence-a.sequence),seen=new Set(),payloads=new Set(),result=[];for(const e of candidates){const key=historyKey(e);if(exclude&&(key===historyKey(exclude)||e.payload===exclude.payload)||seen.has(key)||payloads.has(e.payload))continue;seen.add(key);payloads.add(e.payload);result.push(compact(e));if(result.length===HISTORY_LIMIT)break;}return result;}
+function historyFrom(raw,read=localEnvelope){
+  const values=rawObject(raw)?.recovery;
+  return Array.isArray(values)?values.slice(0,HISTORY_LIMIT).map(read).filter(Boolean):[];
+}
+function mergedHistory(raws,extra=[],exclude=null){
+  return selectHistory([...extra,...raws.flatMap(raw=>historyFrom(raw))],exclude);
+}
+function selectHistory(entries,exclude){
+  const candidates=entries.filter(Boolean).sort((a,b)=>Number(!!b.recoveryKey)-Number(!!a.recoveryKey)||b.sequence-a.sequence);
+  const seen=new Set(),payloads=new Set(),result=[];
+  for(const e of candidates){
+    const key=historyKey(e);
+    if(exclude&&(key===historyKey(exclude)||e.payload===exclude.payload)||seen.has(key)||payloads.has(e.payload))continue;
+    seen.add(key);payloads.add(e.payload);result.push(compact(e));
+    if(result.length===HISTORY_LIMIT)break;
+  }
+  return result;
+}
 const fileRecovery=(e,kind)=>({...e,recoveryKey:`file:${fingerprint(e)}`,recoveryKind:kind});
 function fileText(envelope){const {fileBase,recoveryKey,recoveryKind,...saved}=envelope;return JSON.stringify(saved);}
 function safeGlobal(name){try{return globalThis[name];}catch{return undefined;}}
@@ -113,7 +137,7 @@ export function createSaveStore(options={}){
       r.onsuccess=()=>{const current=localEnvelope(r.result);if(current&&fingerprint(current)===expected)s.put({...rawObject(r.result),fileBase:expected},'campaign');};
       tx.oncomplete=()=>resolve();tx.onabort=()=>resolve();tx.onerror=()=>{};
     }catch{resolve();}});
-    try{const raw=localRaw(),current=localEnvelope(raw);if(current&&fingerprint(current)===expected)ls?.setItem(key,JSON.stringify({...rawObject(raw),fileBase:expected}));}catch{}
+    try{const raw=localRaw(),current=localEnvelope(raw);if(current&&fingerprint(current)===expected)await mirrorCommittedSave(ls,key,JSON.stringify({...rawObject(raw),fileBase:expected}));}catch{}
   }
   // Put an envelope as the store's current record as it is (adopting the file): no new sequence, writer or history.
   async function putEnvelope(envelope){
@@ -123,7 +147,7 @@ export function createSaveStore(options={}){
     const db=await database();
     let kept=false;
     if(db)kept=await new Promise(resolve=>{try{const tx=db.transaction('saves','readwrite');tx.objectStore('saves').put(envelope,'campaign');tx.oncomplete=()=>resolve(true);tx.onabort=()=>resolve(false);tx.onerror=()=>{};}catch{resolve(false);}});
-    try{if(ls){ls.setItem(key,JSON.stringify(envelope));kept=true;}}catch{}
+    try{if(ls){await mirrorCommittedSave(ls,key,JSON.stringify(envelope));kept=true;}}catch{}
     return kept;
   }
   // Reconcile file and local progress without mistaking a failed write for a cloud update.
@@ -169,20 +193,22 @@ export function createSaveStore(options={}){
     if(expectedSequence!==undefined&&(latest?.sequence||0)!==expectedSequence)throw conflict();
     if(!replace&&takeover!==takeoverToken&&latest&&(latest.sequence>sequence||(latest.sequence===sequence&&observed&&fingerprint(latest)!==observed)))throw conflict();
   }
-  function prepareEnvelope(payload,raws,settings){
-    const current=newest(raws.map(localEnvelope));assertCurrent(current,settings);
-    const state=deserialize(payload),freshCampaign=settings.replace||!campaignId;
+  function prepareEnvelope(capture,raws,settings){
+    const {payload,read,state}=capture;
+    const envelopes=raws.map(rawObject).map(row=>typeof row==='object'?row:null);
+    const previous=envelopes.map(read),current=newest(previous);assertCurrent(current,settings);
+    const history=envelopes.flatMap(raw=>historyFrom(raw,read));
+    const freshCampaign=settings.replace||!campaignId;
     const nextCampaign=settings.takeover===takeoverToken?campaign(current):freshCampaign?sessionId+':'+Date.now()+':'+(current?.sequence||0):(campaignId||campaign(current));
-    const next={format:1,sequence:Math.max(sequence,current?.sequence||0,...raws.flatMap(historyFrom).map(e=>e.sequence))+1,
+    const next={format:1,sequence:Math.max(sequence,current?.sequence||0,...history.map(e=>e.sequence))+1,
       checksum:checksum(payload),savedAt:new Date().toISOString(),payload,writerId:sessionId,campaignId:nextCampaign,checkpoint:checkpoint(state)};
     if(mirror)next.fileBase=settings.fileBase??current?.fileBase??'';
     next.id=next.sequence+':'+next.checksum+':'+sessionId;
-    const previous=raws.map(localEnvelope).filter(Boolean);
     // One representative per checkpoint, never three adjacent turn autosaves.
-    next.recovery=mergedHistory(raws,previous,next);
+    next.recovery=selectHistory([...previous,...history],next);
     return next;
   }
-  async function atomicIDB(payload,settings){
+  async function atomicIDB(capture,settings){
     const db=await database();if(!db)return null;
     return new Promise((resolve,reject)=>{
       let tx,next,rejection=null;
@@ -192,9 +218,9 @@ export function createSaveStore(options={}){
         // native IDBRequest.result throws while that request is still pending.
         held.onsuccess=()=>{
           try{
-            next=prepareEnvelope(payload,[localRaw(),request.result||null],settings);
+            next=prepareEnvelope(capture,[localRaw(),request.result||null],settings);
             // Preserve an unreadable record in the same transaction, before it is replaced.
-            if(unreadable(request.result))store.put(withQuarantine(quarantined(held.result),request.result,'indexedDB'),'unreadable');
+            if(capture.damaged(request.result))store.put(withQuarantine(quarantined(held.result),request.result,'indexedDB'),'unreadable');
             store.put(next,'campaign');
           }
           catch(error){rejection=error;try{tx.abort();}catch{reject(error);}}
@@ -213,8 +239,17 @@ export function createSaveStore(options={}){
     return {state:null,error:raws.some(Boolean)?'The current chronicle is damaged or incompatible. Review recovery checkpoints or restore a save code.':null,recoveryAvailable:recoveries.length,...fileStatus};
   }
   async function saveLocal(state,settings={}){
-    // Capture and validate before asynchronous persistence; never mutate caller state.
-    const payload=serialize(state);deserialize(payload);
+    // Both backends can contain the same three large battles. Validate each
+    // distinct payload once in this write. Check the envelope and checksum on
+    // every read, even when the payload is identical. Never reuse a caller's
+    // mutable state, a previous transaction, or a checksum as a cache key.
+    const payload=serialize(state),committedState=deserialize(payload);
+    const decoded=new Map([[payload,committedState]]);
+    const read=raw=>readEnvelope(raw,text=>{
+      if(!decoded.has(text))decoded.set(text,deserialize(text));
+      return decoded.get(text);
+    });
+    const capture={payload,state:committedState,read,damaged:raw=>raw!==null&&raw!==undefined&&raw!==''&&!read(raw)};
     const write=async(locked=false)=>{
       const disk=mirror?await mirrorRead():null;
       const saveSettings={...settings};
@@ -224,22 +259,38 @@ export function createSaveStore(options={}){
       else if(mirror&&observedFile!==undefined)saveSettings.fileBase=fingerprint(localEnvelope(observedFile));
       // Archive first, using IndexedDB if the local archive is too large or full.
       // A failed archive must never turn the only unreadable copy into a new save.
+      if(locked&&idb){
+        try{await checkFallbackSave(ls,key,conflict);}
+        catch(error){if(error.code==='SAVE_CONFLICT')throw error;throw unavailable();}
+      }
       const local=localRaw();
-      if(unreadable(local)&&!await preserveFile(local,'localStorage'))throw preservationUnavailable();
-      let next=await atomicIDB(payload,saveSettings);
+      if(capture.damaged(local)&&!await preserveFile(local,'localStorage'))throw preservationUnavailable();
+      let next=await atomicIDB(capture,saveSettings);
       if(!next){
         // localStorage has no cross-tab compare-and-swap. Never pretend it is safe without a lock.
         if(!locked)throw unavailable();
-        next=prepareEnvelope(payload,await records(),saveSettings);
-        try{if(!ls)throw unavailable();ls.setItem(key,JSON.stringify(next));}catch{throw unavailable();}
+        const backup=await idbRaw();
+        try{
+          await checkedLocalUpdate(ls,key,raw=>{
+            next=prepareEnvelope(capture,[raw,backup],saveSettings);
+            return JSON.stringify(next);
+          },{stale:conflict,blocked:unavailable});
+        }catch(error){if(error.code==='SAVE_CONFLICT')throw error;throw unavailable();}
       }else{
         // History and current payload are mirrored in one atomic localStorage value.
-        try{ls?.setItem(key,JSON.stringify(next));}catch{}
+        try{await mirrorCommittedSave(ls,key,JSON.stringify(next));}catch{}
       }
-      adopt({...next,state:deserialize(next.payload)});broadcast(next);
+      adopt({...next,state:committedState});broadcast(next);
       if(!persistAsked){persistAsked=true;try{nav?.storage?.persist?.().catch(()=>{});}catch{}}
       // The store has the save; the file must have it too, or Steam Cloud and a reinstall would not.
-      if(!await writeMirror(next,disk))throw fileUnavailable();
+      try{
+        if(!await writeMirror(next,disk))throw fileUnavailable();
+      }catch(error){
+        // Recovery and takeover also save inside their load step. Give a replacement
+        // the exact committed snapshot even if its desktop file still needs a retry.
+        if(error.code==='SAVE_FILE_UNAVAILABLE')error.committedState=committedState;
+        throw error;
+      }
       return next.savedAt;
     };
     if(!useLocks)return write(false);
@@ -336,6 +387,7 @@ export const {loadLocal,saveLocal,listRecoverySaves,readRecoverySave,restoreReco
   discardUnreadableSave}=defaultStore;
 // SAC1/SAC1J identify the portable format; retain both across the Imperium rename.
 export async function saveCode(state){const payload=serialize(state);const raw=new TextEncoder().encode(JSON.stringify({format:1,payload,checksum:checksum(payload)}));let bytes=raw,prefix='SAC1J.';if(globalThis.CompressionStream){bytes=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());prefix='SAC1.';}let binary='';for(const b of bytes)binary+=String.fromCharCode(b);return prefix+btoa(binary);}
-export async function restoreCode(code){const text=code.trim();if(text.length>3000000)throw new Error('Save code is too large.');if(text.startsWith('{'))return deserialize(text);let bytes;try{const parts=text.split('.');if(!['SAC1','SAC1J'].includes(parts[0])||parts.length!==2)throw new Error();bytes=Uint8Array.from(atob(parts[1]),c=>c.charCodeAt(0));if(parts[0]==='SAC1'){if(!globalThis.DecompressionStream)throw new Error('This browser cannot read compressed save codes. Use a recent browser.');const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();const chunks=[];let total=0;for(;;){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>2000000){await reader.cancel();throw new Error('Expanded save exceeds the size limit.');}chunks.push(value);}bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}}const decoded=new TextDecoder('utf-8',{fatal:true}).decode(bytes);const parsed=JSON.parse(decoded);if(parsed.format===1){const checked=unpack(parsed);if(!checked)throw new Error('Checksum or save validation failed.');return checked.state;}return deserialize(decoded);}catch(error){throw new Error(error.message?.includes('browser')?error.message:'This save code is invalid or incompatible. Your existing chronicle has not been changed.');}}
+export async function restoreCode(code){return (await reviewCode(code)).state;}
+export async function reviewCode(code){const text=code.trim();if(text.length>3000000)throw new Error('Save code is too large.');if(text.startsWith('{'))return deserializeReport(text);let bytes;try{const parts=text.split('.');if(!['SAC1','SAC1J'].includes(parts[0])||parts.length!==2)throw new Error();bytes=Uint8Array.from(atob(parts[1]),c=>c.charCodeAt(0));if(parts[0]==='SAC1'){if(!globalThis.DecompressionStream)throw new Error('This browser cannot read compressed save codes. Use a recent browser.');const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();const chunks=[];let total=0;for(;;){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>2000000){await reader.cancel();throw new Error('Expanded save exceeds the size limit.');}chunks.push(value);}bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}}const decoded=new TextDecoder('utf-8',{fatal:true}).decode(bytes);const parsed=JSON.parse(decoded);if(parsed.format===1){if(typeof parsed.payload!=='string'||parsed.checksum!==checksum(parsed.payload))throw new Error('Checksum or save validation failed.');return deserializeReport(parsed.payload);}return deserializeReport(decoded);}catch(error){throw new Error(error.message?.includes('browser')?error.message:'This save code is invalid or incompatible. Your existing chronicle has not been changed.');}}
 
 

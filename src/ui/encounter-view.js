@@ -1,3 +1,8 @@
+import {admissionNeedsSponsor} from '../core/hearings.js';
+import {receiptMarkup} from './mission-receipt.js';
+import {practiceResult,practiceLabel} from './practice-view.js';
+import {battleTraining} from '../core/leadership.js';
+import {lastBoats} from './withdrawal-view.js';
 import {controlKeys} from './control-preferences.js';
 import {commandIntelligence} from './command-edition-views.js';
 import {expandedPanel} from './expanded-views.js';
@@ -65,7 +70,7 @@ function instruction(state, action, target, actor, confirmMoves = false, keyBind
   return e.kind === 'contest' ? `Select a delegate to consider an appeal, or ${confirmMoves ? 'select open ground to preview your speaker’s walk' : 'select open ground to walk your speaker there'}.` : `${Ground}, or select a comrade or an opponent. Review any other order before you commit.`;
 }
 
-function outcome(e, archiveReplay = null) {
+function outcome(e, archiveReplay = null,state=null) {
   if (e.status === 'active') return '';
   const won = e.status === 'won';
   if (archiveReplay) {
@@ -73,15 +78,17 @@ function outcome(e, archiveReplay = null) {
       <span class="eyebrow">ARCHIVE OF THE REIGN · SANDBOX COMPLETE</span>
       <h2>${won ? 'Archive replay victorious.' : 'Archive replay concluded.'}</h2>
       <p>${esc(e.log?.at(-1) || '')}</p>${resultRecord(e)}
-      <p class="panel-note">Chronicle record: ${archiveReplay.recordedTurns} turns · This sandbox run: ${e.turn} turns. Your primary campaign save remains untouched.</p>
+      ${practiceResult(state)}${receiptMarkup(state)}
+      <p class="panel-note">${archiveReplay.challenge?'Seeded challenge · ':'Chronicle record: '+archiveReplay.recordedTurns+' turns · '}This sandbox run: ${e.turn} turns. Your primary campaign save remains untouched.</p>
       <div class="panel-actions"><button class="primary" data-cmd="exit-archive">Return to chronicle →</button><button data-cmd="retry">Replay again</button></div>
     </section>`;
   }
   return `<section class="result command-result ${won ? 'result-won' : 'result-lost'}" role="status">
     <span class="eyebrow">${won ? 'OBJECTIVE ACHIEVED' : 'A CHANCE TO REGROUP'}</span>
     <h2>${won ? (e.kind === 'contest' ? 'The motion carries.' : 'The day is yours.') : (e.kind === 'contest' ? 'The motion is defeated.' : 'The field is lost.')}</h2>
-    <p>${esc(e.log?.at(-1) || '')}</p>${resultRecord(e)}${won ? '' : defeatPage(e)}
+    <p>${esc(e.log?.at(-1) || '')}</p>${resultRecord(e)}${won&&battleTraining(e).leadership?'<p>'+esc(battleTraining(e).reason)+' · '+battleTraining(e).leadership+' leadership TP</p>':''}${won ? '' : defeatPage(e)+lastBoats(state)}
     ${won ? '<button class="primary" data-cmd="commit">Record the result →</button>' : '<button class="primary" data-cmd="retry">Retry the complete checkpoint</button>'}
+    ${practiceResult(state)}${receiptMarkup(state)}
     ${!won && e.kind === 'contest' && !e.fallback ? '<p>A patron can fund another vote: two supplies now, a five-supply debt at accession. The vote must still be won.</p><button data-cmd="fallback">Accept backing and re-run the vote</button>' : ''}
   </section>`;
 }
@@ -112,7 +119,7 @@ function inspector(e, actor, point, hasTarget) {
 
 function renderModifierChips(modifiers = []) {
   if (!modifiers.length) return '';
-  return `<div class="modifier-chips" aria-label="Action modifiers">${modifiers.map(m => `<span class="modifier-chip is-${esc(m.tone || 'neutral')}">${esc(m.label)}${m.value !== null && m.value !== undefined ? ` <strong>${signed(m.value)}</strong>` : ''}</span>`).join('')}</div>`;
+  return `<div class="modifier-chips" role="group" aria-label="Action modifiers">${modifiers.map(m => `<span class="modifier-chip is-${esc(m.tone || 'neutral')}">${esc(m.label)}${m.value !== null && m.value !== undefined ? ` <strong>${signed(m.value)}</strong>` : ''}</span>`).join('')}</div>`;
 }
 
 function previewCard(preview, action, e, modifiers = []) {
@@ -161,6 +168,7 @@ function fieldworkPanel(state) {
 // Practice's War-Room Mutators. A chamber's practice (field: false) changes only the difficulty.
 export function archiveMutators(state, {field = true} = {}) {
   const m = state.archiveReplay || {}, e = state.encounter;
+  if(m.served||m.challenge||m.turning)return '';
   const currentControls = m.controls || (e.controls === 'realtime' ? 'realtime' : 'turns');
   return `<details class="archive-mutators"><summary>War-Room Mutators</summary><div class="archive-mutator-controls"><label>Difficulty<select id="archive-difficulty">${['story','standard','veteran'].map(d => `<option value="${d}" ${(m.difficulty || state.difficulty || 'standard') === d ? 'selected' : ''}>${d}</option>`).join('')}</select></label>${field ? `<label>Controls<select id="archive-controls">${[['realtime','Real-time'],['turns','Turn-based']].map(([v,l]) => `<option value="${v}" ${currentControls === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label>Enemy Doctrine<select id="archive-doctrine">${[['adaptive','Adaptive'],['flank-left','Left flank'],['pincer','Pincer'],['fix','Frontal press'],['feint','Feint']].map(([v,l]) => `<option value="${v}" ${(m.doctrine || 'adaptive') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label>Weather<select id="archive-weather">${['clear','mist','rain','dust','embers'].map(w => `<option value="${w}" ${(m.weather || e.weather || 'clear') === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label><label>Hour<select id="archive-time">${['day','dawn','dusk','night'].map(t => `<option value="${t}" ${(m.timeOfDay || e.timeOfDay || 'day') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>${state.chapter === 12 ? `<label>Approach<select id="archive-route">${['backer','battle','defection','settlement','surrender'].map(r => `<option value="${r}" ${(m.route || state.route || 'backer') === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}` : ''}<button class="ghost small" data-cmd="apply-archive-mutators">Apply mutators</button></div></details>`;
 }
@@ -188,19 +196,19 @@ export function encounterView(context) {
   const turnSummary = unusedTurnSummary(state), unavailable = explainUnavailableActions(state, actor.id);
   const undo = Game.canUndoMove(state, actor.id), beacons = Game.reinforcementBeacons(e);
   return `<main id="main" class="encounter-frame command-stage ${political ? 'command-chamber' : 'command-battle'}" data-outcome="${esc(e.status)}">
-    <header class="command-mission" aria-label="Current tactical objective">
+    <section class="command-mission" aria-label="Current tactical objective">
       <div class="command-title"><span class="command-kicker">CHAPTER ${roman(state.chapter)} · ${political ? 'THE CHAMBER' : e.type === 'training' ? 'THE DRILL GROUND' : 'IN THE FIELD'}</span><h1>${esc(e.title)}</h1></div>
       <div class="command-clock"><strong>TURN ${e.turn}<span> / ${e.turnLimit}</span></strong><span>${vote ? `${vote.for}/${vote.total} support · ${vote.majority} needed` : e.commandCapacity ? `${e.commandsLeft}/${e.commandCapacity} orders` : 'One move · one action'}</span><span class="save-status" role="status">${saving ? 'Saving…' : lastSaved ? 'Saved' : ''}</span></div>
       <nav class="command-navigation" aria-label="Encounter menu"><button data-cmd="journal" aria-label="Open orders and chronicle">Orders</button><button data-cmd="menu">Menu</button></nav>
-    </header>
+    </section>
     ${commandIntelligence(state)}
-    ${state.archiveReplay ? `<div class="archive-banner" role="status"><div><span class="eyebrow">ARCHIVE OF THE REIGN · SANDBOX REPLAY</span><strong>${esc(state.archiveReplay.title)}</strong><span>Chronicle record: ${state.archiveReplay.recordedTurns} turns · ${state.archiveReplay.recordedLosses} withdrawn. Primary save is untouched.</span></div>${archiveMutators(state)}<button class="ghost small" data-cmd="exit-archive">Return to chronicle →</button></div>` : ''}
+    ${state.archiveReplay ? `<div class="archive-banner" role="status"><div><span class="eyebrow">ARCHIVE OF THE REIGN · SANDBOX REPLAY</span><strong>${esc(state.archiveReplay.title)}</strong><span>${practiceLabel(state.archiveReplay,'turns')}</span></div>${archiveMutators(state)}<button class="ghost small" data-cmd="exit-archive">Return to chronicle →</button></div>` : ''}
     ${operationBanner(e)}
     ${saveProblem ? `<div class="command-save-warning" role="alert"><p>${esc(saveProblem)}</p><div><button data-cmd="export">Export a save code</button>${saveConflict ? '<button data-cmd="takeover">Continue in this tab</button>' : ''}</div></div>` : ''}
     <div class="command-runtime"><span id="art-loading-status" role="status" ${artProgress ? '' : 'hidden'}>${esc(artProgress)}</span><span id="offline-status" role="status" ${offlineProgress ? '' : 'hidden'}>${esc(offlineProgress)}</span></div>
     <section class="command-field" aria-label="${political ? 'Political chamber' : 'Battlefield'}">
-      <div class="command-field-status"><p>${vote ? `<strong>${vote.for >= vote.majority ? 'Majority held for now' : `${Math.max(0, vote.majority - vote.for)} more votes needed`}</strong> · ${Math.max(0, e.turnLimit - e.turn + 1)} turns to vote · ${Math.max(0, 2 - (e.promises?.length || 0))} promises left` : esc(progress || e.objective)}</p><button class="command-grid-toggle" data-cmd="toggle-grid" aria-pressed="${showGrid}">Grid ${showGrid ? 'on' : 'off'}</button></div>
-      ${can3D ? `<details id="command-camera-options" class="command-camera-options"><summary>Camera & view</summary><div class="battle-camera" aria-label="Scene view"><button data-cmd="view-3d">${view3D?'Switch to 2D':'Switch to 3D'}</button>${view3D?`<button data-cmd="camera-home">Overview</button><button data-cmd="camera-focus">Follow unit</button><button data-cmd="camera-horizon" aria-keyshortcuts="${key.horizon}" title="See the sky and distant landscape (${key.horizon})">Horizon</button><button data-cmd="camera-speed" aria-pressed="${Boolean(fastMotion)}" title="Toggle 2× turn playback speed (or click/Space during motion)">Speed ${fastMotion?'2×':'1×'}</button><div class="camera-zoom"><button data-cmd="camera-in" aria-label="Zoom in">+</button><button data-cmd="camera-out" aria-label="Zoom out">−</button></div><span>Drag to orbit · scroll to zoom · ${key.horizon} for horizon</span>`:''}</div></details>`:''}
+      <div class="command-field-status"><p>${vote ? `<strong>${admissionNeedsSponsor(e)?'Sponsor needed':vote.for >= vote.majority ? 'Majority held for now' : `${Math.max(0, vote.majority - vote.for)} more votes needed`}</strong> · ${Math.max(0, e.turnLimit - e.turn + 1)} turns to vote · ${Math.max(0, 2 - (e.promises?.length || 0))} promises left` : esc(progress || e.objective)}</p><button class="command-grid-toggle" data-cmd="toggle-grid" aria-pressed="${showGrid}">Grid ${showGrid ? 'on' : 'off'}</button></div>
+      ${can3D ? `<details id="command-camera-options" class="command-camera-options"><summary>Camera & view</summary><div class="battle-camera" role="group" aria-label="Scene view"><button data-cmd="view-3d">${view3D?'Switch to 2D':context.light?'Download and switch to 3D':'Switch to 3D'}</button>${view3D?`<button data-cmd="camera-home">Overview</button><button data-cmd="camera-focus">Follow unit</button><button data-cmd="camera-horizon" aria-keyshortcuts="${key.horizon}" title="See the sky and distant landscape (${key.horizon})">Horizon</button><button data-cmd="camera-speed" aria-pressed="${Boolean(fastMotion)}" title="Toggle 2× turn playback speed (or click/Space during motion)">Speed ${fastMotion?'2×':'1×'}</button><div class="camera-zoom"><button data-cmd="camera-in" aria-label="Zoom in">+</button><button data-cmd="camera-out" aria-label="Zoom out">−</button></div><span>Drag to orbit · scroll to zoom · ${key.horizon} for horizon</span>`:''}</div></details>`:''}
       <div class="battle-stage command-canvas ${view3D?'battle-3d':''}">${view3D?`<span class="battle-loading" role="status">${political?'Preparing the chamber…':'Preparing the battlefield…'}</span>`:''}<canvas id="battle-board" data-key="board:${view3D?'3d':'2d'}:${esc(e.id)}" tabindex="0" role="application" aria-label="${political ? 'Political chamber' : 'Battlefield'} grid. ${confirmMoves ? 'Select a friendly unit, opponent or ground to preview. Select the same target again to confirm.' : 'Select open ground to walk there; Undo Move takes it back until you act. Select a unit or other target to preview an order, then select it again to confirm.'} Arrow keys move the cursor; Enter selects or confirms; Escape cancels.${view3D?` ${key.horizon} shows the horizon.`:''} Named controls are below." aria-describedby="command-hint"></canvas><div id="turn-replay" class="turn-replay" hidden role="status"></div></div>
       <div class="command-board-caption"><span id="board-hover" role="status"></span><span class="command-board-key">${political ? 'Select a delegate to consider their position' : 'Select a figure or a position to give an order'}</span></div>
       ${scrubber.length ? `<div id="turn-scrubber" class="turn-scrubber" role="toolbar" aria-label="Turn event scrubber"><span class="scrubber-label">Recent steps</span>${scrubber.map(item => `<button class="scrubber-pill" data-cmd="scrub-step" data-index="${item.index}" data-unit="${esc(item.unitId || '')}" data-x="${item.x ?? ''}" data-y="${item.y ?? ''}" title="${esc(item.text)}">${item.index + 1}. ${esc(item.label)}</button>`).join('')}</div>` : ''}
@@ -226,7 +234,7 @@ export function encounterView(context) {
           ${previewCard(preview, action, e, combatModifiers(state, command))}
           <div class="command-commit"><button id="confirm-action" class="primary" data-cmd="confirm" ${!preview?.ok || !active ? 'disabled' : ''}>Confirm ${esc(actionNames[action] || 'order')} <span aria-hidden="true">↵</span></button>${undo.available ? `<button id="undo-move" class="command-undo" data-cmd="undo-move" aria-keyshortcuts="${key.undo}" title="${esc(undo.reason)} (key ${key.undo})">↶ Undo move (${location(undo.origin)})</button>` : ''}<button id="end-turn" data-cmd="end-turn" title="${esc(turnSummary.message)}" ${!active ? 'disabled' : ''}>End turn <span aria-hidden="true">→</span></button>${action ? '<button class="command-cancel" data-cmd="cancel-action" aria-label="Cancel selected action">Cancel</button>' : ''}</div>
           <p id="action-feedback" class="action-feedback" role="status" ${feedback ? '' : 'hidden'}>${esc(feedback)}</p>
-        </div>${outcome(e, state.archiveReplay)}
+        </div>${outcome(e, state.archiveReplay,state)}
       </section>
     </section>
     <section class="command-records" aria-label="Encounter reference and accessible controls">
@@ -244,7 +252,7 @@ export function encounterView(context) {
         <p class="command-legend">★ Commander · ◆ Allies · ▼ Rivals · ⚑ Objective. Outlined positions are legal targets. Base arrows show facing; arcs show bracing. Formation bases show a line, wedge or battlement; ! marks low morale. Double vote rims show commitment; wax seals mark promises.</p><div class="command-reference-buttons"><button data-cmd="retry">Retry checkpoint</button><button data-cmd="help">Rules & controls</button></div></section>
         ${vote ? `<section>${coalitionPanel(e, vote, state)}<h2>The delegates</h2><div class="delegate-list">${voters.map(u => `<article><div><strong>${esc(u.name)}</strong><span>${esc(u.bloc)} · ${u.stance >= 1 ? 'Supports' : 'Opposes'} (${signed(u.stance)})</span><small>Interest: ${esc(u.interest || 'Listen to the delegate’s position.')} · ${esc(delegateAppealSummary(u, e.politicsVersion))}</small></div><button class="ghost small" data-cmd="inspect-delegate" data-id="${esc(u.id)}" aria-label="Inspect ${esc(u.name)}">Inspect</button></article>`).join('')}</div>${e.staged?.obligations?.length ? `<h3>Promises made in this chamber</h3><ul>${e.staged.obligations.map(o => `<li>${esc(o.to)} · ${Number(o.cost) || 2} supplies, due chapter ${o.due}. ${esc(o.consequence)}</li>`).join('')}</ul>` : ''}</section>` : ''}</div>
       </details>
-      <details id="command-intelligence" class="command-intelligence"><summary>${political ? 'Rival intentions & chamber record' : 'Visible threats & field dispatches'}</summary>${fieldIntel(e)}<h2>${political ? 'Chamber record' : 'Field dispatches'}</h2><div class="combat-log" aria-label="Encounter log">${(e.log || []).slice(-14).reverse().map(t => `<p>${esc(t)}</p>`).join('')}</div></details>
+      <details id="command-intelligence" class="command-intelligence"><summary>${political ? 'Rival intentions & chamber record' : 'Visible threats & field dispatches'}</summary>${fieldIntel(e)}<h2>${political ? 'Chamber record' : 'Field dispatches'}</h2><div class="combat-log" role="group" aria-label="Encounter log">${(e.log || []).slice(-14).reverse().map(t => `<p>${esc(t)}</p>`).join('')}</div></details>
     </section>
   </main>`;
 }

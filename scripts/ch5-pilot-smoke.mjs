@@ -54,7 +54,8 @@ const record=(name,detail={})=>{report.checks.push({name,pass:true,...detail});c
 // This acceptance controls one module download; offline cache behaviour is
 // covered separately by the release smoke, so it must not bypass that route.
 const context=await browser.newContext({viewport:{width:1270,height:720},serviceWorkers:'block'}),page=await context.newPage();await throttleCpu(page);
-page.setDefaultTimeout(30000);
+// Software WebGL may take several frames to settle after a viewport change.
+page.setDefaultTimeout(120000);
 page.on('pageerror',error=>report.errors.push(error.message));
 page.on('console',message=>{if(message.type()==='error')report.errors.push(message.text());});
 const assetResponses=new Map();page.on('response',response=>{const path=new URL(response.url()).pathname;if(path.endsWith('.glb'))assetResponses.set(path,response.status());});
@@ -175,7 +176,7 @@ try{
   assert.equal((await world()).encounterId,'ch5-mine');
   const original=await page.evaluate(key=>JSON.parse(JSON.parse(localStorage.getItem(key)).payload).encounter.realtime.world,CONFIG.saveKey);
   await pause(false);await page.locator('#rt-board').focus();await page.keyboard.press('ArrowRight');
-  await page.waitForFunction(()=>window.__realtime.world().tick>=20,null,{timeout:30000});await pause();
+  await page.waitForFunction(()=>window.__realtime.world().tick>=20);await pause();
   const advanced=await world();assert.notEqual(worldHash(advanced),worldHash(original));
   await menuCommand(page,'menu');await page.locator('#modal [data-cmd="menu-section"][data-id="campaign"]').click();
   await page.locator('#modal [data-cmd="retry"]').click();await page.locator('#modal [data-cmd="retry-confirm"]').click();

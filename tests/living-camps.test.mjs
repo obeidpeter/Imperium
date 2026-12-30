@@ -157,7 +157,7 @@ test('the five titles no deed awarded are now each the reward of one errand, and
     const ids=Object.values(LIVING_ERRANDS).filter(e=>e.chapter===chapter);assert.equal(ids.length,2,`two errands in chapter ${chapter}`);
     for(const path of ['legionary','explorator','librarius'])assert.equal(tpAuditChapter(chapter,path).errands,4);
   }
-  for(const path of ['legionary','explorator','librarius'])assert.equal(tpAuditTotal(12,path),273);
+  for(const path of ['legionary','explorator','librarius'])assert.equal(tpAuditTotal(12,path),316,'including the new capped leadership rewards');
 });
 
 test('a reply that depends on who the soldier is shows what it needs, and refuses without changing anything',()=>{

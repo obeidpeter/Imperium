@@ -90,7 +90,11 @@ body:not(.labels-full) .world-labels[data-dense=true] .world-unit:not(.selected)
 .world-unit[data-bloc=Landholders] .world-short{box-shadow:inset 3px 0 0 #d8ae4c}.world-unit[data-bloc=Landholders] .world-short::before{content:"L"}
 .world-unit[data-bloc=Civic] .world-short{box-shadow:inset 3px 0 0 #6a96dc}.world-unit[data-bloc=Civic] .world-short::before{content:"C"}
 .world-unit[data-bloc=Chamber] .world-short{box-shadow:inset 3px 0 0 #a070b8}.world-unit[data-bloc=Chamber] .world-short::before{content:"Ch"}
-.world-unit[data-type=vote][data-bloc] .world-short::before{display:none}
+.world-unit[data-type=vote].pivotal .world-name{display:block!important;color:#ffe3a1;border:1px solid #b59353}
+.world-unit[data-type=aid] .world-signal{display:block!important;background:#113834;color:#edfff4;border:1px solid #9adbc2;padding:.22rem .4rem}
+.world-unit[data-type=aid] .world-role,.world-unit[data-type=aid] .world-health{display:none!important}
+.world-unit[data-bloc=Army] .world-short::before{content:"A"}
+.world-unit[data-bloc=People] .world-short::before{content:"P"}
 
 /* Settings → Run performance check: the page takes no input until it ends. */
 .performance-check{position:fixed;inset:0;z-index:2000;display:flex;align-items:flex-start;justify-content:center;padding:max(.75rem,env(safe-area-inset-top)) 1rem 0;background:rgba(18,14,10,.12);cursor:progress}
