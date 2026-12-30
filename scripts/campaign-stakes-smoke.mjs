@@ -31,6 +31,7 @@ async function open(id,width=390,settings={}){
   if(page)await page.context().close();
   page=await browser.newPage({viewport:{width,height:844},hasTouch:true});
   page.setDefaultTimeout(60000);page.on('pageerror',e=>{report.errors.push(e.message);console.error(e);});
+  if(engine==='webkit'&&id==='promotion-3')await page.addInitScript(()=>performance.setResourceTimingBufferSize(1024));
   await page.addInitScript(extra=>localStorage.getItem('sacramentum.settings')||localStorage.setItem('sacramentum.settings',JSON.stringify({
     controlsModel:'realtime',controlsChosen:true,battleView:'2d',quality:'performance',qualityChoice:'performance',coach:false,guide:false,
     reducedMotion:true,storyScenes:false,paceChosen:true,...extra
@@ -101,6 +102,22 @@ async function largeText(){
   await screenshot('camp-large');
   record('Large text keeps headings and equipment labels whole through the final oath. Compact camp opens the full save and download report.',{widths});
 }
+// WebKit reports cancelled artwork requests as page errors during a reload.
+// Keep the error listener active. Wait for the portrait and the Chapter IV
+// prefetch started by this full, tactical Chapter III promotion to finish.
+async function reloadPromotion(){
+  if(engine==='webkit'){
+    await page.waitForFunction(async()=>{
+      const {artCacheStats,chapterAssets}=await import('./src/ui/art.js');
+      if(artCacheStats().pending||[...document.querySelectorAll('[data-preview-status]')].some(el=>/^Preparing/.test(el.textContent)))return false;
+      const {constrainedConnection}=await import('./src/ui/asset-loader.js');
+      if(constrainedConnection())return true;
+      const fetched=new Set(performance.getEntriesByType('resource').filter(entry=>entry.initiatorType==='fetch').map(entry=>entry.name));
+      return chapterAssets(4).every(path=>fetched.has(new URL(path,location.href).href));
+    },null,{polling:250,timeout:180000});
+  }
+  await page.reload();
+}
 async function voice(){
   await open('promotion-3');
   const hear=button('voice-briefing','lucan'),caption=page.locator('#voice-caption');
@@ -119,7 +136,7 @@ async function voice(){
   await caption.waitFor({state:'hidden'});await closePanel(page);
   await hear.tap();await page.getByText(/Speech volume is zero/).first().waitFor({state:'visible'});
   assert.ok(!await caption.isVisible());
-  await page.reload();await menuCommand(page,'settings');
+  await reloadPromotion();await menuCommand(page,'settings');
   for(const [channel,value]of [['soundtrack','15'],['ambience','35'],['voice','0']]){
     const slider=await revealControl(page,'#'+channel+'-volume');
     assert.equal(await slider.inputValue(),value);
@@ -147,7 +164,7 @@ async function seal(){
   await button('seal-roll','double').tap();await page.waitForSelector('.pay-receipt');
   assert.match(await page.locator('.pay-receipt').innerText(),/Lucan.*Crispus/s);
   assert.equal(await button('seal-roll').count(),0);
-  await page.reload();await page.locator('[data-cmd="continue"]').first().click();
+  await reloadPromotion();await page.locator('[data-cmd="continue"]').first().click();
   await page.waitForSelector('.pay-receipt');await button('advance').tap();await page.waitForSelector('.camp-page');
   record('A second seal and the clerk’s receipt survive reload and advancement');
 }
