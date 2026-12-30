@@ -195,8 +195,22 @@ async function admissionBoard(){
   await page.waitForFunction(()=>document.querySelector('#command-doctrine summary')?.textContent.trim().startsWith('Evidence'));
   record('Turn-based petition shows legible eligibility, prices and exact vote changes before Longinus accepts',{eligibility,caption,textScale:2,tableWidths});
 }
-// Reach the last speech through normal play. Hold the actual save lock so
-// there is time for the old scene to receive frames after the vote is filed.
+// Hold the same Web Lock used by the game. Wait for a real write to queue
+// before inspecting the screen, and always let the pending save finish.
+async function duringChamberSave(action,check){
+  await page.evaluate(()=>new Promise((held,reject)=>{
+    navigator.locks.request('sacramentum-save',()=>new Promise(release=>{
+      window.releaseVoteSave=release;held();
+    })).catch(reject);
+  }));
+  try{
+    await action();
+    await page.waitForFunction(async()=>(await navigator.locks.query()).pending.some(lock=>lock.name==='sacramentum-save'));
+    await check();
+  }finally{await page.evaluate(()=>{window.releaseVoteSave();delete window.releaseVoteSave;});}
+}
+// Reach the last speech through normal play. The sponsor changes the agenda
+// immediately. The speech must also finish saving before we can end the hour.
 async function recordVote(){
   const s=G.decodeSave(checkpoints['ch11-adlection']);
   assert.ok(G.startEncounter(s,{controls:'realtime'}).ok);
@@ -206,23 +220,20 @@ async function recordVote(){
   assert.equal(s.encounter.status,'lost');
   await open('last-hour',580);
   await role('motionButton').click();await page.locator('[data-hearing-talk]').click();
-  await page.locator('[data-present="earned-office"]').tap();
-  await page.waitForFunction(()=>document.querySelector('[data-role="motionButton"] .rt-short')?.textContent==='Agenda');
+  await duringChamberSave(()=>page.locator('[data-present="earned-office"]').tap(),async()=>{
+    await page.waitForFunction(()=>document.querySelector('[data-role="motionButton"] .rt-short')?.textContent==='Agenda');
+    assert.equal(await page.evaluate(()=>window.__chamber.pending()),1);
+  });
+  await page.waitForFunction(()=>window.__chamber.pending()===0);
   await role('yieldButton').tap();
   const commit=page.locator('.chamber-result.result-won [data-cmd="commit"]');
   await commit.waitFor();
-  await page.evaluate(()=>new Promise((held,reject)=>{
-    navigator.locks.request('sacramentum-save',()=>new Promise(release=>{
-      window.releaseVoteSave=release;held();
-    })).catch(reject);
-  }));
-  try{
-    await commit.click();
+  await page.waitForFunction(()=>window.__chamber.pending()===0);
+  await duringChamberSave(()=>commit.click(),async()=>{
     // The page still shows the chamber until storage confirms the write.
-    await page.waitForFunction(async()=>(await navigator.locks.query()).pending.some(lock=>lock.name==='sacramentum-save'));
     await page.waitForFunction(()=>document.querySelector('[data-role="rivalsBand"]')?.hidden);
     await commit.waitFor();
-  }finally{await page.evaluate(()=>window.releaseVoteSave());}
+  });
   await page.waitForSelector('.cinematic-promotion');
   await settingsCommand(page,'export');
   const saved=await restoreCode(await page.locator('#save-code').inputValue());
